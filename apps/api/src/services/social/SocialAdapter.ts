@@ -39,8 +39,10 @@ export function getSocialCapabilities(adapter: SocialAdapter, scopes: readonly s
   };
 }
 
+type SocialChannelIdentityDto = Omit<SocialChannelDto, 'automation'>;
+
 type SocialChannelRecord = Omit<
-  SocialChannelDto,
+  SocialChannelIdentityDto,
   'capabilities' | 'connectedAt' | 'tokenExpiresAt' | 'lastVerifiedAt'
 > & {
   connectedAt: Date | null;
@@ -49,7 +51,7 @@ type SocialChannelRecord = Omit<
   scopes: readonly string[];
 };
 
-export function toSocialChannelDto(account: SocialChannelRecord, adapter: SocialAdapter): SocialChannelDto {
+export function toSocialChannelDto(account: SocialChannelRecord, adapter: SocialAdapter): SocialChannelIdentityDto {
   return {
     id: account.id,
     platform: account.platform,

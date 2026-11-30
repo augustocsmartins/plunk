@@ -2,6 +2,15 @@ export type SocialPlatform = 'INSTAGRAM';
 
 export type SocialChannelStatus = 'CONNECTED' | 'TOKEN_EXPIRED' | 'DISCONNECTED';
 
+export type InstagramAutomationMode = 'OFF' | 'SHADOW' | 'ACTIVE';
+
+export interface InstagramAutomationState {
+  mode: InstagramAutomationMode;
+  available: boolean;
+  draining: boolean;
+  activatedAt: string | null;
+}
+
 export interface SocialChannelCapabilities {
   refresh: boolean;
   webhooks: boolean;
@@ -22,6 +31,7 @@ export interface SocialChannelDto {
   lastVerifiedAt: string | null;
   webhookSubscribed: boolean;
   capabilities: SocialChannelCapabilities;
+  automation: InstagramAutomationState;
 }
 
 /** `data` of POST /workspaces/:workspaceId/social-channels/instagram/connect (body `{}` or `{accountId}`). */
@@ -31,3 +41,56 @@ export interface SocialChannelConnectResponse {
 
 /** Value of the `socialResult` query parameter on the dashboard redirect after the Instagram callback. */
 export type SocialChannelResult = 'connected' | 'cancelled' | 'error';
+
+export const INSTAGRAM_WEBHOOK_FIELDS = ['comments', 'messages', 'messaging_postbacks', 'messaging_seen'] as const;
+export const INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION = 2;
+
+export type InstagramFollowStatus = boolean | 'unknown';
+
+export interface InstagramWorkflowMediaPage {
+  data: Array<{id: string; caption?: string | null; timestamp?: string | null}>;
+  nextCursor: string | null;
+}
+
+export interface InstagramInboxContact {
+  id: string;
+  username: string | null;
+}
+
+export interface InstagramInboxConversation {
+  id: string;
+  detailsUnavailable: boolean;
+  contact: InstagramInboxContact | null;
+  updatedTime: string | null;
+  lastMessage: {text: string; fromMe: boolean; createdTime: string | null} | null;
+}
+
+export interface InstagramInboxPage {
+  account: {id: string; username: string | null; instagramId: string};
+  conversations: InstagramInboxConversation[];
+  nextCursor: string | null;
+}
+
+export interface InstagramInboxMessage {
+  id: string;
+  text: string;
+  fromMe: boolean;
+  fromUsername: string | null;
+  createdTime: string | null;
+}
+
+export interface InstagramInboxSend {
+  id: string;
+  status: 'SCHEDULED' | 'RESERVED' | 'SENT' | 'FAILED' | 'UNCERTAIN' | 'CANCELLED';
+  reason: string | null;
+  providerMessageId: string | null;
+  createdAt: string;
+}
+
+export interface InstagramInboxThread {
+  id: string;
+  contact: InstagramInboxContact;
+  messages: InstagramInboxMessage[];
+  sendsToReview: InstagramInboxSend[];
+  windowOpen: boolean;
+}

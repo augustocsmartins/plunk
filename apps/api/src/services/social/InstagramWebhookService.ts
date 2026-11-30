@@ -1,6 +1,7 @@
 import {createHash, createHmac, timingSafeEqual} from 'node:crypto';
 
-import {Prisma} from '@plunk/db';
+import {Prisma, type SocialAccount} from '@plunk/db';
+import {getInstagramMessageTrigger} from '@plunk/shared';
 
 import {prisma} from '../../database/prisma.js';
 
@@ -13,13 +14,14 @@ export const WEBHOOK_RETENTION_DAYS = 30;
 const SIGNATURE_PATTERN = /^sha256=[0-9a-f]{64}$/i;
 
 export interface InstagramIngressEvent {
-  /** Professional account id (`entry.id`), the `platformUserId` of the SocialAccount. */
+  /** Meta's entry.id, either the professional account ID or its app-scoped alias. */
   accountId: string;
   /** `comments`, `mentions`, ... for `changes`; `message`, `postback`, `read`, `messaging` otherwise. */
   type: string;
   eventId: string;
   deliveryKey: string;
   event: unknown;
+  occurredAt?: string;
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -44,7 +46,7 @@ function canonicalize(value: unknown): string {
 
 function str(value: unknown): string | null {
   if (typeof value === 'string' && value.length > 0) return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   return null;
 }
 
@@ -52,14 +54,177 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
-function build(accountId: string, type: string, stableId: string | null, event: unknown, time: unknown) {
-  const eventId =
-    stableId ??
-    `h-${createHash('sha256')
-      .update(canonicalize({accountId, type, event, time: str(time)}))
-      .digest('hex')
-      .slice(0, 40)}`;
-  return {accountId, type, eventId, deliveryKey: `ig:${accountId}:${type}:${eventId}`, event};
+function webhookDate(value: unknown): Date | undefined {
+  const source = str(value);
+  if (!source) return;
+  const timestamp = /^\d+$/.test(source) ? Number(source) : NaN;
+  const date = new Date(Number.isFinite(timestamp) ? timestamp * (timestamp < 100_000_000_000 ? 1000 : 1) : source);
+  if (Number.isFinite(date.getTime())) return date;
+}
+
+function hashEvent(value: unknown): string {
+  return createHash('sha256').update(canonicalize(value)).digest('hex').slice(0, 40);
+}
+
+function build(
+  accountId: string,
+  type: string,
+  stableId: string | null,
+  event: unknown,
+  occurredAt: Date | undefined,
+): InstagramIngressEvent {
+  const time = occurredAt?.toISOString();
+  const eventId = stableId ?? `h-${hashEvent({accountId, type, event, time})}`;
+  return {accountId, type, eventId, deliveryKey: `ig:${accountId}:${type}:${eventId}`, event, occurredAt: time};
+}
+
+function postbackKey(item: Record<string, unknown>, postback: Record<string, unknown>, occurredAt: Date | undefined) {
+  const id = str(item.event_id) ?? str(postback.event_id) ?? str(postback.id);
+  if (id) return `id-${id}`;
+  const actor = str(asRecord(item.sender)?.id);
+  const payload = str(postback.payload);
+  // mid identifies the opening message. The time identifies this tap on it.
+  return actor && payload && occurredAt
+    ? `tap-${hashEvent({actor, payload, mid: str(postback.mid), occurredAt: occurredAt.toISOString()})}`
+    : null;
+}
+
+export function instagramAccountAliases(account: Pick<SocialAccount, 'platformUserId' | 'meta'>): string[] {
+  const alias = str(asRecord(account.meta)?.appScopedId);
+  return alias && alias !== account.platformUserId ? [account.platformUserId, alias] : [account.platformUserId];
+}
+
+/** One account per Workspace. If alias data is ambiguous, only a canonical match can route. */
+export function resolveInstagramAccount<T extends Pick<SocialAccount, 'platformUserId' | 'meta'>>(
+  accounts: readonly T[],
+  accountId: string,
+): T | undefined {
+  const canonical = accounts.find(account => account.platformUserId === accountId);
+  if (canonical) return canonical;
+  const aliases = accounts.filter(account => instagramAccountAliases(account).includes(accountId));
+  return aliases.length === 1 ? aliases[0] : undefined;
+}
+
+export function groupInstagramAccountsByWorkspace<T extends {workspaceId: string}>(accounts: readonly T[]) {
+  const grouped = new Map<string, T[]>();
+  for (const account of accounts) {
+    const workspaceAccounts = grouped.get(account.workspaceId);
+    if (workspaceAccounts) workspaceAccounts.push(account);
+    else grouped.set(account.workspaceId, [account]);
+  }
+  return grouped;
+}
+
+export function instagramIdentityFilter(ids: string[]): Prisma.SocialAccountWhereInput {
+  return {
+    OR: [
+      {platformUserId: {in: ids}},
+      ...ids.map(id => ({meta: {path: ['appScopedId'], equals: id}})),
+    ],
+  };
+}
+
+interface InstagramEventIdentity {
+  sourceEventKey: string;
+  networkUserId: string;
+  networkUsername?: string;
+  occurredAt: Date;
+}
+
+export type InstagramDeliveryEvent = InstagramEventIdentity & (
+  | {source: 'COMMENT'; text: string; mediaId: string; originalMediaId?: string; adId?: string}
+  | {source: 'DM' | 'STORY_REPLY'; text: string}
+  | {source: 'POSTBACK'; payload: string; messageId?: string}
+  | {source: 'SEEN'; messageId?: string; watermark?: string}
+);
+
+type InstagramDeliveryParseResult = {event: InstagramDeliveryEvent} | {
+  reason: 'INVALID_EVENT' | 'UNSUPPORTED_EVENT' | 'SELF_EVENT' | 'ECHO' | 'DELETED_MESSAGE' | 'NO_TEXT';
+};
+
+/** Parses the Stage 2 stored envelope. Older rows may only have the time inside the event. */
+export function parseInstagramDelivery(
+  payload: unknown,
+  receivedAt: Date,
+  accountAliases: readonly string[],
+): InstagramDeliveryParseResult {
+  const envelope = asRecord(payload);
+  const raw = asRecord(envelope?.event);
+  if (!raw) return {reason: 'INVALID_EVENT'};
+
+  const type = envelope?.type;
+  const value = asRecord(raw.value);
+  const item = value ?? raw;
+  const occurredAt = webhookDate(item.timestamp ?? item.created_time ?? item.time) ?? webhookDate(envelope?.occurredAt);
+  const identityTime = occurredAt ?? receivedAt;
+
+  if (type === 'comments') {
+    const commentId = str(item.id) ?? str(item.comment_id);
+    const media = asRecord(item.media);
+    const mediaId = str(media?.id) ?? str(item.media_id);
+    const originalMediaId = str(media?.original_media_id) ?? str(item.original_media_id);
+    const actor = asRecord(item.from);
+    const networkUserId = str(actor?.id);
+    if (!commentId || !mediaId || !networkUserId) return {reason: 'INVALID_EVENT'};
+    if (accountAliases.includes(networkUserId)) return {reason: 'SELF_EVENT'};
+
+    return {event: {
+      source: 'COMMENT', sourceEventKey: `comment:${commentId}`, occurredAt: identityTime,
+      networkUserId, networkUsername: str(actor?.username) ?? undefined,
+      text: typeof item.text === 'string' ? item.text.trim() : '',
+      mediaId,
+      originalMediaId: originalMediaId && originalMediaId !== mediaId ? originalMediaId : undefined,
+      adId: str(media?.ad_id ?? item.ad_id) ?? undefined,
+    }};
+  }
+
+  const message = asRecord(item.message);
+  const postback = asRecord(item.postback);
+  const seen = asRecord(item.read ?? item.seen);
+  if (!message && !postback && !seen) return {reason: 'UNSUPPORTED_EVENT'};
+
+  const sender = asRecord(item.sender);
+  const networkUserId = str(sender?.id);
+  const recipient = str(asRecord(item.recipient)?.id);
+
+  if (message?.is_echo === true) return {reason: 'ECHO'};
+  if (message?.is_deleted === true) return {reason: 'DELETED_MESSAGE'};
+  if (!networkUserId) return {reason: 'INVALID_EVENT'};
+  if (accountAliases.includes(networkUserId)) return {reason: 'SELF_EVENT'};
+  if (recipient && !accountAliases.includes(recipient)) return {reason: 'INVALID_EVENT'};
+
+  const identity = {networkUserId, networkUsername: str(sender?.username) ?? undefined, occurredAt: identityTime};
+  if (message) {
+    if (message.is_unsupported === true) return {reason: 'UNSUPPORTED_EVENT'};
+    const mid = str(message.mid);
+    const text = typeof message.text === 'string' ? message.text.trim() : '';
+    if (!mid) return {reason: 'INVALID_EVENT'};
+    if (!text) return {reason: 'NO_TEXT'};
+    const story = asRecord(asRecord(message.reply_to)?.story);
+    const trigger = getInstagramMessageTrigger({
+      mid,
+      reply_to: story ? {story: {id: str(story.id) ?? undefined, url: str(story.url) ?? undefined}} : undefined,
+    });
+    return {event: {...identity, ...trigger, text}};
+  }
+
+  if (postback) {
+    const payload = str(postback.payload);
+    const key = postbackKey(item, postback, occurredAt);
+    if (!payload || !key) return {reason: 'INVALID_EVENT'};
+    return {event: {
+      ...identity, source: 'POSTBACK', sourceEventKey: `postback:${key}`, payload, messageId: str(postback.mid) ?? undefined,
+    }};
+  }
+
+  const messageId = str(seen?.mid);
+  const watermark = str(seen?.watermark);
+  if (!messageId && !watermark) return {reason: 'INVALID_EVENT'};
+  const key = hashEvent({networkUserId, messageId, watermark});
+  return {event: {
+    ...identity, source: 'SEEN', sourceEventKey: `seen:${key}`, messageId: messageId ?? undefined,
+    watermark: watermark ?? undefined,
+  }};
 }
 
 export const InstagramWebhookService = {
@@ -105,7 +270,10 @@ export const InstagramWebhookService = {
           if (!change || !field) continue;
           const value = asRecord(change.value);
           const stableId = field === 'comments' ? (str(value?.id) ?? str(value?.comment_id)) : null;
-          events.push(build(accountId, field, stableId, change, entry.time));
+          events.push(build(
+            accountId, field, stableId, change,
+            webhookDate(value?.timestamp ?? value?.created_time) ?? webhookDate(entry.time),
+          ));
         }
       }
 
@@ -115,6 +283,7 @@ export const InstagramWebhookService = {
           if (!item) continue;
           const message = asRecord(item.message);
           const postback = asRecord(item.postback);
+          const occurredAt = webhookDate(item.timestamp) ?? webhookDate(entry.time);
           let type = 'messaging';
           let stableId: string | null = null;
           if (message) {
@@ -122,11 +291,11 @@ export const InstagramWebhookService = {
             stableId = str(message.mid);
           } else if (postback) {
             type = 'postback';
-            stableId = str(postback.mid);
-          } else if (item.read) {
+            stableId = postbackKey(item, postback, occurredAt);
+          } else if (item.read || item.seen) {
             type = 'read';
           }
-          events.push(build(accountId, type, stableId, item, item.timestamp ?? entry.time));
+          events.push(build(accountId, type, stableId, item, occurredAt));
         }
       }
     }
@@ -143,7 +312,10 @@ export const InstagramWebhookService = {
           kind: 'INGRESS' as const,
           deliveryKey: e.deliveryKey,
           object: 'instagram',
-          payload: {accountId: e.accountId, type: e.type, eventId: e.eventId, event: e.event} as Prisma.InputJsonValue,
+          payload: {
+            accountId: e.accountId, type: e.type, eventId: e.eventId, event: e.event,
+            ...(e.occurredAt ? {occurredAt: e.occurredAt} : {}),
+          } as Prisma.InputJsonValue,
         })),
         skipDuplicates: true,
       });
@@ -174,22 +346,42 @@ export const InstagramWebhookService = {
         ];
         const accounts = accountIds.length
           ? await tx.socialAccount.findMany({
-              where: {platform: INSTAGRAM_PLATFORM, platformUserId: {in: accountIds}, status: 'CONNECTED'},
-              select: {workspaceId: true, platformUserId: true, connectedAt: true},
+              where: {
+                platform: {equals: INSTAGRAM_PLATFORM, mode: 'insensitive'},
+                status: 'CONNECTED',
+                ...instagramIdentityFilter(accountIds),
+              },
+              select: {id: true, workspaceId: true, platformUserId: true, connectedAt: true, meta: true},
             })
           : [];
 
+        const channels = await tx.instagramAutomationChannel.findMany({
+          where: {platformUserId: {in: [...new Set(accounts.map(account => account.platformUserId))]}},
+          select: {platformUserId: true, epoch: true},
+        });
+        const epochs = new Map(channels.map(channel => [channel.platformUserId, channel.epoch]));
+        const accountsByWorkspace = groupInstagramAccountsByWorkspace(accounts);
+
         const deliveries: Prisma.WebhookEventCreateManyInput[] = [];
         for (const row of rows) {
-          const accountId = str(asRecord(row.payload)?.accountId);
-          for (const account of accounts) {
-            if (account.platformUserId !== accountId || account.connectedAt > row.createdAt) continue;
+          const payload = asRecord(row.payload);
+          const accountId = str(payload?.accountId);
+          if (!accountId) continue;
+          for (const [workspaceId, workspaceAccounts] of accountsByWorkspace) {
+            const account = resolveInstagramAccount(workspaceAccounts, accountId);
+            if (!account || account.connectedAt > row.createdAt) continue;
             deliveries.push({
               kind: 'DELIVERY',
-              workspaceId: account.workspaceId,
-              deliveryKey: `${row.deliveryKey}:${account.workspaceId}`,
+              workspaceId,
+              deliveryKey: `${row.deliveryKey}:${workspaceId}`,
               object: row.object,
-              payload: row.payload as Prisma.InputJsonValue,
+              createdAt: row.createdAt,
+              payload: {
+                ...payload,
+                socialAccountId: account.id,
+                ownerEpoch: epochs.get(account.platformUserId) ?? null,
+                receivedAt: row.createdAt.toISOString(),
+              } as Prisma.InputJsonValue,
             });
           }
         }

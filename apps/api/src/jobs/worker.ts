@@ -31,6 +31,8 @@ import {createCardVerificationSweepWorker} from './card-verification-sweep-proce
 import {createDomainVerificationWorker} from './domain-verification-processor.js';
 import {createEmailBodyCleanupWorker} from './email-body-cleanup-processor.js';
 import {createEmailWorker} from './email-processor.js';
+import {createInstagramReconciliationQueue, createInstagramReconciliationWorker} from './instagram-reconciliation.js';
+import {createInstagramSendQueue, createInstagramSendWorker} from './instagram-send-processor.js';
 import {createImportWorker} from './import-processor.js';
 import {createMeterWorker} from './meter-processor.js';
 import {createScheduledCampaignWorker} from './scheduled-processor.js';
@@ -41,6 +43,7 @@ import {createWorkflowWorker} from './workflow-processor-queue.js';
 
 const workers: {name: string; worker: Worker}[] = [];
 const queues: Queue[] = [];
+let stopping = false;
 
 async function startWorkers() {
   signale.info('[WORKER] Starting queue workers...');
@@ -153,8 +156,22 @@ async function startWorkers() {
     workers.push({name: 'social-account-maintenance', worker: socialMaintenanceWorker});
     const socialWebhookQueue = createSocialWebhookQueue();
     const socialMaintenanceQueue = createSocialMaintenanceQueue();
-    queues.push(socialWebhookQueue, socialMaintenanceQueue);
-    await syncSocialSchedulers(loadInstagramConfig() !== null, socialWebhookQueue, socialMaintenanceQueue);
+    const sendQueue = createInstagramSendQueue();
+    const reconciliationQueue = createInstagramReconciliationQueue();
+    queues.push(socialWebhookQueue, socialMaintenanceQueue, sendQueue, reconciliationQueue);
+    const instagramEnabled = loadInstagramConfig() !== null;
+    if (instagramEnabled) {
+      workers.push({name: 'instagram-send', worker: createInstagramSendWorker(sendQueue)});
+      workers.push({name: 'instagram-reconciliation', worker: createInstagramReconciliationWorker(reconciliationQueue)});
+    }
+    const syncSchedulers = () => syncSocialSchedulers(
+      instagramEnabled, socialWebhookQueue, socialMaintenanceQueue, sendQueue, reconciliationQueue,
+    );
+    const redis = await socialWebhookQueue.client;
+    redis.on('ready', () => {
+      if (!stopping) void syncSchedulers().catch(error => signale.error('[WORKER] Social scheduler recovery failed:', error));
+    });
+    await syncSchedulers();
     signale.success('[WORKER] Social channel workers started');
 
     signale.success('[WORKER] All workers started successfully');
@@ -168,6 +185,8 @@ async function startWorkers() {
 }
 
 async function stopWorkers() {
+  if (stopping) return;
+  stopping = true;
   signale.info('[WORKER] Stopping workers...');
 
   for (const {name, worker} of workers) {

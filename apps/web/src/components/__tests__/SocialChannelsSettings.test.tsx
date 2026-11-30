@@ -53,6 +53,7 @@ const channel: SocialChannelDto = {
   lastVerifiedAt: '2026-11-29T12:00:00Z',
   webhookSubscribed: false,
   capabilities: {refresh: true, webhooks: true, publish: false, insights: false},
+  automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
 };
 
 let channels: SocialChannelDto[];

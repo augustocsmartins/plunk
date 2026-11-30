@@ -231,6 +231,7 @@ Enable professional Instagram accounts via Instagram Login. Set the app credenti
 | `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | When enabled | Random value shared with the webhook configuration in Meta.                                     | —       |
 | `SOCIAL_TOKEN_ENCRYPTION_KEY`    | When enabled | 32 bytes in hexadecimal. Generate with `openssl rand -hex 32` and keep it across deploys.        | —       |
 | `INSTAGRAM_GRAPH_API_VERSION`    | No           | Graph API version for Instagram profile and account subscriptions.                            | `v25.0` |
+| `INSTAGRAM_PRIVATE_REPLY_MAX_PER_HOUR` | No     | Spaces Instagram private replies evenly per account (for example `60` = one per minute). Meta's cap of 750 per hour always applies. | off     |
 
 Plunk appends `/instagram/callback` and `/webhooks/incoming/meta` to the public `API_URI`. For local testing, use a public callback URL that can reach the API. Set `DASHBOARD_URI` to the public dashboard URL.
 

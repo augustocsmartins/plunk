@@ -3,7 +3,6 @@ import {Prisma, WorkflowExecutionStatus} from '@plunk/db';
 import {formatDuration, WorkflowStepConfigSchemas} from '@plunk/shared';
 import type {
   PaginatedResponse,
-  WorkflowExecutionWithDetails,
   WorkflowThrottle,
   WorkflowThrottleOptions,
   WorkflowWithDetails,
@@ -20,6 +19,7 @@ import {EventService} from './EventService.js';
 import {NtfyService} from './NtfyService.js';
 import {WorkflowEntryService} from './WorkflowEntryService.js';
 import {WorkflowExecutionService} from './WorkflowExecutionService.js';
+import {WorkflowVersionService} from './WorkflowVersionService.js';
 
 export class WorkflowService {
   private static validateStepConfig(type: WorkflowStep['type'], config: Prisma.JsonValue): void {
@@ -77,24 +77,40 @@ export class WorkflowService {
         : {}),
     };
 
-    // The `steps` column sorts by the related step count, which Prisma expresses
-    // as `orderBy: {steps: {_count}}` rather than a scalar field. Every other
-    // sortable field (name/createdAt/updatedAt) maps straight onto the scalar.
-    const orderBy: Prisma.WorkflowOrderByWithRelationInput =
-      sort.field === 'steps'
-        ? {steps: {_count: sort.direction}}
-        : ({[sort.field]: sort.direction} as Prisma.WorkflowOrderByWithRelationInput);
+    // The `steps` column sorts by the count of editable steps. Prisma cannot filter a
+    // relation count in orderBy, and the published copies of an Instagram workflow must
+    // not weigh in, so that sort reads its page of ids from SQL. Every other sortable
+    // field (name/createdAt/updatedAt) maps straight onto the scalar.
+    let pageIds: string[] | null = null;
+    if (sort.field === 'steps') {
+      const direction = sort.direction === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+      const rows = await prisma.$queryRaw<Array<{id: string}>>`
+        SELECT w."id" FROM "workflows" w
+        WHERE w."workspaceId" = ${workspaceId}
+          ${enabled !== undefined ? Prisma.sql`AND w."enabled" = ${enabled}` : Prisma.empty}
+          ${
+            search
+              ? Prisma.sql`AND (w."name" ILIKE ${`%${search}%`} OR w."description" ILIKE ${`%${search}%`})`
+              : Prisma.empty
+          }
+        ORDER BY (
+          SELECT count(*) FROM "workflow_steps" s WHERE s."workflowId" = w."id" AND s."workflowVersionId" IS NULL
+        ) ${direction}, w."id"
+        LIMIT ${pageSize} OFFSET ${skip}`;
+      pageIds = rows.map(row => row.id);
+    }
 
-    const [workflows, total] = await Promise.all([
+    const orderBy: Prisma.WorkflowOrderByWithRelationInput | undefined =
+      pageIds === null ? ({[sort.field]: sort.direction} as Prisma.WorkflowOrderByWithRelationInput) : undefined;
+
+    const [found, total] = await Promise.all([
       prisma.workflow.findMany({
-        where,
-        skip,
-        take: pageSize,
-        orderBy,
+        where: pageIds === null ? where : {...where, id: {in: pageIds}},
+        ...(pageIds === null ? {skip, take: pageSize, orderBy} : {}),
         include: {
           _count: {
             select: {
-              steps: true,
+              steps: {where: {workflowVersionId: null}},
               executions: true,
             },
           },
@@ -102,6 +118,8 @@ export class WorkflowService {
       }),
       prisma.workflow.count({where}),
     ]);
+
+    const workflows = pageIds === null ? found : pageIds.flatMap(id => found.filter(workflow => workflow.id === id));
 
     return {
       data: workflows as Workflow[],
@@ -123,6 +141,8 @@ export class WorkflowService {
       },
       include: {
         steps: {
+          // Published copies belong to a version and never show in the editor
+          where: {workflowVersionId: null},
           include: {
             template: {
               select: {
@@ -273,8 +293,15 @@ export class WorkflowService {
         ? this.entryRules(workflow.allowReentry, data.allowReentry, data.throttle)
         : undefined;
 
-    // Check if workflow is enabled and has active executions
-    if (workflow.enabled) {
+    WorkflowVersionService.assertTriggerChange(workflow, data);
+
+    if (data.enabled === true && workflow.triggerType === 'INSTAGRAM' && !workflow.publishedVersionId) {
+      throw new BadRequest('Publish the workflow before enabling it');
+    }
+
+    // Check if workflow is enabled and has active executions. Instagram executions stay on the
+    // version they started on, so editing the draft cannot affect them.
+    if (workflow.enabled && workflow.triggerType !== 'INSTAGRAM') {
       const activeExecutions = await this.hasActiveExecutions(workflowId);
 
       if (activeExecutions > 0) {
@@ -325,6 +352,7 @@ export class WorkflowService {
           const triggerStep = await tx.workflowStep.findFirst({
             where: {
               workflowId: workflowId,
+              workflowVersionId: null,
               type: 'TRIGGER',
             },
           });
@@ -505,7 +533,7 @@ export class WorkflowService {
     const source = await this.get(workspaceId, workflowId);
 
     const transitions = await prisma.workflowTransition.findMany({
-      where: {fromStep: {workflowId}},
+      where: {fromStep: {workflowId, workflowVersionId: null}},
     });
 
     return prisma.$transaction(async tx => {
@@ -582,6 +610,8 @@ export class WorkflowService {
     // Verify workflow exists and belongs to workspace
     const workflow = await this.get(workspaceId, workflowId);
 
+    WorkflowVersionService.assertStepType(workflow, data.type);
+
     // Prevent adding duplicate TRIGGER steps
     if (data.type === 'TRIGGER') {
       const existingTrigger = workflow.steps.find(step => step.type === 'TRIGGER');
@@ -656,12 +686,12 @@ export class WorkflowService {
       where: {id: stepId},
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
-    // Check if workflow is enabled and has active executions
-    if (workflow.enabled) {
+    // Check if workflow is enabled and has active executions (not Instagram ones: they run on a version)
+    if (workflow.enabled && workflow.triggerType !== 'INSTAGRAM') {
       const activeExecutions = await this.hasActiveExecutions(workflowId);
 
       if (activeExecutions > 0) {
@@ -716,7 +746,7 @@ export class WorkflowService {
       },
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
@@ -748,7 +778,7 @@ export class WorkflowService {
 
       // Also check downstream steps for active executions
       const allSteps = await prisma.workflowStep.findMany({
-        where: {workflowId},
+        where: {workflowId, workflowVersionId: null},
         include: {outgoingTransitions: true},
       });
 
@@ -801,7 +831,7 @@ export class WorkflowService {
     // Find all downstream steps that need to be deleted (cascade)
     // First, get all steps and transitions for this workflow to build a graph
     const allSteps = await prisma.workflowStep.findMany({
-      where: {workflowId},
+      where: {workflowId, workflowVersionId: null},
       include: {outgoingTransitions: true},
     });
 
@@ -854,7 +884,7 @@ export class WorkflowService {
       },
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
@@ -929,12 +959,14 @@ export class WorkflowService {
       templateId?: string;
     },
   ): Promise<WorkflowStep> {
-    await this.get(workspaceId, workflowId);
+    const workflow = await this.get(workspaceId, workflowId);
+
+    WorkflowVersionService.assertStepType(workflow, data.type);
 
     const transition = await prisma.workflowTransition.findFirst({
       where: {
         id: transitionId,
-        fromStep: {workflowId, workflow: {workspaceId}},
+        fromStep: {workflowId, workflowVersionId: null, workflow: {workspaceId}},
       },
     });
 
@@ -1004,7 +1036,7 @@ export class WorkflowService {
     }
 
     const allSteps = await prisma.workflowStep.findMany({
-      where: {workflowId},
+      where: {workflowId, workflowVersionId: null},
       select: {id: true, outgoingTransitions: {select: {toStepId: true}}},
     });
 
@@ -1052,6 +1084,7 @@ export class WorkflowService {
       where: {
         id: {in: [data.fromStepId, data.toStepId]},
         workflowId,
+        workflowVersionId: null,
         workflow: {workspaceId},
       },
     });
@@ -1138,6 +1171,7 @@ export class WorkflowService {
         id: transitionId,
         fromStep: {
           workflowId,
+          workflowVersionId: null,
           workflow: {workspaceId},
         },
       },
@@ -1155,7 +1189,7 @@ export class WorkflowService {
     if (workflow.enabled) {
       // Get all steps that would become orphaned by removing this transition
       const allSteps = await prisma.workflowStep.findMany({
-        where: {workflowId},
+        where: {workflowId, workflowVersionId: null},
         include: {outgoingTransitions: true, incomingTransitions: true},
       });
 
@@ -1226,6 +1260,10 @@ export class WorkflowService {
       throw new HttpException(400, 'Workflow is not enabled');
     }
 
+    if (workflow.triggerType === 'INSTAGRAM') {
+      throw new BadRequest('Instagram workflows start from Instagram events, not from a contact');
+    }
+
     // Verify contact belongs to workspace
     const contact = await prisma.contact.findFirst({
       where: {
@@ -1276,24 +1314,28 @@ export class WorkflowService {
     page = 1,
     pageSize = 20,
     status?: WorkflowExecutionStatus,
+    version?: number,
   ) {
     // Verify workflow belongs to workspace
-    await this.get(workspaceId, workflowId);
+    const workflow = await this.get(workspaceId, workflowId);
+    const instagram = workflow.triggerType === 'INSTAGRAM';
 
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.WorkflowExecutionWhereInput = {
       workflowId,
       ...(status ? {status} : {}),
+      ...(instagram && version ? {workflowVersion: {number: version}} : {}),
     };
 
-    const [executions, total] = await Promise.all([
+    const [executions, total, versions] = await Promise.all([
       prisma.workflowExecution.findMany({
         where,
         skip,
         take: pageSize,
         orderBy: {startedAt: 'desc'},
         include: {
+          ...(instagram ? {workflowVersion: {select: {number: true}}, socialAccount: {select: {username: true}}} : {}),
           contact: {
             select: {
               id: true,
@@ -1310,6 +1352,7 @@ export class WorkflowService {
         },
       }),
       prisma.workflowExecution.count({where}),
+      instagram ? prisma.workflowVersion.findMany({where: {workflowId}, select: {number: true}, orderBy: {number: 'desc'}}) : undefined,
     ]);
 
     return {
@@ -1318,6 +1361,7 @@ export class WorkflowService {
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),
+      ...(versions ? {versions: versions.map(item => item.number)} : {}),
     };
   }
 
@@ -1328,7 +1372,7 @@ export class WorkflowService {
     workspaceId: string,
     workflowId: string,
     executionId: string,
-  ): Promise<WorkflowExecutionWithDetails> {
+  ) {
     const execution = await prisma.workflowExecution.findFirst({
       where: {
         id: executionId,
@@ -1363,7 +1407,18 @@ export class WorkflowService {
       throw new HttpException(404, 'Workflow execution not found');
     }
 
-    return execution;
+    if (!execution.workflowVersionId) return execution;
+    const [version, socialAccount, sends] = await Promise.all([
+      prisma.workflowVersion.findUnique({where: {id: execution.workflowVersionId}, select: {
+        number: true,
+        steps: {include: {outgoingTransitions: true, incomingTransitions: true}, orderBy: {createdAt: 'asc'}},
+      }}),
+      execution.socialAccountId ? prisma.socialAccount.findUnique({where: {id: execution.socialAccountId}, select: {username: true}}) : null,
+      prisma.instagramSendOperation.findMany({where: {workflowExecutionId: execution.id, workspaceId}, select: {
+        id: true, status: true, reason: true,
+      }}),
+    ]);
+    return {...execution, version, socialAccount, sends};
   }
 
   /**

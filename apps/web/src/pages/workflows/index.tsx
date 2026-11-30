@@ -56,10 +56,11 @@ import {
 } from '../../components/data-table';
 import {network} from '../../lib/network';
 import {formatRelativeTime} from '../../lib/dateUtils';
+import {useConfig} from '../../lib/hooks/useConfig';
 import {useColumnVisibility} from '../../lib/hooks/useColumnVisibility';
 import {usePersistentState} from '../../lib/hooks/usePersistentState';
 import {useShiftClickSelection} from '../../lib/hooks/useShiftClickSelection';
-import {Clock, Copy, MoreHorizontal, Plus, Power, PowerOff, Trash2, Webhook, Workflow as WorkflowIcon, Zap} from 'lucide-react';
+import {Clock, Copy, Instagram, MoreHorizontal, Plus, Power, PowerOff, Trash2, Webhook, Workflow as WorkflowIcon, Zap} from 'lucide-react';
 import {NextSeo} from 'next-seo';
 import Link from 'next/link';
 import {useEffect, useMemo, useState} from 'react';
@@ -110,6 +111,9 @@ function Trigger({workflow}: {workflow: WorkflowRow}) {
     Icon = Clock;
     label = t('On schedule');
     code = 'schedule' in config ? String(config.schedule) : null;
+  } else if (workflow.triggerType === 'INSTAGRAM') {
+    Icon = Instagram;
+    label = t('Instagram');
   } else if (workflow.triggerType === 'MANUAL') {
     Icon = Webhook;
     label = t('Started via API');
@@ -149,6 +153,8 @@ function StatusBadge({enabled}: {enabled: boolean}) {
 }
 
 export default function WorkflowsPage() {
+  const {data: config} = useConfig();
+  const instagramEnabled = config?.features.socialChannels?.enabled ?? false;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -267,8 +273,17 @@ export default function WorkflowsPage() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
+        {workflow.triggerType === 'INSTAGRAM' && (
+          <DropdownMenuItem asChild className="gap-2 cursor-pointer">
+            <Link href={`/workflows/new-instagram?id=${workflow.id}`}>
+              <Instagram className="h-4 w-4" />
+              {t('Edit Instagram draft')}
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           className="gap-2 cursor-pointer"
+          disabled={workflow.triggerType === 'INSTAGRAM' && !workflow.publishedVersionId}
           onClick={() => void handleToggleEnabled(workflow.id, workflow.enabled)}
         >
           {workflow.enabled ? <PowerOff className="h-4 w-4" /> : <Power className="h-4 w-4" />}
@@ -462,15 +477,25 @@ export default function WorkflowsPage() {
             <div className="flex-1 min-w-0">
               <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{t('Workflows')}</h1>
               <p className="text-neutral-500 mt-2 text-sm sm:text-base">
-                {t('Automated emails triggered by contact events.')}{' '}
+                {instagramEnabled ? t('Automate messages and replies.') : t('Automated emails triggered by contact events.')}{' '}
                 {data?.total ? t('{total} total', {total: data.total}) : ''}
               </p>
             </div>
-            <Button onClick={() => setShowCreateDialog(true)} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">{t('Create workflow')}</span>
-              <span className="sm:hidden">{t('Create')}</span>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {instagramEnabled && (
+                <Button asChild variant="outline">
+                  <Link href="/workflows/new-instagram">
+                    <Instagram className="h-4 w-4" />
+                    {t('Comment LINK')}
+                  </Link>
+                </Button>
+              )}
+              <Button onClick={() => setShowCreateDialog(true)} className="w-full sm:w-auto">
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">{t('Create workflow')}</span>
+                <span className="sm:hidden">{t('Create')}</span>
+              </Button>
+            </div>
           </div>
 
           {/* Control row. One aligned cluster of 32px-tall controls:

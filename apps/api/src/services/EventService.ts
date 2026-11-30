@@ -234,6 +234,7 @@ export class EventService {
     const workflowStepsWithEvent = await prisma.workflowStep.findMany({
       where: {
         workflow: {workspaceId},
+        workflowVersionId: null,
         type: 'WAIT_FOR_EVENT',
         config: {
           path: ['eventName'],

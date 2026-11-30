@@ -1,11 +1,17 @@
 import {Prisma, SocialAccountStatus} from '@plunk/db';
-import type {SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
+import {INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION} from '@plunk/types';
+import type {InstagramAutomationMode, SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
 import signale from 'signale';
 
 import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 import {NotFound} from '../../exceptions/index.js';
 import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES} from './InstagramAdapter.js';
+import {
+  disconnectInstagramAutomationAccount,
+  hasUsableInstagramToken,
+  setInstagramAutomationMode,
+} from './InstagramAutomationOwnership.js';
 import type {InstagramOAuthPayload} from './InstagramOAuthState.js';
 import {toSocialChannelDto} from './SocialAdapter.js';
 import {encryptSocialToken} from './socialTokenCrypto.js';
@@ -25,16 +31,22 @@ function safeErrorLabel(error: unknown): string {
   return error instanceof Error ? error.name : 'unknown';
 }
 
-function toDto(account: Prisma.SocialAccountGetPayload<object>): SocialChannelDto {
-  return toSocialChannelDto(
-    {
-      ...account,
-      platform: PLATFORM,
-      status: account.status,
-      scopes: scopesOf(account.scopes),
+const includeAutomation = {automationChannel: true} as const;
+
+function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeAutomation}>): SocialChannelDto {
+  const channel = account.automationChannel;
+  const local =
+    channel?.workspaceId === account.workspaceId && channel.platformUserId === account.platformUserId ? channel : null;
+  const mode = local?.mode ?? 'OFF';
+  return {
+    ...toSocialChannelDto({...account, platform: PLATFORM, scopes: scopesOf(account.scopes)}, capabilityAdapter),
+    automation: {
+      mode,
+      available: mode !== 'OFF' && hasUsableInstagramToken(account),
+      draining: local !== null && mode === 'OFF',
+      activatedAt: mode === 'OFF' ? null : (local?.activatedAt?.toISOString() ?? null),
     },
-    capabilityAdapter,
-  );
+  };
 }
 
 export class SocialAccountService {
@@ -43,6 +55,7 @@ export class SocialAccountService {
     const accounts = await prisma.socialAccount.findMany({
       where: {workspaceId, platform: PLATFORM},
       orderBy: [{position: 'asc'}, {createdAt: 'asc'}],
+      include: includeAutomation,
     });
     return accounts.map(toDto);
   }
@@ -144,7 +157,7 @@ export class SocialAccountService {
       await adapter.subscribeWebhooks(connection.platformUserId, connection.accessToken);
       await prisma.socialAccount.updateMany({
         where: {id: account.id, status: SocialAccountStatus.CONNECTED, accessToken: encrypted},
-        data: {webhookSubscribed: true},
+        data: {webhookSubscribed: true, webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION},
       });
     } catch (error) {
       // Stays connected with the subscription pending; the maintenance job retries it.
@@ -154,22 +167,22 @@ export class SocialAccountService {
     return 'connected';
   }
 
-  /** Idempotent local disconnect: the shared Meta subscription is left alone for other Workspaces. */
-  static async disconnect(workspaceId: string, accountId: string): Promise<void> {
-    if (!(await this.exists(workspaceId, accountId))) {
-      throw new NotFound('Social channel');
-    }
-    await prisma.socialAccount.updateMany({
-      where: {id: accountId, workspaceId, status: {not: SocialAccountStatus.DISCONNECTED}},
-      data: {
-        status: SocialAccountStatus.DISCONNECTED,
-        accessToken: null,
-        refreshToken: null,
-        tokenExpiresAt: null,
-        webhookSubscribed: false,
-        errorMessage: null,
-        disconnectedAt: new Date(),
-      },
+  static async setAutomation(
+    workspaceId: string,
+    accountId: string,
+    mode: InstagramAutomationMode,
+  ): Promise<SocialChannelDto> {
+    await setInstagramAutomationMode(workspaceId, accountId, mode);
+    const account = await prisma.socialAccount.findFirst({
+      where: {id: accountId, workspaceId, platform: PLATFORM},
+      include: includeAutomation,
     });
+    if (!account) throw new NotFound('Social channel');
+    return toDto(account);
+  }
+
+  /** Idempotent local disconnect that preserves the shared Meta subscription. */
+  static async disconnect(workspaceId: string, accountId: string): Promise<void> {
+    await disconnectInstagramAutomationAccount(workspaceId, accountId);
   }
 }

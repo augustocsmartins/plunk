@@ -62,7 +62,12 @@ import {
 } from './services/QueueService.js';
 import * as S3Service from './services/S3Service.js';
 import {verifyConfigurationSets} from './services/SESService.js';
-import {mountMetaWebhookParser, registerAccessLogTokens, socialControllers} from './app/socialRouting.js';
+import {
+  mountMetaWebhookParser,
+  registerAccessLogTokens,
+  registerSocialPublishHooks,
+  socialControllers,
+} from './app/socialRouting.js';
 import {requestIdMiddleware} from './middleware/requestId.js';
 import {databaseRequestLogger} from './middleware/requestLogger.js';
 import {logger, requestLogger} from './utils/logger.js';
@@ -79,6 +84,7 @@ const server = new (class extends Server {
 
     // Meta signs the exact bytes it sends, so its route needs a limited raw Buffer too
     mountMetaWebhookParser(this.app);
+    registerSocialPublishHooks();
 
     // Set the content-type to JSON for any request coming from AWS SNS
     this.app.use(function (req, res, next) {

@@ -8,6 +8,7 @@ import signale from 'signale';
 import {z} from 'zod';
 import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {WorkflowService} from '../services/WorkflowService.js';
+import {WorkflowVersionService} from '../services/WorkflowVersionService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import {parseListSort} from '../utils/listSort.js';
 
@@ -153,6 +154,25 @@ export class Workflows {
     return res.status(201).json(presentWorkflow(workflow));
   }
 
+  @Post('instagram')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async createInstagramDraft(req: Request, res: Response, _next: NextFunction) {
+    const workflow = await WorkflowVersionService.saveInstagramDraft(res.locals.auth.workspaceId!, req.body);
+    return res.status(201).json(presentWorkflow(workflow));
+  }
+
+  @Patch(':id/instagram')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async updateInstagramDraft(req: Request, res: Response, _next: NextFunction) {
+    const workflowId = req.params.id;
+    if (!workflowId) return res.status(400).json({error: 'Workflow ID is required'});
+
+    const workflow = await WorkflowVersionService.saveInstagramDraft(res.locals.auth.workspaceId!, req.body, workflowId);
+    return res.status(200).json(presentWorkflow(workflow));
+  }
+
   /**
    * PATCH /workflows/:id
    * Update a workflow
@@ -221,6 +241,26 @@ export class Workflows {
     const workflow = await WorkflowService.duplicate(auth.workspaceId!, workflowId);
 
     return res.status(201).json(presentWorkflow(workflow));
+  }
+
+  /**
+   * POST /workflows/:id/publish
+   * Publish the draft of an Instagram workflow as its next version
+   */
+  @Post(':id/publish')
+  @Middleware([requireAuth, requireEmailVerified])
+  @CatchAsync
+  public async publish(req: Request, res: Response, _next: NextFunction) {
+    const auth = res.locals.auth;
+    const workflowId = req.params.id;
+
+    if (!workflowId) {
+      return res.status(400).json({error: 'Workflow ID is required'});
+    }
+
+    const version = await WorkflowVersionService.publish(auth.workspaceId!, workflowId);
+
+    return res.status(201).json({id: version.id, number: version.number, publishedAt: version.publishedAt});
   }
 
   /**
@@ -429,12 +469,13 @@ export class Workflows {
     const page = parseInt(req.query.page as string) || 1;
     const pageSize = Math.min(parseInt(req.query.pageSize as string) || 20, 100);
     const status = req.query.status as WorkflowExecutionStatus | undefined;
+    const version = Number(req.query.version);
 
     if (!workflowId) {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const result = await WorkflowService.listExecutions(auth.workspaceId!, workflowId, page, pageSize, status);
+    const result = await WorkflowService.listExecutions(auth.workspaceId!, workflowId, page, pageSize, status, Number.isSafeInteger(version) && version > 0 ? version : undefined);
 
     return res.status(200).json(result);
   }

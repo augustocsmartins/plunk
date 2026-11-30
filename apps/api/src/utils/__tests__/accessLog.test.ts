@@ -8,6 +8,8 @@ describe('redactAccessLogUrl', () => {
     ['/api/webhooks/incoming/meta/?hub.verify_token=s3cret', '/api/webhooks/incoming/meta/?[redacted]'],
     ['/instagram/callback?code=abc&state=xyz', '/instagram/callback?[redacted]'],
     ['/Instagram/Callback?code=abc', '/Instagram/Callback?[redacted]'],
+    ['/r/opaque?r=token&other=secret', '/r/opaque?[redacted]'],
+    ['/api/R/opaque/?r=token', '/api/R/opaque/?[redacted]'],
   ])('strips the query of %s', (url, out) => {
     expect(redactAccessLogUrl(url)).toBe(out);
   });

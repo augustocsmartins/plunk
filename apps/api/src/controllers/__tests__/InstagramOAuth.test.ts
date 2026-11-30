@@ -7,7 +7,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 import {HttpException} from '../../exceptions/index.js';
 import {jwt} from '../../middleware/auth.js';
-import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES} from '../../services/social/InstagramAdapter.js';
+import {
+  InstagramAdapter,
+  InstagramAdapterError,
+  INSTAGRAM_REQUIRED_SCOPES,
+  INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
+} from '../../services/social/InstagramAdapter.js';
 import {decryptSocialToken} from '../../services/social/socialTokenCrypto.js';
 import {InstagramOAuth} from '../InstagramOAuth.js';
 import {SocialChannels} from '../SocialChannels.js';
@@ -100,6 +105,7 @@ describe('Instagram OAuth callback', () => {
     expect(row.refreshToken).toBeNull();
     expect(row.scopes).toContain('instagram_business_basic');
     expect(row.webhookSubscribed).toBe(true);
+    expect(row.webhookSubscriptionRevision).toBe(INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION);
     expect(row.connectedAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
     expect(subscribe).toHaveBeenCalledWith('17841400000000001', 'long-token');
     expect(JSON.stringify(location(res))).not.toContain('long-token');
@@ -111,7 +117,7 @@ describe('Instagram OAuth callback', () => {
     const {state, cookie} = await start(user.id, workspace.id);
     expect(location(await callback({code: 'c', state}, cookie)).searchParams.get('socialResult')).toBe('connected');
     const row = await prisma.socialAccount.findFirstOrThrow({where: {workspaceId: workspace.id}});
-    expect(row).toMatchObject({status: 'CONNECTED', webhookSubscribed: false});
+    expect(row).toMatchObject({status: 'CONNECTED', webhookSubscribed: false, webhookSubscriptionRevision: 0});
   });
 
   it.each([

@@ -1,4 +1,4 @@
-import type {SocialChannelDto, SocialChannelStatus} from '@plunk/types';
+import type {InstagramAutomationMode, SocialChannelDto, SocialChannelStatus} from '@plunk/types';
 import {
   Badge,
   Button,
@@ -42,14 +42,15 @@ function webhookLabel(account: SocialChannelDto) {
 export function SocialChannelsSettings({workspaceId, canManage}: {workspaceId: string; canManage: boolean}) {
   const {t, locale} = useTranslation();
   const router = useRouter();
-  const {channels, error, isLoading, mutate, connect, disconnect} = useSocialChannels(workspaceId);
+  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation} = useSocialChannels(workspaceId);
+  const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{message: string; error: boolean} | null>(null);
   const mounted = useRef(false);
   const oauthResult = readOAuthResult(router.query.socialResult);
   const oauthWorkspaceId = router.query.workspaceId;
-  const actionPending = isConnecting || disconnectId !== null;
+  const actionPending = isConnecting || automationPending || disconnectId !== null;
 
   useEffect(() => {
     mounted.current = true;
@@ -90,6 +91,21 @@ export function SocialChannelsSettings({workspaceId, canManage}: {workspaceId: s
       if (mounted.current) setNotice({message: 'Instagram disconnected.', error: false});
     } catch {
       if (mounted.current) setNotice({message: 'Could not disconnect. Try again.', error: true});
+    }
+  }
+
+  async function handleAutomation(accountId: string, mode: InstagramAutomationMode) {
+    setNotice(null);
+    setAutomationPending(true);
+    try {
+      await setAutomation(accountId, mode);
+    } catch (error) {
+      const conflict = typeof error === 'object' && error !== null && 'status' in error && error.status === 409;
+      if (mounted.current) setNotice({error: true, message: conflict
+        ? 'Instagram automation is currently unavailable for this workspace.'
+        : 'Could not update Instagram automation. Try again.'});
+    } finally {
+      if (mounted.current) setAutomationPending(false);
     }
   }
 
@@ -193,6 +209,26 @@ export function SocialChannelsSettings({workspaceId, canManage}: {workspaceId: s
                       <dd>{t(webhookLabel(account))}</dd>
                     </div>
                   </dl>
+                  {account.status === 'CONNECTED' && account.automation && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
+                      <div>
+                        <label htmlFor={`automation-${account.id}`} className="text-sm font-medium">{t('Instagram automation')}</label>
+                        {account.automation.draining && <p className="text-xs text-neutral-500">{t('Waiting for outstanding sends…')}</p>}
+                        {!account.automation.available && !account.automation.draining && (
+                          <p className="text-xs text-neutral-500">{t('Instagram automation is currently unavailable for this workspace.')}</p>
+                        )}
+                      </div>
+                      {canManage ? (
+                        <select id={`automation-${account.id}`} className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm"
+                          value={account.automation.mode} disabled={actionPending || account.automation.draining || !account.automation.available}
+                          onChange={event => void handleAutomation(account.id, event.target.value as InstagramAutomationMode)}>
+                          <option value="OFF">{t('Off')}</option>
+                          <option value="SHADOW">{t('Shadow mode')}</option>
+                          <option value="ACTIVE">{t('Active')}</option>
+                        </select>
+                      ) : <span className="text-sm text-neutral-600">{t({OFF: 'Off', SHADOW: 'Shadow mode', ACTIVE: 'Active'}[account.automation.mode])}</span>}
+                    </div>
+                  )}
                   {canManage && (
                     <div className="flex flex-wrap gap-2">
                       {account.status !== 'CONNECTED' && (

@@ -159,7 +159,7 @@ describe('InstagramAdapter', () => {
     expect(result.tokenExpiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + ttl);
   });
 
-  it('subscribes to comments and messages using the professional ID on the versioned Graph API', async () => {
+  it('subscribes to the four Instagram webhook fields using the professional ID on the versioned Graph API', async () => {
     const {adapter, fetch} = setup();
     fetch.mockResolvedValueOnce(Response.json({success: true}));
 
@@ -169,7 +169,9 @@ describe('InstagramAdapter', () => {
     expect(String(url)).toBe(`https://graph.instagram.com/v25.0/${profile.user_id}/subscribed_apps`);
     expect(init?.method).toBe('POST');
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer long-token');
-    expect(JSON.parse(String(init?.body))).toEqual({subscribed_fields: ['comments', 'messages']});
+    expect(JSON.parse(String(init?.body))).toEqual({
+      subscribed_fields: ['comments', 'messages', 'messaging_postbacks', 'messaging_seen'],
+    });
   });
 
   it.each([
@@ -200,5 +202,199 @@ describe('InstagramAdapter', () => {
     const adapter = new InstagramAdapter(config, {fetch, timeoutMs: 10});
 
     await expect(adapter.refreshToken('secret-token')).rejects.toMatchObject({code: 'TIMEOUT', message: 'TIMEOUT'});
+  });
+});
+
+describe('Instagram workflow Graph calls', () => {
+  const token = 'secret-token';
+  const account = profile.user_id;
+  const comment = '18000000000000001';
+  const recipient = '18000000000000002';
+  const link = {label: 'Abrir', url: 'https://example.com/link'};
+
+  it('uses comment_id for a private reply and id for an IGSID DM', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockImplementation(async () => new Response(`{"recipient_id":${recipient},"message_id":"m_1"}`));
+
+    const result = {recipient_id: recipient, message_id: 'm_1'};
+    await expect(adapter.sendPrivateReply(token, account, comment, {text: 'Hi'})).resolves.toEqual(result);
+    await expect(adapter.sendDirectMessage(token, account, recipient, {text: 'Hi'})).resolves.toEqual(result);
+
+    for (const [index, target] of [{comment_id: comment}, {id: recipient}].entries()) {
+      const [url, init] = fetch.mock.calls[index]!;
+      expect(String(url)).toBe(`https://graph.instagram.com/v25.0/${account}/messages`);
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${token}`);
+      expect(JSON.parse(String(init?.body))).toEqual({recipient: target, message: {text: 'Hi'}});
+    }
+  });
+
+  it('sends postback and link button templates and a public comment reply', async () => {
+    const {adapter, fetch} = setup();
+    fetch
+      .mockResolvedValueOnce(Response.json({recipient_id: recipient, message_id: 'm_1'}))
+      .mockResolvedValueOnce(Response.json({recipient_id: recipient, message_id: 'm_2'}))
+      .mockResolvedValueOnce(Response.json({id: '18000000000000003'}));
+
+    await adapter.sendPrivateReply(token, account, comment, {text: 'Hi', button: {label: 'Show', payload: 'open:1'}});
+    await adapter.sendDirectMessage(token, account, recipient, {text: 'Hi', links: [link]});
+    await expect(adapter.sendCommentReply(token, comment, 'Done')).resolves.toEqual({id: '18000000000000003'});
+
+    const template = (buttons: unknown[]) => ({
+      attachment: {type: 'template', payload: {template_type: 'button', text: 'Hi', buttons}},
+    });
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+      recipient: {comment_id: comment},
+      message: template([{type: 'postback', title: 'Show', payload: 'open:1'}]),
+    });
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+      recipient: {id: recipient},
+      message: template([{type: 'web_url', title: 'Abrir', url: link.url}]),
+    });
+    expect(String(fetch.mock.calls[2]?.[0])).toBe(`https://graph.instagram.com/v25.0/${comment}/replies`);
+    expect(JSON.parse(String(fetch.mock.calls[2]?.[1]?.body))).toEqual({message: 'Done'});
+  });
+
+  it('reads cursors from the outer page and rebuilds requests on the trusted Graph host', async () => {
+    const {adapter, fetch} = setup();
+    fetch
+      .mockResolvedValueOnce(
+        Response.json({
+          data: [{id: '1', media_type: 'VIDEO', media_product_type: 'REELS', timestamp: '2026-11-29T00:00:00Z'}],
+          paging: {next: 'https://untrusted.example/?access_token=secret', cursors: {after: 'page+/='}},
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({data: [], paging: {cursors: {after: 'last'}}}));
+
+    const first = await adapter.listMedia(token, account, {limit: 2});
+    expect(first.data[0]).toMatchObject({id: '1', media_product_type: 'REELS'});
+    expect(first.nextCursor).toBe('page+/=');
+    await expect(adapter.listMedia(token, account, {after: first.nextCursor!})).resolves.toEqual({
+      data: [],
+      nextCursor: null,
+    });
+    const [url, init] = fetch.mock.calls[1]!;
+    const next = new URL(String(url));
+    expect(next.origin + next.pathname).toBe(`https://graph.instagram.com/v25.0/${account}/media`);
+    expect(next.searchParams.get('after')).toBe('page+/=');
+    expect(next.searchParams.has('access_token')).toBe(false);
+    expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${token}`);
+  });
+
+  it('requests comment authors and replies, and reads conversations with recent messages', async () => {
+    const {adapter, fetch} = setup();
+    fetch
+      .mockResolvedValueOnce(
+        Response.json({data: [{id: comment, from: {id: recipient}, replies: {data: [{id: '9'}]}}]}),
+      )
+      .mockResolvedValueOnce(Response.json({data: [{id: 't_1', messages: {data: [{id: 'm_1'}]}}]}))
+      .mockResolvedValueOnce(
+        Response.json({id: 't_1', participants: {data: [{id: recipient}]}, messages: {data: [{id: 'm_1'}]}}),
+      );
+
+    await expect(adapter.listComments(token, account)).resolves.toMatchObject({data: [{id: comment}]});
+    await expect(adapter.listConversations(token, account)).resolves.toMatchObject({data: [{id: 't_1'}]});
+    await expect(adapter.getConversation(token, 't_1')).resolves.toMatchObject({messages: {data: [{id: 'm_1'}]}});
+
+    const [comments, conversations, messages] = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    expect(comments?.pathname).toBe(`/v25.0/${account}/comments`);
+    expect(comments?.searchParams.get('fields')).toContain('replies{from}');
+    expect(comments?.searchParams.get('order')).toBe('reverse_chronological');
+    expect(conversations?.searchParams.get('platform')).toBe('instagram');
+    expect(messages?.searchParams.get('fields')).toContain('messages.limit(20)');
+  });
+
+  it('isolates a conversation whose Graph expansion fails without consuming the next cursor', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(Response.json({error: {code: 1}}, {status: 400})).mockResolvedValueOnce(
+      Response.json({
+        data: [{id: 't_1'}],
+        paging: {next: 'https://graph.instagram.com/next', cursors: {after: 'next'}},
+      }),
+    );
+
+    await expect(adapter.listConversations(token, account, {limit: 1, after: 'previous'})).resolves.toEqual({
+      data: [{id: 't_1', detailsUnavailable: true}],
+      nextCursor: 'next',
+    });
+    const url = new URL(String(fetch.mock.calls[1]?.[0]));
+    expect(url.searchParams.get('fields')).toBe('id,updated_time');
+    expect(url.searchParams.get('after')).toBe('previous');
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, 'unknown'],
+  ])('maps follow status %s to %s', async (value, expected) => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(Response.json({username: 'viewer', is_user_follow_business: value}));
+    await expect(adapter.getUserFollowStatus(token, recipient)).resolves.toBe(expected);
+  });
+
+  it('validates the canonical account and app-scoped alias against the same verified profile', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockImplementation(async () => Response.json(profile));
+    await expect(
+      adapter.verifyConnection(token, {platformUserId: account, appScopedId: profile.id}),
+    ).resolves.toMatchObject({
+      platformUserId: account,
+    });
+    await expect(adapter.verifyConnection(token, {platformUserId: profile.id})).rejects.toMatchObject({
+      code: 'IDENTITY_MISMATCH',
+    });
+    await expect(
+      adapter.verifyConnection(token, {platformUserId: account, appScopedId: account}),
+    ).rejects.toMatchObject({
+      code: 'IDENTITY_MISMATCH',
+    });
+  });
+
+  it.each([
+    [{error: {code: 100, message: 'Invalid button template'}}, 400, 'TEMPLATE_REJECTED'],
+    [{error: {code: 10, message: 'outside of allowed window'}}, 400, 'WINDOW_EXPIRED'],
+    [{error: {code: 100, error_subcode: 2534001}}, 400, 'THREAD_REFUSED'],
+    [
+      {error: {code: 100, error_subcode: 2534025, message: 'invalid for a private reply'}},
+      400,
+      'PRIVATE_REPLY_NOT_ELIGIBLE',
+    ],
+    [{error: {code: 368}}, 400, 'RATE_LIMITED'],
+    [{error: {code: 190}}, 400, 'TOKEN_REJECTED'],
+    [{error: {code: 551}}, 400, 'REQUEST_REJECTED'],
+    [{error: {code: 1, message: 'Invalid button template'}}, 400, 'DELIVERY_UNCONFIRMED'],
+    [{error: {code: 3}}, 403, 'DELIVERY_UNCONFIRMED'],
+    [{error: {code: 100}}, 503, 'DELIVERY_UNCONFIRMED'],
+    [{recipient_id: recipient}, 200, 'DELIVERY_UNCONFIRMED'],
+    [{recipient_id: 'other-user', message_id: 'm_1'}, 200, 'DELIVERY_UNCONFIRMED'],
+  ] as const)('classifies send result %j (HTTP %s) as %s', async (body, status, code) => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(Response.json(body, {status}));
+    await expect(
+      adapter.sendDirectMessage(token, account, recipient, {text: 'Hi', links: [link]}),
+    ).rejects.toMatchObject({
+      code,
+      message: code,
+    });
+  });
+
+  it('treats an incomplete public reply and a timed-out private reply as unconfirmed', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({success: true}))
+      .mockImplementation(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new Error(token)), {once: true});
+          }),
+      );
+    const adapter = new InstagramAdapter(config, {fetch, timeoutMs: 10});
+
+    await expect(adapter.sendCommentReply(token, comment, 'Hi')).rejects.toMatchObject({code: 'DELIVERY_UNCONFIRMED'});
+    await expect(adapter.sendPrivateReply(token, account, comment, {text: 'Hi'})).rejects.toMatchObject({
+      code: 'DELIVERY_UNCONFIRMED',
+      message: 'DELIVERY_UNCONFIRMED',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

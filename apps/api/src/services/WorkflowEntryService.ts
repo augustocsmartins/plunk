@@ -13,6 +13,20 @@ type EntryWorkflow = Pick<
   'id' | 'workspaceId' | 'allowReentry' | 'throttleWindowSeconds' | 'throttleKey'
 >;
 
+export interface SocialEntryInput {
+  socialAccountId: string;
+  networkUserId: string;
+  networkUsername?: string | null;
+  /** Identifies the event that starts the run (`comment:<id>`, `message:<mid>`). One run per key. */
+  sourceEventKey: string;
+  ownerEpoch?: number | null;
+  context?: Record<string, unknown>;
+}
+
+export type SocialEntryResult =
+  | {entered: true; execution: WorkflowExecution; triggerStepId: string}
+  | {entered: false; reason: 'not-published' | 'duplicate-event'};
+
 export type EntryResult = {entered: true; execution: WorkflowExecution} | {entered: false; refusal: WorkflowEntryRefusal};
 
 /** Longest key value stored in a claim; longer values are cut so the claim key stays bounded */
@@ -98,6 +112,51 @@ export class WorkflowEntryService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Internal entry for an Instagram event: a run for a social identity, no contact. It pins the
+   * published version and starts on that version's trigger step. The start is reserved by
+   * `UNIQUE(workflowId, sourceEventKey)`, so the same event enters once however often it is
+   * delivered, while distinct comments or DMs of the same person each start a run.
+   */
+  public static async enterSocial(
+    workflow: Pick<Workflow, 'id' | 'publishedVersionId'>,
+    input: SocialEntryInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SocialEntryResult> {
+    if (!tx) return prisma.$transaction(client => this.enterSocial(workflow, input, client));
+    if (!workflow.publishedVersionId) {
+      return {entered: false, reason: 'not-published'};
+    }
+
+    const trigger = await tx.workflowStep.findFirst({
+      where: {workflowId: workflow.id, workflowVersionId: workflow.publishedVersionId, type: 'TRIGGER'},
+      select: {id: true},
+    });
+    if (!trigger) {
+      return {entered: false, reason: 'not-published'};
+    }
+
+    // ON CONFLICT keeps the caller's transaction usable after a duplicate.
+    const [execution] = await tx.workflowExecution.createManyAndReturn({
+      data: [{
+        workflowId: workflow.id,
+        workflowVersionId: workflow.publishedVersionId,
+        socialAccountId: input.socialAccountId,
+        networkUserId: input.networkUserId,
+        networkUsername: input.networkUsername ?? null,
+        sourceEventKey: input.sourceEventKey,
+        ownerEpoch: input.ownerEpoch ?? null,
+        status: WorkflowExecutionStatus.RUNNING,
+        currentStepId: trigger.id,
+        context: input.context ? toPrismaJson(input.context) : Prisma.JsonNull,
+      }],
+      skipDuplicates: true,
+    });
+    return execution
+      ? {entered: true, execution, triggerStepId: trigger.id}
+      : {entered: false, reason: 'duplicate-event'};
   }
 
   /** A human-readable reason, for the manual start's 409 */

@@ -4,7 +4,9 @@ import type {RedisOptions} from 'ioredis';
 import signale from 'signale';
 
 import {REDIS_URL} from '../app/constants.js';
+import {InstagramDeliveryService} from '../services/social/InstagramDeliveryService.js';
 import {InstagramWebhookService} from '../services/social/InstagramWebhookService.js';
+import {sweepInstagramWorkflows} from '../services/social/InstagramWorkflowSignals.js';
 import {parseRedisUrl} from '../utils/redis.js';
 
 /**
@@ -17,12 +19,20 @@ export const SOCIAL_WEBHOOK_CLEANUP_JOB = 'cleanup';
 /** Fixed scheduler ids so two workers never duplicate the repeatable jobs. */
 export const SOCIAL_WEBHOOK_DRAIN_SCHEDULER_ID = 'social-webhook-drain';
 export const SOCIAL_WEBHOOK_CLEANUP_SCHEDULER_ID = 'social-webhook-cleanup';
+export const INSTAGRAM_WORKFLOW_SWEEP_JOB = 'instagram-workflow-sweep';
+export const INSTAGRAM_WORKFLOW_SWEEP_EVERY_MS = 10_000;
 export const SOCIAL_WEBHOOK_DRAIN_EVERY_MS = 30_000;
 export const SOCIAL_WEBHOOK_CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 export async function processSocialWebhookJob(job: Pick<Job, 'name'>): Promise<{handled: number}> {
   if (job.name === SOCIAL_WEBHOOK_DRAIN_JOB) {
-    return {handled: await InstagramWebhookService.drain()};
+    const ingress = await InstagramWebhookService.drain();
+    const deliveries = await InstagramDeliveryService.drain();
+    return {handled: ingress + deliveries};
+  }
+  if (job.name === INSTAGRAM_WORKFLOW_SWEEP_JOB) {
+    const {started, signals} = await sweepInstagramWorkflows();
+    return {handled: started + signals};
   }
   if (job.name === SOCIAL_WEBHOOK_CLEANUP_JOB) {
     return {handled: await InstagramWebhookService.cleanup()};

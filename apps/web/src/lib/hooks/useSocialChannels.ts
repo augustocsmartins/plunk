@@ -1,4 +1,4 @@
-import type {SocialChannelDto} from '@plunk/types';
+import type {InstagramAutomationMode, SocialChannelDto} from '@plunk/types';
 import useSWR from 'swr';
 import type {ZodType} from 'zod';
 
@@ -29,6 +29,12 @@ export function useSocialChannels(workspaceId: string) {
         `${path}/instagram/connect`,
         accountId ? {accountId} : {},
       ),
+    setAutomation: async (accountId: string, mode: InstagramAutomationMode) => {
+      await network.fetch<unknown, ZodType<{mode: InstagramAutomationMode}>>(
+        'PUT', `${path}/${encodeURIComponent(accountId)}/automation`, {mode},
+      );
+      await mutate();
+    },
     disconnect: (accountId: string) => network.fetch<void>('DELETE', `${path}/${encodeURIComponent(accountId)}`),
   };
 }

@@ -6,7 +6,11 @@ import signale from 'signale';
 import {type InstagramConfig, loadInstagramConfig} from '../app/instagramConfig.js';
 import {prisma} from '../database/prisma.js';
 import {redis} from '../database/redis.js';
-import {InstagramAdapter, InstagramAdapterError} from '../services/social/InstagramAdapter.js';
+import {
+  InstagramAdapter,
+  InstagramAdapterError,
+  INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
+} from '../services/social/InstagramAdapter.js';
 import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
 
 export const SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS = 15 * 60_000;
@@ -39,6 +43,7 @@ function dueAccounts(now: number): Prisma.SocialAccountWhereInput {
           {lastVerifiedAt: {lte: dayAgo}},
           {lastVerifiedAt: null},
           {webhookSubscribed: false},
+          {webhookSubscriptionRevision: {lt: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION}},
         ],
       },
     ],
@@ -51,6 +56,8 @@ async function updateCurrent(account: SocialAccount, data: Prisma.SocialAccountU
       id: account.id,
       status: 'CONNECTED',
       metaLogin: account.metaLogin,
+      platformUserId: account.platformUserId,
+      webhookSubscriptionRevision: account.webhookSubscriptionRevision,
       connectedAt: account.connectedAt,
       accessToken: account.accessToken,
       refreshToken: account.refreshToken,
@@ -61,7 +68,7 @@ async function updateCurrent(account: SocialAccount, data: Prisma.SocialAccountU
   return count === 1;
 }
 
-async function expire(account: SocialAccount, code: 'TOKEN_EXPIRED' | 'TOKEN_REJECTED') {
+async function expire(account: SocialAccount, code: 'TOKEN_EXPIRED' | 'TOKEN_REJECTED' | 'IDENTITY_MISMATCH') {
   await updateCurrent(account, {status: 'TOKEN_EXPIRED', errorMessage: code, webhookSubscribed: false});
 }
 
@@ -93,7 +100,7 @@ async function attempt<T>(
     result = await request();
   } catch (error) {
     const code = error instanceof InstagramAdapterError ? error.code : 'UNKNOWN_ERROR';
-    if (code === 'TOKEN_REJECTED') {
+    if (code === 'TOKEN_REJECTED' || code === 'IDENTITY_MISMATCH') {
       await expire(account, code);
       return false;
     }
@@ -164,21 +171,28 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
     const proceed = await attempt(
       account,
       'verify',
-      async () => {
-        const identity = await adapter.verifyConnection(accessToken);
-        if (identity.platformUserId !== account.platformUserId) throw new InstagramAdapterError('INVALID_RESPONSE');
+      () => {
+        const appScopedId = accountMeta(account).appScopedId;
+        return adapter.verifyConnection(accessToken, {
+          platformUserId: account.platformUserId,
+          ...(typeof appScopedId === 'string' ? {appScopedId} : {}),
+        });
       },
       () => updateCurrent(account, {lastVerifiedAt: new Date()}),
     );
     if (!proceed) return;
   }
 
-  if (!account.webhookSubscribed) {
+  if (!account.webhookSubscribed || account.webhookSubscriptionRevision < INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION) {
     await attempt(
       account,
       'subscribe',
       () => adapter.subscribeWebhooks(account.platformUserId, accessToken),
-      () => updateCurrent(account, {webhookSubscribed: true}),
+      () =>
+        updateCurrent(account, {
+          webhookSubscribed: true,
+          webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
+        }),
     );
   }
 }

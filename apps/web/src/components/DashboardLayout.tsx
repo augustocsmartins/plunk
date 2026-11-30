@@ -13,6 +13,7 @@ import {
   FileText,
   Globe,
   Heart,
+  Inbox,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -46,6 +47,7 @@ interface NavItem {
   name: string;
   href: string;
   icon: React.ComponentType<{className?: string}>;
+  requiresInstagram?: boolean;
 }
 
 interface NavSection {
@@ -68,6 +70,7 @@ const navigation: NavSection[] = [
     items: [
       {name: t('Templates'), href: '/templates', icon: FileText},
       {name: t('Workflows'), href: '/workflows', icon: Workflow},
+      {name: 'Inbox', href: '/inbox', icon: Inbox, requiresInstagram: true},
     ],
   },
   {
@@ -182,13 +185,13 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
               </p>
             )}
             <div className="space-y-1">
-              {section.items.map(item => {
+              {section.items.filter(item => !item.requiresInstagram || config?.features.socialChannels?.enabled).map(item => {
                 const isActive =
                   item.href === '/' ? router.pathname === item.href : router.pathname.startsWith(item.href);
                 const Icon = item.icon;
                 return (
                   <Link
-                    key={item.name}
+                    key={t(item.name)}
                     href={item.href}
                     onClick={() => setShowMobileMenu(false)}
                     className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
@@ -198,7 +201,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     }`}
                   >
                     <Icon className="h-5 w-5" />
-                    {item.name}
+                    {t(item.name)}
                   </Link>
                 );
               })}

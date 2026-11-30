@@ -113,7 +113,7 @@ describe('Instagram webhook fan-out', () => {
     const a = await factories.createUserWithWorkspace();
     await account(a.workspace.id);
     await InstagramWebhookService.ingest(comment('17841', 'c1'));
-    expect(await processSocialWebhookJob({name: 'drain'})).toEqual({handled: 1});
+    expect(await processSocialWebhookJob({name: 'drain'})).toEqual({handled: 2});
 
     await prisma.webhookEvent.updateMany({data: {createdAt: new Date(Date.now() - 31 * 86_400_000)}});
     const old = await prisma.webhookEvent.count();
@@ -143,6 +143,27 @@ describe('InstagramWebhookService.splitPayload', () => {
     const two = InstagramWebhookService.splitPayload({object: 'instagram', entry: [{id: 'A', time: 2, messaging: [{timestamp: 7, read: {mid: 'x'}, sender: {id: '1'}}]}]});
     expect(one[0].deliveryKey).toBe(two[0].deliveryKey);
     expect(one[0].type).toBe('read');
+  });
+
+  it('uses provider tap IDs when present and timestamps for repeated taps on the same mid', () => {
+    const tap = (timestamp: number, event_id?: string) => ({
+      sender: {id: '1'},
+      timestamp,
+      event_id,
+      postback: {mid: 'opening', payload: 'reveal'},
+    });
+    const events = InstagramWebhookService.splitPayload({
+      object: 'instagram',
+      entry: [{id: 'A', messaging: [
+        tap(1_790_000_000_000),
+        tap(1_790_000_000_001),
+        tap(1_790_000_000_000, 'provider-id'),
+        tap(1_790_000_000_001, 'provider-id'),
+      ]}],
+    });
+    expect(events[0]?.eventId).not.toBe(events[1]?.eventId);
+    expect(events[2]?.eventId).toBe(events[3]?.eventId);
+    expect(events[0]?.occurredAt).toBe(new Date(1_790_000_000_000).toISOString());
   });
 
   it('ignores other objects and malformed entries', () => {

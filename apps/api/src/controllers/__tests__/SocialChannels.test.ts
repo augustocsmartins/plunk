@@ -7,6 +7,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 import {HttpException} from '../../exceptions/index.js';
 import {jwt} from '../../middleware/auth.js';
+import {InstagramAdapter} from '../../services/social/InstagramAdapter.js';
+import {encryptSocialToken} from '../../services/social/socialTokenCrypto.js';
 import {SocialChannels} from '../SocialChannels.js';
 
 class TestServer extends Server {
@@ -90,6 +92,31 @@ describe('SocialChannels controller', () => {
     ).toBe(404);
   });
 
+  it('lists media for the linked account using only its cursor and rejects foreign accounts', async () => {
+    const {user, workspace} = await factories.createUserWithWorkspace();
+    const other = await factories.createUserWithWorkspace();
+    const own = await account(workspace.id, {accessToken: encryptSocialToken('token', 'a'.repeat(64))});
+    const foreign = await account(other.workspace.id);
+    const listMedia = vi.spyOn(InstagramAdapter.prototype, 'listMedia').mockResolvedValue({
+      data: [{id: '555', caption: 'A Reel'}],
+      nextCursor: 'next',
+    });
+    const list = (accountId: string) => request(app)
+      .get(`/workspaces/${workspace.id}/social-channels/${accountId}/media?after=current`)
+      .set('Cookie', session(user.id));
+    try {
+      expect((await list(foreign.id)).status).toBe(404);
+      expect(listMedia).not.toHaveBeenCalled();
+
+      const res = await list(own.id);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({success: true, data: {data: [{id: '555', caption: 'A Reel'}], nextCursor: 'next'}});
+      expect(listMedia).toHaveBeenCalledWith('token', own.platformUserId, {after: 'current'});
+    } finally {
+      listMedia.mockRestore();
+    }
+  });
+
   describe('connect', () => {
     const connect = (workspaceId: string, userId: string, body: object = {}) =>
       request(app)
@@ -137,6 +164,40 @@ describe('SocialChannels controller', () => {
     it('rejects unknown body fields with 400', async () => {
       const {user, workspace} = await factories.createUserWithWorkspace();
       expect((await connect(workspace.id, user.id, {foo: 1})).status).toBe(400);
+    });
+  });
+
+  describe('automation ownership', () => {
+    const put = (workspaceId: string, accountId: string) =>
+      request(app).put(`/workspaces/${workspaceId}/social-channels/${accountId}/automation`);
+
+    it('requires a session, trusted origin and a fresh OWNER or ADMIN role', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const a = await account(workspace.id);
+      const body = {mode: 'ACTIVE'};
+      expect((await put(workspace.id, a.id).auth(workspace.secret, {type: 'bearer'}).send(body)).status).toBe(401);
+      expect((await put(workspace.id, a.id).set('Cookie', session(user.id)).set('Origin', 'https://evil.example').send(body)).status).toBe(403);
+      await prisma.membership.updateMany({where: {userId: user.id}, data: {role: 'MEMBER'}});
+      expect((await put(workspace.id, a.id).set('Cookie', session(user.id)).send(body)).status).toBe(403);
+      await prisma.membership.updateMany({where: {userId: user.id}, data: {role: 'ADMIN'}});
+      expect((await put(workspace.id, a.id).set('Cookie', session(user.id)).send({mode: 'unknown'})).status).toBe(400);
+      expect((await put(workspace.id, a.id).set('Cookie', session(user.id)).send(body)).status).toBe(200);
+    });
+
+    it('exposes only local ownership and refuses a foreign account id', async () => {
+      const a = await factories.createUserWithWorkspace();
+      const b = await factories.createUserWithWorkspace();
+      const local = await account(a.workspace.id);
+      const foreign = await account(b.workspace.id, {platformUserId: local.platformUserId});
+
+      expect((await put(a.workspace.id, foreign.id).set('Cookie', session(a.user.id)).send({mode: 'ACTIVE'})).status).toBe(404);
+      const active = await put(a.workspace.id, local.id).set('Cookie', session(a.user.id)).send({mode: 'ACTIVE'});
+      expect(active.body.data.automation).toMatchObject({mode: 'ACTIVE', available: true, draining: false});
+      const conflict = await put(b.workspace.id, foreign.id).set('Cookie', session(b.user.id)).send({mode: 'SHADOW'});
+      expect(conflict.status).toBe(409);
+      expect(conflict.text).not.toContain(a.workspace.id);
+      const listed = await request(app).get(`/workspaces/${b.workspace.id}/social-channels`).set('Cookie', session(b.user.id));
+      expect(listed.body.data[0].automation).toMatchObject({mode: 'OFF', available: false, draining: false, activatedAt: null});
     });
   });
 

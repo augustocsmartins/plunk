@@ -17,6 +17,7 @@ import {useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 
+import {InstagramStepDialog} from './InstagramStepDialog';
 import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
 import {t} from '../../lib/i18n';
 
@@ -52,7 +53,13 @@ function deriveTimeoutAmountUnit(timeoutSeconds: number): {amount: string; unit:
   return {amount: String(Math.round(timeoutSeconds / SECONDS_PER_UNIT.hours)), unit: 'hours'};
 }
 
-export function WaitForEventStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
+export function WaitForEventStepDialog(props: EditStepDialogProps) {
+  return props.instagram || getStepConfig(props.step).scope === 'instagram'
+    ? <InstagramStepDialog {...props} />
+    : <ContactEventStepDialog {...props} />;
+}
+
+function ContactEventStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const config = getStepConfig(step);
 
   // A saved 0 means no time limit and stays 0; a new step still proposes one day

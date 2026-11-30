@@ -9,8 +9,13 @@ import signale from 'signale';
 
 import {workflowQueue} from '../services/QueueService.js';
 import {WorkflowExecutionService} from '../services/WorkflowExecutionService.js';
+import {processInstagramWorkflowJob} from '../services/social/InstagramWorkflowSignals.js';
+import {registerInstagramWorkflowSteps} from '../services/social/InstagramWorkflowSteps.js';
 
 export function createWorkflowWorker() {
+  // Runs without a contact (Instagram) execute their steps through this runner
+  registerInstagramWorkflowSteps();
+
   const worker = new Worker<WorkflowStepJobData>(
     workflowQueue.name,
     async (job: Job<WorkflowStepJobData>) => {
@@ -23,6 +28,12 @@ export function createWorkflowWorker() {
         }
 
         await WorkflowExecutionService.processTimeout(executionId, stepId, stepExecutionId);
+      } else if (type === 'instagram-read-fallback' || type === 'instagram-follow-recheck') {
+        if (!stepExecutionId) {
+          throw new Error('stepExecutionId is required for Instagram workflow jobs');
+        }
+
+        await processInstagramWorkflowJob({type, executionId, stepId, stepExecutionId, attempt: job.data.attempt});
       } else if (type === 'delay-end') {
         // Complete an execution whose DELAY step was the last step
         await WorkflowExecutionService.processDelayEnd(executionId, stepId);

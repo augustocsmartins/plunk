@@ -18,6 +18,7 @@ interface ApiResponse {
   error?: {
     message?: string;
     code?: string;
+    details?: {reason?: string};
     [key: string]: unknown;
   };
 
@@ -29,13 +30,14 @@ export class network {
     method: 'GET' | 'PUT' | 'POST' | 'DELETE' | 'PATCH',
     path: string,
     body?: Schema extends TypedSchema ? ZodInfer<Schema> : never,
+    requestHeaders?: Record<string, string>,
   ): Promise<T> {
     const url = path.startsWith('http') ? path : API_URI + path;
 
     // Get active workspace ID from localStorage
     const activeWorkspaceId = typeof window !== 'undefined' ? localStorage.getItem('activeWorkspaceId') : null;
 
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {...requestHeaders};
     if (body) {
       headers['Content-Type'] = 'application/json';
     }
@@ -69,7 +71,7 @@ export class network {
 
       // Extract error message from standardized error response or fall back to direct message property
       const errorMessage = res.error?.message ?? res.message ?? 'Something went wrong!';
-      throw new Error(t(errorMessage));
+      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason});
     }
 
     return res as T;
@@ -112,7 +114,7 @@ export class network {
 
       // Extract error message from standardized error response or fall back to direct message property
       const errorMessage = res.error?.message ?? res.message ?? 'Something went wrong!';
-      throw new Error(t(errorMessage));
+      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason});
     }
 
     return res as T;

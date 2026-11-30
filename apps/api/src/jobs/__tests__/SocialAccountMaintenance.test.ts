@@ -3,7 +3,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 import type {InstagramConfig} from '../../app/instagramConfig.js';
-import {InstagramAdapter, InstagramAdapterError} from '../../services/social/InstagramAdapter.js';
+import {
+  InstagramAdapter,
+  InstagramAdapterError,
+  INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
+} from '../../services/social/InstagramAdapter.js';
 import {decryptSocialToken, encryptSocialToken} from '../../services/social/socialTokenCrypto.js';
 import {runSocialAccountMaintenance, SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS} from '../social-account-maintenance.js';
 
@@ -45,6 +49,7 @@ function createAccount(overrides: Partial<Prisma.SocialAccountUncheckedCreateInp
       connectedAt: new Date(NOW - DAY),
       lastVerifiedAt: new Date(NOW),
       webhookSubscribed: true,
+      webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
       meta: {appScopedId: '666'},
       ...overrides,
     },
@@ -204,6 +209,46 @@ describe('social account maintenance', () => {
     expect(subscribe).toHaveBeenCalledTimes(2);
     expect(subscribe).toHaveBeenLastCalledWith(row.platformUserId, `token-${row.platformUserId}`);
     expect((await getAccount(row.id)).webhookSubscribed).toBe(true);
+  });
+
+  it('upgrades previously subscribed accounts once and persists the revision only after success', async () => {
+    const row = await createAccount({tokenExpiresAt: null, webhookSubscriptionRevision: 1});
+    const current = await createAccount({tokenExpiresAt: null});
+    const subscribe = vi
+      .spyOn(InstagramAdapter.prototype, 'subscribeWebhooks')
+      .mockRejectedValueOnce(new InstagramAdapterError('UPSTREAM_UNAVAILABLE'))
+      .mockResolvedValue(undefined);
+
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({webhookSubscribed: true, webhookSubscriptionRevision: 1});
+
+    vi.setSystemTime(NOW + 2 * SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS);
+    await maintenance();
+    await maintenance();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenLastCalledWith(row.platformUserId, `token-${row.platformUserId}`);
+    expect(await getAccount(row.id)).toMatchObject({
+      webhookSubscribed: true,
+      webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
+    });
+    expect(await getAccount(current.id)).toEqual(current);
+  });
+
+  it('does not subscribe if verification reports a mismatched account identity', async () => {
+    const row = await createAccount({tokenExpiresAt: null, lastVerifiedAt: null, webhookSubscribed: false});
+    const verify = vi
+      .spyOn(InstagramAdapter.prototype, 'verifyConnection')
+      .mockRejectedValue(new InstagramAdapterError('IDENTITY_MISMATCH'));
+    const subscribe = vi.spyOn(InstagramAdapter.prototype, 'subscribeWebhooks');
+
+    await maintenance();
+
+    expect(verify).toHaveBeenCalledWith(`token-${row.platformUserId}`, {
+      platformUserId: row.platformUserId,
+      appScopedId: '666',
+    });
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'IDENTITY_MISMATCH'});
   });
 
   it('excludes a second job while the first has a refresh in flight', async () => {

@@ -4,10 +4,22 @@ import signale from 'signale';
 
 import {REDIS_URL} from '../../app/constants.js';
 import {
+  INSTAGRAM_RECONCILIATION_EVERY_MS,
+  INSTAGRAM_RECONCILIATION_SCHEDULER_ID,
+  INSTAGRAM_RECONCILIATION_SWEEP_JOB,
+} from '../../jobs/instagram-reconciliation.js';
+import {
+  INSTAGRAM_SEND_SWEEP_EVERY_MS,
+  INSTAGRAM_SEND_SWEEP_JOB,
+  INSTAGRAM_SEND_SWEEP_SCHEDULER_ID,
+} from '../../jobs/instagram-send-processor.js';
+import {
   runSocialAccountMaintenance,
   SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS,
 } from '../../jobs/social-account-maintenance.js';
 import {
+  INSTAGRAM_WORKFLOW_SWEEP_EVERY_MS,
+  INSTAGRAM_WORKFLOW_SWEEP_JOB,
   SOCIAL_WEBHOOK_CLEANUP_EVERY_MS,
   SOCIAL_WEBHOOK_CLEANUP_JOB,
   SOCIAL_WEBHOOK_CLEANUP_SCHEDULER_ID,
@@ -54,35 +66,27 @@ export function createSocialMaintenanceWorker(): Worker {
   return worker;
 }
 
-/**
- * Idempotent: fixed scheduler ids make any number of workers converge on the same three
- * repeatable jobs. When Instagram is disabled the schedulers are removed; pending rows stay
- * in Postgres and are picked up again after re-enabling.
- */
+/** Fixed ids let worker processes register the same schedules concurrently. */
 export async function syncSocialSchedulers(
   enabled: boolean,
   webhookQueue: Queue,
   maintenanceQueue: Queue,
+  sendQueue?: Queue,
+  reconciliationQueue?: Queue,
 ): Promise<void> {
-  if (!enabled) {
-    await webhookQueue.removeJobScheduler(SOCIAL_WEBHOOK_DRAIN_SCHEDULER_ID);
-    await webhookQueue.removeJobScheduler(SOCIAL_WEBHOOK_CLEANUP_SCHEDULER_ID);
-    await maintenanceQueue.removeJobScheduler(SOCIAL_MAINTENANCE_SCHEDULER_ID);
-    return;
+  const schedules = [
+    {queue: webhookQueue, id: SOCIAL_WEBHOOK_DRAIN_SCHEDULER_ID, name: SOCIAL_WEBHOOK_DRAIN_JOB, every: SOCIAL_WEBHOOK_DRAIN_EVERY_MS},
+    {queue: webhookQueue, id: SOCIAL_WEBHOOK_CLEANUP_SCHEDULER_ID, name: SOCIAL_WEBHOOK_CLEANUP_JOB, every: SOCIAL_WEBHOOK_CLEANUP_EVERY_MS},
+    {queue: maintenanceQueue, id: SOCIAL_MAINTENANCE_SCHEDULER_ID, name: SOCIAL_MAINTENANCE_JOB, every: SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS},
+  ];
+  if (sendQueue && reconciliationQueue) {
+    schedules.push(
+      {queue: sendQueue, id: INSTAGRAM_SEND_SWEEP_SCHEDULER_ID, name: INSTAGRAM_SEND_SWEEP_JOB, every: INSTAGRAM_SEND_SWEEP_EVERY_MS},
+      {queue: reconciliationQueue, id: INSTAGRAM_RECONCILIATION_SCHEDULER_ID, name: INSTAGRAM_RECONCILIATION_SWEEP_JOB, every: INSTAGRAM_RECONCILIATION_EVERY_MS},
+      {queue: webhookQueue, id: INSTAGRAM_WORKFLOW_SWEEP_JOB, name: INSTAGRAM_WORKFLOW_SWEEP_JOB, every: INSTAGRAM_WORKFLOW_SWEEP_EVERY_MS},
+    );
   }
-  await webhookQueue.upsertJobScheduler(
-    SOCIAL_WEBHOOK_DRAIN_SCHEDULER_ID,
-    {every: SOCIAL_WEBHOOK_DRAIN_EVERY_MS},
-    {name: SOCIAL_WEBHOOK_DRAIN_JOB},
-  );
-  await webhookQueue.upsertJobScheduler(
-    SOCIAL_WEBHOOK_CLEANUP_SCHEDULER_ID,
-    {every: SOCIAL_WEBHOOK_CLEANUP_EVERY_MS},
-    {name: SOCIAL_WEBHOOK_CLEANUP_JOB},
-  );
-  await maintenanceQueue.upsertJobScheduler(
-    SOCIAL_MAINTENANCE_SCHEDULER_ID,
-    {every: SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS},
-    {name: SOCIAL_MAINTENANCE_JOB},
-  );
+  await Promise.all(schedules.map(({queue, id, name, every}) => enabled
+    ? queue.upsertJobScheduler(id, {every}, {name, opts: jobOptions})
+    : queue.removeJobScheduler(id)));
 }

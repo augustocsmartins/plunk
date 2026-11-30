@@ -62,6 +62,9 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   EXIT: tx('Exit'),
   WEBHOOK: tx('Webhook'),
   UPDATE_CONTACT: tx('Update Contact'),
+  INSTAGRAM_DM: 'Instagram DM',
+  INSTAGRAM_PUBLIC_REPLY: 'Instagram Public Reply',
+  INSTAGRAM_FOLLOW_GATE: 'Instagram Follow Gate',
 };
 
 const STEP_TYPE_ICONS = {
@@ -74,6 +77,9 @@ const STEP_TYPE_ICONS = {
   EXIT: LogOut,
   WEBHOOK: Webhook,
   UPDATE_CONTACT: UserCog,
+  INSTAGRAM_DM: MessageCircle,
+  INSTAGRAM_PUBLIC_REPLY: MessageCircle,
+  INSTAGRAM_FOLLOW_GATE: UserCog,
 };
 
 const STEP_TYPE_COLORS = {
@@ -86,6 +92,9 @@ const STEP_TYPE_COLORS = {
   EXIT: '#dc2626', // red-600
   WEBHOOK: '#16a34a', // green-600
   UPDATE_CONTACT: '#4f46e5', // indigo-600
+  INSTAGRAM_DM: '#db2777',
+  INSTAGRAM_PUBLIC_REPLY: '#9333ea',
+  INSTAGRAM_FOLLOW_GATE: '#7c3aed',
 };
 
 const STEP_TYPE_BG = {
@@ -98,6 +107,9 @@ const STEP_TYPE_BG = {
   EXIT: '#fee2e2', // red-50
   WEBHOOK: '#dcfce7', // green-50
   UPDATE_CONTACT: '#e0e7ff', // indigo-50
+  INSTAGRAM_DM: '#fce7f3',
+  INSTAGRAM_PUBLIC_REPLY: '#f3e8ff',
+  INSTAGRAM_FOLLOW_GATE: '#ede9fe',
 };
 
 // Dagre layout function
@@ -191,7 +203,7 @@ function CustomNode({
                 color,
               }}
             >
-              {STEP_TYPE_LABELS[data.type] ?? data.type}
+              {tx(STEP_TYPE_LABELS[data.type] ?? data.type)}
             </span>
           </div>
         </div>
@@ -361,7 +373,8 @@ export function WorkflowVisualizer({steps}: WorkflowVisualizerProps) {
             target: transition.toStepId,
             type: 'smoothstep',
             animated: false,
-            label: isConditional ? (branch === 'yes' ? tx('Yes') : tx('No')) : undefined,
+            label: branch === 'timeout' ? tx('Timed out') : step.type === 'WAIT_FOR_EVENT' && (step.config as {scope?: string} | null)?.scope === 'instagram'
+              ? tx('Event received') : isConditional ? (branch === 'yes' ? tx('Yes') : tx('No')) : undefined,
             labelStyle: {
               fill: branch === 'yes' ? '#16a34a' : branch === 'no' ? '#dc2626' : '#64748b',
               fontWeight: 600,

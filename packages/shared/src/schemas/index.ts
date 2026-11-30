@@ -1,6 +1,11 @@
 import {CampaignAudienceType, TemplateType, TrackingMode, WorkflowStepType, WorkflowTriggerType} from '@plunk/db';
 import type {FilterCondition, FilterGroup} from '@plunk/types';
-import {CONTACT_SUBSCRIPTION_STATUSES, SNOOZE_DURATIONS} from '@plunk/types';
+import {
+  CONTACT_SUBSCRIPTION_STATUSES,
+  INSTAGRAM_WORKFLOW_TRIGGER_TYPE,
+  SNOOZE_DURATIONS,
+  type InstagramWorkflowStepType,
+} from '@plunk/types';
 import {z} from 'zod';
 
 import {
@@ -9,6 +14,9 @@ import {
   MIN_THROTTLE_WINDOW_SECONDS,
   parseDuration,
 } from '../delivery.js';
+import {InstagramWorkflowSchemas, InstagramWorkflowStepConfigSchemas} from './instagram-workflow.js';
+
+export * from './instagram-workflow.js';
 
 const literalSchema = z.union([z.string(), z.number(), z.boolean(), z.null(), z.date()]);
 type Literal = z.infer<typeof literalSchema>;
@@ -255,6 +263,14 @@ const workflowThrottleInput = z
   .nullable()
   .optional();
 
+function validateInstagramStep({type, config}: {type: string; config?: Json}, ctx: z.RefinementCtx) {
+  if (!Object.hasOwn(InstagramWorkflowStepConfigSchemas, type)) return;
+  const result = InstagramWorkflowStepConfigSchemas[type as InstagramWorkflowStepType].safeParse(config);
+  if (!result.success) {
+    for (const issue of result.error.issues) ctx.addIssue({...issue, path: ['config', ...issue.path]});
+  }
+}
+
 export const WorkflowSchemas = {
   create: z.object({
     name: z.string().min(1).max(100),
@@ -264,23 +280,33 @@ export const WorkflowSchemas = {
     throttle: workflowThrottleInput,
     enabled: z.boolean().default(false),
   }),
-  update: z.object({
-    name: z.string().min(1).max(100).optional(),
-    description: z.string().max(500).optional(),
-    triggerType: z.nativeEnum(WorkflowTriggerType).optional(),
-    triggerConfig: jsonSchema.optional(),
-    enabled: z.boolean().optional(),
-    allowReentry: z.boolean().optional(),
-    throttle: workflowThrottleInput,
-  }),
-  addStep: z.object({
-    type: z.nativeEnum(WorkflowStepType),
-    name: z.string().min(1).max(100),
-    position: jsonSchema,
-    config: jsonSchema,
-    templateId: uuid.optional(),
-    autoConnect: z.boolean().optional(),
-  }),
+  update: z
+    .object({
+      name: z.string().min(1).max(100).optional(),
+      description: z.string().max(500).optional(),
+      triggerType: z.nativeEnum(WorkflowTriggerType).optional(),
+      triggerConfig: jsonSchema.optional(),
+      enabled: z.boolean().optional(),
+      allowReentry: z.boolean().optional(),
+      throttle: workflowThrottleInput,
+    })
+    .superRefine(({triggerType, triggerConfig}, ctx) => {
+      if (triggerType !== INSTAGRAM_WORKFLOW_TRIGGER_TYPE) return;
+      const result = InstagramWorkflowSchemas.trigger.safeParse(triggerConfig);
+      if (!result.success) {
+        for (const issue of result.error.issues) ctx.addIssue({...issue, path: ['triggerConfig', ...issue.path]});
+      }
+    }),
+  addStep: z
+    .object({
+      type: z.nativeEnum(WorkflowStepType),
+      name: z.string().min(1).max(100),
+      position: jsonSchema,
+      config: jsonSchema,
+      templateId: uuid.optional(),
+      autoConnect: z.boolean().optional(),
+    })
+    .superRefine(validateInstagramStep),
   updateStep: z.object({
     name: z.string().min(1).max(100).optional(),
     position: jsonSchema.optional(),
@@ -291,13 +317,15 @@ export const WorkflowSchemas = {
   // Mirrors `addStep` minus `autoConnect` (the transition being split already
   // determines both sides of the wiring) and with an optional position, since
   // the builder lays the graph out with dagre anyway.
-  insertStep: z.object({
-    type: z.nativeEnum(WorkflowStepType),
-    name: z.string().min(1).max(100),
-    position: jsonSchema.optional(),
-    config: jsonSchema,
-    templateId: uuid.optional(),
-  }),
+  insertStep: z
+    .object({
+      type: z.nativeEnum(WorkflowStepType),
+      name: z.string().min(1).max(100),
+      position: jsonSchema.optional(),
+      config: jsonSchema,
+      templateId: uuid.optional(),
+    })
+    .superRefine(validateInstagramStep),
   createTransition: z.object({
     fromStepId: uuid,
     toStepId: uuid,
@@ -335,6 +363,9 @@ export function parseWorkflowDelayDate(value: string): number {
 }
 
 export const WorkflowStepConfigSchemas = {
+  instagramDm: InstagramWorkflowSchemas.dm,
+  instagramPublicReply: InstagramWorkflowSchemas.publicReply,
+  instagramFollowGate: InstagramWorkflowSchemas.followGate,
   sendEmail: z.object({
     templateId: uuid,
     recipient: z

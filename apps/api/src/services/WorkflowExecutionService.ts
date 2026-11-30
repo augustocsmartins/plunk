@@ -74,6 +74,7 @@ export class WorkflowExecutionService {
         workflow: {
           include: {
             steps: {
+              where: {id: stepId},
               include: {
                 template: true,
                 outgoingTransitions: {
@@ -142,6 +143,12 @@ export class WorkflowExecutionService {
       throw new HttpException(404, 'Step not found in workflow');
     }
 
+    // A run only ever walks the steps of its own version (none for email and WhatsApp workflows)
+    if (step.workflowVersionId !== initialExecution.workflowVersionId) {
+      signale.error(`[WORKFLOW] Step ${stepId} belongs to another version than execution ${executionId}`);
+      throw new HttpException(404, 'Step not found in the execution version');
+    }
+
     signale.info(`[WORKFLOW] Found step: ${step.name} (${step.type})`);
 
     // Track if this execution was in WAITING state (meaning it's a delayed step)
@@ -167,6 +174,7 @@ export class WorkflowExecutionService {
           workflow: {
             include: {
               steps: {
+                where: {id: stepId},
                 include: {
                   template: true,
                   outgoingTransitions: {
@@ -236,11 +244,16 @@ export class WorkflowExecutionService {
     try {
       // Execute the step based on its type
       signale.info(`[WORKFLOW] Executing step ${stepId} of type ${step.type}`);
-      const result = await this.executeStep(step, execution, stepExecution);
+      const result = execution.contact
+        ? await this.executeStep(step, this.requireContact(execution), stepExecution)
+        : await this.executeContactlessStep(step, execution, stepExecution);
       signale.info(`[WORKFLOW] Step ${stepId} executed successfully`);
 
       // DELAY owns its continuation. A zero-delay job can already have resumed the execution.
       if (step.type === 'DELAY') return;
+
+      // A contactless step that parked the run (a held send, a finished conversation) owns what comes next
+      if (!execution.contact && result?.parked === true) return;
 
       // Check if step is in a waiting state (WAIT_FOR_EVENT steps only)
       const updatedStepExecution = await prisma.workflowStepExecution.findUnique({
@@ -329,7 +342,7 @@ export class WorkflowExecutionService {
         failedExecution.workflow.name,
         failedExecution.workflow.workspace.name,
         failedExecution.workflow.workspace.id,
-        failedExecution.contact.email,
+        failedExecution.contact?.email ?? failedExecution.networkUsername ?? 'unknown',
         message,
       );
 
@@ -414,7 +427,7 @@ export class WorkflowExecutionService {
       ) {
         await this.processStepExecution(stepExecution.executionId, fallbackTransition.toStep.id);
       }
-    } else if (transitions.length > 0) {
+    } else if (transitions.length > 0 && !stepExecution.execution.workflowVersionId) {
       // No timeout branch, follow first transition
       const firstTransition = transitions[0];
       if (firstTransition?.toStep) {
@@ -498,7 +511,8 @@ export class WorkflowExecutionService {
         execution: {
           workflow: {workspaceId},
           status: {not: WorkflowExecutionStatus.CANCELLED},
-          ...(contactId ? {contactId} : {}),
+          // Runs without a contact (Instagram) resume through their own signals, not tracked events
+          contactId: contactId || {not: null},
         },
         step: {
           type: 'WAIT_FOR_EVENT',
@@ -582,6 +596,21 @@ export class WorkflowExecutionService {
   }
 
   /**
+   * Move a run on from a step it was waiting at, once something else has claimed the wait (Instagram signals).
+   */
+  public static async resumeContactlessStep(executionId: string, stepId: string, result: StepResult): Promise<void> {
+    const step = await prisma.workflowStep.findUnique({
+      where: {id: stepId},
+      include: {outgoingTransitions: {orderBy: {priority: 'asc'}, include: {toStep: true}}},
+    });
+    if (!step) {
+      return;
+    }
+
+    await this.processNextSteps({id: executionId}, step, result);
+  }
+
+  /**
    * Whether an email was sent to the contact by the given execution. An email a step sent to a
    * custom recipient is recorded under the contact too, but it is not the contact's engagement.
    */
@@ -602,6 +631,44 @@ export class WorkflowExecutionService {
   /**
    * Execute a specific step based on its type
    */
+  /**
+   * Email and WhatsApp steps need a contact. Executions without one (Instagram) are handled by
+   * their own path, so reaching this engine with such a row is a programming error.
+   */
+  private static requireContact<T extends {id: string; contact: Contact | null}>(execution: T): T & {contact: Contact} {
+    if (!execution.contact) {
+      throw new Error(`Workflow execution ${execution.id} has no contact`);
+    }
+    return execution as T & {contact: Contact};
+  }
+
+  /**
+   * Run a step for an execution without a contact (Instagram). Control-flow steps need nothing from a
+   * contact; the Instagram steps belong to the runner registered by the sending tasks.
+   */
+  private static async executeContactlessStep(
+    step: WorkflowStepWithTemplate,
+    execution: WorkflowExecution,
+    stepExecution: WorkflowStepExecution,
+  ): Promise<StepResult> {
+    switch (step.type) {
+      case 'TRIGGER':
+        return await this.executeTrigger(step, execution as WorkflowExecutionWithRelations, stepExecution, step.config);
+      case 'EXIT':
+        return await this.executeExit(step, execution as WorkflowExecutionWithRelations, stepExecution, step.config);
+      default:
+        if (!this.contactlessStepRunner) {
+          throw new Error(`Step type ${step.type} cannot run without a contact`);
+        }
+        return await this.contactlessStepRunner(step, execution, stepExecution);
+    }
+  }
+
+  /** Runs the DELAY, WAIT_FOR_EVENT and Instagram steps of executions without a contact. Registered once at startup. */
+  public static contactlessStepRunner:
+    | ((step: WorkflowStep, execution: WorkflowExecution, stepExecution: WorkflowStepExecution) => Promise<StepResult>)
+    | null = null;
+
   private static async executeStep(
     step: WorkflowStepWithTemplate,
     execution: WorkflowExecutionWithRelations,
@@ -1372,7 +1439,7 @@ export class WorkflowExecutionService {
    * Process next steps based on transitions
    */
   private static async processNextSteps(
-    execution: WorkflowExecutionWithRelations,
+    execution: {id: string},
     currentStep: WorkflowStepWithTransitions,
     stepResult: StepResult,
   ): Promise<void> {
@@ -1609,7 +1676,7 @@ export class WorkflowExecutionService {
   private static evaluateTransitionCondition(
     _condition: Prisma.JsonValue,
     _stepResult: StepResult,
-    _execution: WorkflowExecutionWithRelations,
+    _execution: {id: string},
   ): boolean {
     // Implement custom transition condition logic here
     // For now, return false as default

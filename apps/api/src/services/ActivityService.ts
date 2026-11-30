@@ -944,7 +944,7 @@ export class ActivityService {
           type: ActivityType.WORKFLOW_STARTED,
           timestamp: execution.startedAt,
           contactEmail: execution.contact?.email,
-          contactId: execution.contactId,
+          contactId: execution.contactId ?? undefined,
           metadata: {
             workflowId: execution.workflow.id,
             workflowName: execution.workflow.name,
@@ -960,7 +960,7 @@ export class ActivityService {
           type: ActivityType.WORKFLOW_COMPLETED,
           timestamp: execution.completedAt,
           contactEmail: execution.contact?.email,
-          contactId: execution.contactId,
+          contactId: execution.contactId ?? undefined,
           metadata: {
             workflowId: execution.workflow.id,
             workflowName: execution.workflow.name,
@@ -1146,7 +1146,7 @@ export class ActivityService {
         type: ActivityType.WORKFLOW_EMAIL_SCHEDULED,
         timestamp: stepExec.scheduledFor!,
         contactEmail: stepExec.execution.contact?.email,
-        contactId: stepExec.execution.contactId,
+        contactId: stepExec.execution.contactId ?? undefined,
         metadata: {
           workflowName: stepExec.execution.workflow.name,
           stepName: stepExec.step.name,
