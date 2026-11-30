@@ -16,6 +16,7 @@ import {InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
+import {TikTokConnection, tiktokConfig} from '../services/social/TikTokConnection.js';
 import {decryptSocialToken} from '../services/social/socialTokenCrypto.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -229,6 +230,50 @@ export class SocialChannels {
     const parsed = finishBody.safeParse(req.body);
     if (!parsed.success) throw new BadRequest('Invalid Threads profile selection');
     await ThreadsConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/tiktok/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectTikTok(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = tiktokConfig();
+    if (!config) throw new NotFound('TikTok integration');
+    // The consent URL always asks TikTok to show its account chooser, so switchAccount adds nothing to it.
+    const account = parsed.data.accountId ? await prisma.socialAccount.findFirst({where: {id: parsed.data.accountId, workspaceId, platform: 'TIKTOK'}}) : null;
+    const url = await TikTokConnection.start(res, config, {userId, workspaceId, accountId: account?.id ?? null});
+    return res.json({success: true, data: {url}});
+  }
+
+  @Get(':workspaceId/social-channels/tiktok/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async tiktokOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    if (!tiktokConfig()) throw new NotFound('TikTok integration');
+    const data = await TikTokConnection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/tiktok/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishTikTok(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = tiktokConfig();
+    if (!config) throw new NotFound('TikTok integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid TikTok profile selection');
+    await TikTokConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
   }
 

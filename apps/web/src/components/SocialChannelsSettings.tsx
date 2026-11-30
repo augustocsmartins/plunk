@@ -11,7 +11,7 @@ import {
   Input,
   Skeleton,
 } from '@plunk/ui';
-import {AtSign, ExternalLink, Instagram, Link2, Plus, RefreshCw, Unplug} from 'lucide-react';
+import {AtSign, ExternalLink, Instagram, Link2, Music2, Plus, RefreshCw, Unplug} from 'lucide-react';
 import {useRouter} from 'next/router';
 import {useEffect, useRef, useState} from 'react';
 
@@ -42,12 +42,12 @@ function webhookLabel(account: SocialChannelDto) {
   return account.webhookSubscribed ? 'Webhook active' : 'Webhook pending';
 }
 
-export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS, facebookEnabled = true, threadsEnabled = true}: {
-  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[]; facebookEnabled?: boolean; threadsEnabled?: boolean;
+export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true}: {
+  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[]; facebookEnabled?: boolean; threadsEnabled?: boolean; tiktokEnabled?: boolean;
 }) {
   const {t, locale} = useTranslation();
   const router = useRouter();
-  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer} = useSocialChannels(workspaceId);
+  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer} = useSocialChannels(workspaceId);
   const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connecting, setConnecting] = useState<{accountId?: string} | null>(null);
@@ -64,9 +64,10 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     ? router.query.socialConnection : undefined;
   const isFacebook = router.query.socialPlatform === 'FACEBOOK';
   const isThreads = router.query.socialPlatform === 'THREADS';
+  const isTikTok = router.query.socialPlatform === 'TIKTOK';
   const {data: offer, isLoading: loadingOffer, error: offerError, mutate: refreshOffer} = useInstagramConnectionOffer(
-    workspaceId, ticket, isFacebook ? 'facebook' : isThreads ? 'threads' : 'instagram');
-  const flowResult = ticket ? 'select' : returnsHere && (returnMethod || isFacebook || isThreads) && (oauthResult === 'error' || oauthResult === 'cancelled')
+    workspaceId, ticket, isFacebook ? 'facebook' : isThreads ? 'threads' : isTikTok ? 'tiktok' : 'instagram');
+  const flowResult = ticket ? 'select' : returnsHere && (returnMethod || isFacebook || isThreads || isTikTok) && (oauthResult === 'error' || oauthResult === 'cancelled')
     ? oauthResult : undefined;
   const failure = typeof router.query.socialFailure === 'string' ? router.query.socialFailure : undefined;
   const offerExpired = offerError?.status === 404;
@@ -141,6 +142,19 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     }
   }
 
+  async function handleTikTokConnect(accountId?: string, switchAccount?: boolean) {
+    setConnectionError(undefined);
+    setIsConnecting(true);
+    try {
+      const {data} = await connectTikTok({...accountId && {accountId}, ...switchAccount && {switchAccount}});
+      if (mounted.current) window.location.assign(data.url);
+    } catch {
+      if (mounted.current) setConnectionError('Could not connect TikTok. Try again.');
+    } finally {
+      if (mounted.current) setIsConnecting(false);
+    }
+  }
+
   function closeOffer() {
     setConnectionError(undefined);
     void router.replace('/settings?tab=social', undefined, {shallow: true});
@@ -151,10 +165,11 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     setIsConnecting(true);
     setConnectionError(undefined);
     try {
-      await (isFacebook ? finishFacebookOffer(ticket, ids) : isThreads ? finishThreadsOffer(ticket, ids) : finishOffer(ticket, ids));
+      await (isFacebook ? finishFacebookOffer(ticket, ids) : isThreads ? finishThreadsOffer(ticket, ids) : isTikTok ? finishTikTokOffer(ticket, ids) : finishOffer(ticket, ids));
       if (mounted.current) {
         setNotice(isFacebook ? {message: 'Facebook connected.', error: false}
-          : isThreads ? {message: 'Threads connected.', error: false} : OAUTH_NOTICE.connected);
+          : isThreads ? {message: 'Threads connected.', error: false}
+          : isTikTok ? {message: 'TikTok connected.', error: false} : OAUTH_NOTICE.connected);
         closeOffer();
         void mutate();
       }
@@ -163,7 +178,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) {
           void refreshOffer().catch(() => undefined);
         } else {
-          setConnectionError(isFacebook ? 'Could not connect Facebook. Try again.' : isThreads ? 'Could not connect Threads. Try again.' : OAUTH_NOTICE.error.message);
+          setConnectionError(isFacebook ? 'Could not connect Facebook. Try again.' : isThreads ? 'Could not connect Threads. Try again.' : isTikTok ? 'Could not connect TikTok. Try again.' : OAUTH_NOTICE.error.message);
         }
       }
     } finally {
@@ -178,7 +193,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     try {
       await disconnect(disconnectId);
       void mutate();
-      if (mounted.current) setNotice({message: platform === 'FACEBOOK' ? 'Facebook disconnected.' : platform === 'THREADS' ? 'Threads disconnected.' : 'Instagram disconnected.', error: false});
+      if (mounted.current) setNotice({message: platform === 'FACEBOOK' ? 'Facebook disconnected.' : platform === 'THREADS' ? 'Threads disconnected.' : platform === 'TIKTOK' ? 'TikTok disconnected.' : 'Instagram disconnected.', error: false});
     } catch {
       if (mounted.current) setNotice({message: 'Could not disconnect. Try again.', error: true});
     }
@@ -203,7 +218,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const query = search.trim().toLocaleLowerCase(locale).replace(/^@/, '');
   const filtered = channels.filter(account => [account.displayName, account.username, account.platform]
     .some(value => value?.toLocaleLowerCase(locale).includes(query)));
-  const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled);
+  const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled || tiktokEnabled);
   const formatter = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const renderDate = (date: string | null) =>
     date ? <time dateTime={date}>{formatter.format(new Date(date))}</time> : '—';
@@ -287,7 +302,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                           />
                         ) : (
                           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
-                            {account.platform === 'THREADS' ? <AtSign className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}
+                            {account.platform === 'THREADS' ? <AtSign className="h-5 w-5" /> : account.platform === 'TIKTOK' ? <Music2 className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}
                           </div>
                         )}
                         <div className="min-w-0">
@@ -305,6 +320,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                       {account.username && (
                         <a href={account.platform === 'THREADS'
                           ? `https://www.threads.net/@${encodeURIComponent(account.username)}`
+                          : account.platform === 'TIKTOK' ? `https://www.tiktok.com/@${encodeURIComponent(account.username)}`
                           : `https://www.${account.platform === 'FACEBOOK' ? 'facebook' : 'instagram'}.com/${encodeURIComponent(account.username)}/`}
                           target="_blank" rel="noopener noreferrer" title={t('View profile')} aria-label={t('View profile')}
                           className="inline-flex size-8 items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100">
@@ -349,13 +365,14 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                     )}
                     {canManage && (
                       <div className="flex flex-wrap gap-2">
-                        {(account.platform === 'FACEBOOK' || (account.platform === 'THREADS' && threadsEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM'))) && (
+                        {(account.platform === 'FACEBOOK' || (account.platform === 'THREADS' && threadsEnabled) || (account.platform === 'TIKTOK' && tiktokEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM'))) && (
                           <Button
                             variant="outline"
                             size="sm"
                             disabled={actionPending}
                             onClick={() => void (account.platform === 'FACEBOOK' ? handleFacebookConnect(account.id)
-                              : account.platform === 'THREADS' ? handleThreadsConnect(account.id) : handleConnect(account.id, account.metaLogin))}
+                              : account.platform === 'THREADS' ? handleThreadsConnect(account.id)
+                              : account.platform === 'TIKTOK' ? handleTikTokConnect(account.id) : handleConnect(account.id, account.metaLogin))}
                           >
                             <RefreshCw className="h-4 w-4" />
                             {t(account.status === 'CONNECTED' ? 'Refresh connection' : 'Reconnect')}
@@ -387,27 +404,29 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         )}
       </CardContent>
       {canManage && connecting && (
-        <InstagramConnectDialog facebookEnabled={facebookEnabled} threadsEnabled={threadsEnabled} methods={methods} linking={!!connecting.accountId} pending={isConnecting}
+        <InstagramConnectDialog facebookEnabled={facebookEnabled} threadsEnabled={threadsEnabled} tiktokEnabled={tiktokEnabled} methods={methods} linking={!!connecting.accountId} pending={isConnecting}
           error={connectionError} onClose={() => setConnecting(null)}
-          onFacebook={() => void handleFacebookConnect()} onThreads={() => void handleThreadsConnect()} onConnect={method => void handleConnect(connecting.accountId, method)} />
+          onFacebook={() => void handleFacebookConnect()} onThreads={() => void handleThreadsConnect()} onTikTok={() => void handleTikTokConnect()} onConnect={method => void handleConnect(connecting.accountId, method)} />
       )}
-      {flowResult && (returnMethod || isFacebook || isThreads) && (
-        <InstagramConnectionFinish facebook={isFacebook} threads={isThreads} key={ticket ?? flowResult} method={returnMethod ?? 'UNIFIED'}
+      {flowResult && (returnMethod || isFacebook || isThreads || isTikTok) && (
+        <InstagramConnectionFinish facebook={isFacebook} threads={isThreads} tiktok={isTikTok} key={ticket ?? flowResult} method={returnMethod ?? 'UNIFIED'}
           loading={loadingOffer} offer={offer?.data} result={offerError && !offerExpired ? 'error' : flowResult} expired={offerExpired}
           failure={failure}
           pending={isConnecting} notice={connectionError} onClose={closeOffer}
           onRetry={switchAccount => void (isFacebook ? handleFacebookConnect(offer?.data.accountId ?? returnAccount, switchAccount)
-            : isThreads ? handleThreadsConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
+            : isThreads ? handleThreadsConnect(offer?.data.accountId ?? returnAccount, switchAccount)
+            : isTikTok ? handleTikTokConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
           onFinish={ids => void handleFinish(ids)} />
       )}
       <ConfirmDialog
         open={canManage && !!disconnectId}
         onOpenChange={open => !open && setDisconnectId(null)}
         onConfirm={handleDisconnect}
-        title={t(disconnectPlatform === 'FACEBOOK' ? 'Disconnect Facebook?' : disconnectPlatform === 'THREADS' ? 'Disconnect Threads?' : 'Disconnect Instagram?')}
+        title={t(disconnectPlatform === 'FACEBOOK' ? 'Disconnect Facebook?' : disconnectPlatform === 'THREADS' ? 'Disconnect Threads?' : disconnectPlatform === 'TIKTOK' ? 'Disconnect TikTok?' : 'Disconnect Instagram?')}
         description={t(disconnectPlatform === 'FACEBOOK'
           ? 'This workspace will no longer be connected to this Facebook Page.'
           : disconnectPlatform === 'THREADS' ? 'This workspace will no longer be connected to this Threads profile.'
+          : disconnectPlatform === 'TIKTOK' ? 'This workspace will no longer be connected to this TikTok account.'
           : 'This workspace will stop receiving Instagram updates for this account.')}
         confirmText={t('Disconnect')}
         loadingText={t('Disconnecting…')}

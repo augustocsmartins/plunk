@@ -522,3 +522,202 @@ describe('Threads token health', () => {
     expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
   });
 });
+
+describe('TikTok token health', () => {
+  const HOUR = 60 * 60 * 1000;
+  const TOKEN_PATH = '/v2/oauth/token/';
+  const INFO_PATH = '/v2/user/info/';
+  beforeEach(() => {
+    vi.stubEnv('TIKTOK_ENABLED', 'true');
+    vi.stubEnv('TIKTOK_CLIENT_ID', 'awclient123');
+    vi.stubEnv('TIKTOK_CLIENT_SECRET', 'tiktok-secret');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', config.tokenEncryptionKey);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  const createTikTok = (overrides: Partial<Prisma.SocialAccountUncheckedCreateInput> = {}) => createAccount({
+    platform: 'TIKTOK', platformUserId: 'tt-77', accessToken: encrypt('tt-token'), refreshToken: encrypt('tt-refresh'), meta: {},
+    tokenExpiresAt: new Date(NOW + 12 * HOUR), connectedAt: new Date(NOW - 2 * DAY), lastVerifiedAt: null,
+    webhookSubscribed: false, webhookSubscriptionRevision: 0, ...overrides,
+  });
+  const stubFetch = (handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) => {
+    const fetch = vi.fn(async (input: URL | string, init?: RequestInit) => handler(new URL(input), init));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+  const paths = (fetch: ReturnType<typeof stubFetch>) => fetch.mock.calls.map(([url]) => new URL(url).pathname);
+  const refreshOk = (body: object = {access_token: 'tt-new', refresh_token: 'tt-new-refresh', expires_in: 86400}) => (url: URL) =>
+    url.pathname === TOKEN_PATH ? Response.json(body) : Response.json({data: {user: {open_id: 'tt-77'}}});
+
+  it('refreshes tiktok token before verifying when expired', async () => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(paths(fetch)).toEqual([TOKEN_PATH, INFO_PATH]);
+    const [refresh, verify] = fetch.mock.calls as Array<[URL, RequestInit]>;
+    expect(new URL(refresh[0]).origin).toBe('https://open.tiktokapis.com');
+    expect(Object.fromEntries(new URLSearchParams(String(refresh[1].body)))).toEqual({
+      grant_type: 'refresh_token', refresh_token: 'tt-refresh', client_key: 'awclient123', client_secret: 'tiktok-secret',
+    });
+    expect((verify[1].headers as Record<string, string>).Authorization).toBe('Bearer tt-new');
+    expect(new URL(verify[0]).searchParams.get('fields')).toBe('open_id,display_name');
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('tt-new');
+    expect(decryptSocialToken(updated.refreshToken!, config.tokenEncryptionKey)).toBe('tt-new-refresh');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW), tokenExpiresAt: new Date(NOW + DAY)});
+    expect(updated.meta).toMatchObject({tokenRefreshedAt: new Date(NOW).toISOString()});
+  });
+
+  it('keeps the refresh token when the answer does not rotate it', async () => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW + HOUR / 2)});
+    stubFetch(refreshOk({access_token: 'tt-new', expires_in: 86400}));
+    await maintenance();
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('tt-new');
+    expect(decryptSocialToken(updated.refreshToken!, config.tokenEncryptionKey)).toBe('tt-refresh');
+  });
+
+  it('does not refresh proactively when the token still has time and verifies without one', async () => {
+    const row = await createTikTok();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(paths(fetch)).toEqual([INFO_PATH]);
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken, lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('marks an expired token with no refresh token for reconnection without calling TikTok', async () => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - 1000), refreshToken: null});
+    const fetch = stubFetch(() => Response.json({}));
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_EXPIRED'});
+  });
+
+  it.each([200, 400])('a tiktok refresh answered with a dead refresh token error expires the account, whatever the status: %i', async status => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => Response.json({error: 'invalid_grant', error_description: 'Refresh token is invalid or expired.', log_id: '1'}, {status}));
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED', accessToken: row.accessToken});
+  });
+
+  it.each([200, 400])('a tiktok refresh answered with a json scalar stays transient: %i', async status => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => new Response('"unexpected"', {status}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+    await maintenance();
+    // The refresh backs off after a transient failure instead of being sent again.
+    expect(paths(fetch).filter(path => path === TOKEN_PATH)).toHaveLength(1);
+  });
+
+  it.each([200, 400])('a tiktok refresh answered with any error but invalid_grant stays transient, whatever the status: %i', async status => {
+    for (const error of ['server_error', 'temporarily_unavailable', 'invalid_client', 'invalid_request', 'access_denied']) {
+      const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR), platformUserId: `tt-${error}-${status}`});
+      stubFetch(() => Response.json({error, error_description: 'Something went wrong.', log_id: '1'}, {status}));
+      await maintenance();
+      expect(await getAccount(row.id), error).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+    }
+  });
+
+  it.each([
+    ['array error on 200', 200, {error: {code: 'x'}, error_description: ['a']}, 'CONNECTED'],
+    ['array description on 200', 200, {error: 'server_error', error_description: ['a']}, 'CONNECTED'],
+    ['array description on a dead token', 400, {error: 'invalid_grant', error_description: ['a']}, 'TOKEN_EXPIRED'],
+    ['array description on a dead token with 200', 200, {error: 'invalid_grant', error_description: ['a']}, 'TOKEN_EXPIRED'],
+  ])('a tiktok refresh error body with non-string fields never breaks the classification: %s', async (_name, status, body, expected) => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    stubFetch(() => Response.json(body, {status}));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe(expected);
+  });
+
+  it('tiktok refresh answered with 200 and neither a token nor an error stays transient', async () => {
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    stubFetch(() => Response.json({log_id: '20261007182924'}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+  });
+
+  it('tiktok verify treats a 5xx as platform unavailable, not a disconnect', async () => {
+    const row = await createTikTok();
+    stubFetch(() => Response.json({error: {code: 'internal_error'}}, {status: 500}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', lastVerifiedAt: null, accessToken: row.accessToken});
+  });
+
+  it.each([['access_token_invalid'], ['access_token_revoked']])('tiktok verify throws TokenExpiredException on a bare 401 from user/info (%s)', async code => {
+    const row = await createTikTok();
+    const fetch = stubFetch(url => url.pathname === TOKEN_PATH
+      ? Response.json({access_token: 'new_token', refresh_token: 'new_refresh_token', expires_in: 86400})
+      : Response.json({error: {code}}, {status: 401}));
+    await maintenance();
+    // The 401 is checked again with a renewed token before the grant is declared gone.
+    expect(paths(fetch)).toEqual([INFO_PATH, TOKEN_PATH, INFO_PATH]);
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+  });
+
+  it('a rejected token that a renewal revives connects again', async () => {
+    const row = await createTikTok();
+    let rejected = true;
+    const fetch = stubFetch(url => {
+      if (url.pathname === TOKEN_PATH) { rejected = false; return Response.json({access_token: 'tt-new', refresh_token: 'tt-new-refresh', expires_in: 86400}); }
+      return rejected ? Response.json({error: {code: 'access_token_invalid'}}, {status: 401}) : Response.json({data: {user: {}}});
+    });
+    await maintenance();
+    expect(paths(fetch)).toEqual([INFO_PATH, TOKEN_PATH, INFO_PATH]);
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('tt-new');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('a rejected token whose refresh token is dead expires the account', async () => {
+    const row = await createTikTok();
+    stubFetch(url => url.pathname === TOKEN_PATH ? Response.json({error: 'invalid_grant'}, {status: 400}) : Response.json({}, {status: 401}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+  });
+
+  it('a rejected token whose renewal fails transiently keeps the connection', async () => {
+    const row = await createTikTok();
+    stubFetch(url => url.pathname === TOKEN_PATH ? new Response('busy', {status: 503}) : Response.json({}, {status: 401}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken, lastVerifiedAt: null});
+  });
+
+  it('a network failure during verification keeps the connection', async () => {
+    const row = await createTikTok();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
+  });
+
+  it('a successful token refresh never promotes a lost connection back to connected, and does not call TikTok for it', async () => {
+    const lost = await createTikTok({status: 'TOKEN_EXPIRED', platformUserId: 'tt-78', tokenExpiresAt: new Date(NOW - HOUR)});
+    const gone = await createTikTok({status: 'DISCONNECTED', accessToken: null, refreshToken: null, platformUserId: 'tt-79', tokenExpiresAt: null});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(lost.id)).status).toBe('TOKEN_EXPIRED');
+    expect((await getAccount(gone.id)).status).toBe('DISCONNECTED');
+  });
+
+  it('does nothing for TikTok when the network is disabled or unconfigured', async () => {
+    vi.stubEnv('TIKTOK_ENABLED', 'false');
+    const row = await createTikTok({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(row.id)).lastVerifiedAt).toBeNull();
+  });
+
+  it('does not subscribe TikTok accounts to Instagram webhooks', async () => {
+    const row = await createTikTok();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('subscribed_apps'))).toBe(true);
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
+  });
+});

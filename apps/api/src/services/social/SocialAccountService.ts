@@ -15,6 +15,7 @@ import {
 } from './InstagramAutomationOwnership.js';
 import type {InstagramOAuthPayload} from './InstagramOAuthState.js';
 import {THREADS_INSIGHTS_SCOPE, THREADS_PUBLISH_SCOPE} from './ThreadsAdapter.js';
+import {TIKTOK_INSIGHTS_SCOPE, TIKTOK_PUBLISH_SCOPE} from './TikTokAdapter.js';
 import {toSocialChannelDto, type SocialConnection} from './SocialAdapter.js';
 import {encryptSocialToken} from './socialTokenCrypto.js';
 
@@ -59,6 +60,18 @@ function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeA
       automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
     };
   }
+  if (account.platform === 'TIKTOK') {
+    const scopes = scopesOf(account.scopes);
+    return {
+      id: account.id, platform: 'TIKTOK', platformUserId: account.platformUserId,
+      username: account.username, displayName: account.displayName, avatarUrl: account.avatarUrl,
+      status: account.status, connectedAt: account.connectedAt?.toISOString() ?? null,
+      tokenExpiresAt: account.tokenExpiresAt?.toISOString() ?? null, lastVerifiedAt: account.lastVerifiedAt?.toISOString() ?? null,
+      webhookSubscribed: false,
+      capabilities: {refresh: true, webhooks: false, publish: scopes.includes(TIKTOK_PUBLISH_SCOPE), insights: scopes.includes(TIKTOK_INSIGHTS_SCOPE)},
+      automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
+    };
+  }
   const channel = account.automationChannel;
   const local =
     channel?.workspaceId === account.workspaceId && channel.platformUserId === account.platformUserId ? channel : null;
@@ -85,7 +98,7 @@ export class SocialAccountService {
   /** All accounts of the Workspace, disconnected ones included. */
   static async list(workspaceId: string): Promise<SocialChannelDto[]> {
     const accounts = await prisma.socialAccount.findMany({
-      where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK', 'THREADS']}},
+      where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK', 'THREADS', 'TIKTOK']}},
       orderBy: [{position: 'asc'}, {createdAt: 'asc'}],
       include: includeAutomation,
     });
@@ -252,7 +265,7 @@ export class SocialAccountService {
 
   /** Idempotent local disconnect that preserves the shared Meta subscription. */
   static async disconnect(workspaceId: string, accountId: string): Promise<void> {
-    const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS']}}});
+    const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS', 'TIKTOK']}}});
     if (page) {
       await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId, platform: page.platform}, data: {
         status: 'DISCONNECTED', accessToken: null, refreshToken: null, tokenExpiresAt: null,

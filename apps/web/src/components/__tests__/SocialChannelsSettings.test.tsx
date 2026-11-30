@@ -793,3 +793,313 @@ describe('Threads profile confirmation', () => {
     expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
   });
 });
+
+describe('TikTok account channel', () => {
+  const tiktokChannel: SocialChannelDto = {
+    ...channel, id: 'tiktok-profile', platform: 'TIKTOK', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
+    avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
+  };
+  const consentUrl = () => new URL('#tiktok-consent', window.location.href).href;
+  const mockTikTok = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined) => {
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'POST' && path === studioPath + '/tiktok/connect') return {success: true, data: {url: consentUrl()}};
+      return original(method, path, body);
+    });
+  };
+  const openGrid = async () => {
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    return user;
+  };
+
+  it('offers a TikTok account in the channel grid and starts its connection', async () => {
+    channels = [];
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /TikTok Business or Personal/}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/tiktok/connect', {});
+    await waitFor(() => expect(window.location.hash).toBe('#tiktok-consent'));
+  });
+
+  it('lists the networks alphabetically with TikTok after Threads', async () => {
+    channels = [];
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openGrid();
+    const names = ['Facebook', 'Instagram', 'Threads', 'TikTok'].map(name =>
+      screen.getByRole('button', {name: new RegExp(`^${name} `)}));
+    for (const [index, button] of names.entries()) {
+      if (index > 0) expect(names[index - 1]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('does not offer TikTok when the install switched it off', async () => {
+    channels = [];
+    render(<StaticSettings workspaceId="studio" canManage tiktokEnabled={false} />, {wrapper: swrWrapper});
+    await openGrid();
+    expect(screen.queryByRole('button', {name: /TikTok/})).toBeNull();
+    expect(screen.getByRole('button', {name: /Facebook Page/})).toBeTruthy();
+  });
+
+  it('the info button opens the TikTok details and back returns to the grid', async () => {
+    channels = [];
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about TikTok'}));
+    expect(screen.getByText('Why TikTok')).toBeTruthy();
+    for (const reason of ['Get in front of 1 billion active users.', 'Ride an average engagement rate of 6.92%.', 'Create for an audience that spends about 52 minutes a day in the app.']) {
+      expect(screen.getByText(reason)).toBeTruthy();
+    }
+    expect(screen.getByText(/most downloaded app in the world in 2020/)).toBeTruthy();
+    expect(screen.getByText('Supported features')).toBeTruthy();
+    for (const feature of ['Images', 'Videos', 'Analytics']) expect(screen.getByText(feature)).toBeTruthy();
+    expect(screen.getByText('TikTok works well with')).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.stringContaining('/tiktok/connect'), expect.anything());
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByRole('button', {name: /TikTok Business or Personal/})).toBeTruthy();
+  });
+
+  it('connecting from the TikTok details starts the same flow as the card and links its help', async () => {
+    channels = [];
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about TikTok'}));
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    expect(screen.getByText('Connecting your TikTok account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/tiktok');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', {name: 'Connect TikTok'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/tiktok/connect', {});
+  });
+
+  it('closing the network list from the TikTok details does not ask for confirmation', async () => {
+    channels = [];
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about TikTok'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Instagram Connection in Progress')).toBeNull();
+  });
+
+  it('shows the TikTok account selection and confirms through the TikTok endpoint', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'TIKTOK', socialConnection: 'tiktok-ticket'};
+    const endpoint = studioPath + '/tiktok/connections/tiktok-ticket';
+    mockTikTok((method, path) => {
+      if (path === endpoint && method === 'GET') return {success: true, data: {accountId: null, identities: [
+        {id: '123456789', displayName: 'Brand', username: 'brand', avatarUrl: null, locked: false},
+      ]}};
+      if (path === endpoint && method === 'POST') return {success: true};
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    expect(dialog.getByText('Choose the TikTok account Plunk will publish to.')).toBeTruthy();
+    expect(dialog.getByText('Profile')).toBeTruthy();
+    expect(dialog.getByText('@brand')).toBeTruthy();
+    expect((dialog.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['123456789']});
+    expect(await screen.findByText('TikTok connected.')).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+  });
+
+  it('refreshes the selection when the TikTok offer expired while finishing', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'TIKTOK', socialConnection: 'tiktok-ticket'};
+    const endpoint = studioPath + '/tiktok/connections/tiktok-ticket';
+    let expired = false;
+    mockTikTok((method, path) => {
+      if (path === endpoint && method === 'GET') {
+        if (expired) throw Object.assign(new Error('gone'), {status: 404});
+        return {success: true, data: {accountId: null, identities: [{id: '1', displayName: 'Brand', username: null, avatarUrl: null, locked: false}]}};
+      }
+      if (path === endpoint && method === 'POST') {
+        expired = true;
+        throw Object.assign(new Error('gone'), {status: 404});
+      }
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(await screen.findByRole('dialog', {name: 'This connection expired'})).toBeTruthy();
+  });
+
+  it('lets a TikTok user switch accounts and return to the same selection', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish tiktok method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities: [{id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false}]}}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    expect(screen.getByText(/Go to TikTok and switch to the account/)).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Brand')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    await user.click(screen.getByRole('button', {name: 'Connect to TikTok'}));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it.each([
+    ['cancelled', undefined, 'Connection cancelled', 'Try again'],
+    ['error', 'publish_permission_missing', 'Permission to publish on TikTok is required. Connect again and allow it.', 'Try again'],
+    ['error', 'wrong_account', 'That is a different account. Authorize the one you are reconnecting.', 'Try again'],
+    ['error', 'error_connecting', 'Error connecting account. Please try again.', 'Try again'],
+    ['error', undefined, 'Error connecting account. Please try again.', 'Try again'],
+  ] as const)('explains TikTok %s (%s) with a way back and a retry', async (result, failure, message, retryLabel) => {
+    const retry = vi.fn();
+    const close = vi.fn();
+    render(<InstagramConnectionFinish tiktok method="UNIFIED" loading={false} result={result} failure={failure}
+      expired={false} pending={false} onClose={close} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText(message)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: retryLabel}));
+    expect(retry).toHaveBeenCalledOnce();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Back'}));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows an expired TikTok connection and lets the user start again', async () => {
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish tiktok method="UNIFIED" loading={false} result="select" expired pending={false}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText('This connection expired')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Start again'}));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed TikTok reconnect for the original channel', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'error', socialPlatform: 'TIKTOK',
+      socialAccount: 'tiktok-profile', socialFailure: 'wrong_account'};
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Could not connect'}));
+    expect(dialog.getByText('That is a different account. Authorize the one you are reconnecting.')).toBeTruthy();
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Try again'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/tiktok/connect', {accountId: 'tiktok-profile'});
+  });
+
+  it('shows a cancelled TikTok consent without connecting anything', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'cancelled', socialPlatform: 'TIKTOK'};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Connection cancelled'})).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+  });
+
+  it('lists a TikTok account with its health, profile link and a reconnect that keeps the card', async () => {
+    channels = [{...tiktokChannel, status: 'TOKEN_EXPIRED'}];
+    mockTikTok();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('Brand')).toBeTruthy();
+    expect(screen.getByText('Token expired')).toBeTruthy();
+    expect(screen.getByText('Webhooks unavailable')).toBeTruthy();
+    expect(screen.queryByText('Instagram automation')).toBeNull();
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://www.tiktok.com/@brand');
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Reconnect'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/tiktok/connect', {accountId: 'tiktok-profile'});
+  });
+
+  it('offers to refresh a connected TikTok account and finds it by network name', async () => {
+    channels = [tiktokChannel, channel];
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Brand');
+    expect(screen.getAllByRole('button', {name: 'Refresh connection'})).toHaveLength(2);
+    await userEvent.setup().type(screen.getByRole('textbox', {name: 'Search by name, @username or network'}), 'tiktok');
+    expect(screen.queryByText('Studio Instagram')).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('identifies TikTok when confirming and completing a disconnection', async () => {
+    channels = [tiktokChannel];
+    mockTikTok((method, path) => method === 'DELETE' && path === `${studioPath}/tiktok-profile` ? {} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect TikTok?'});
+    expect(within(dialog).getByText('This workspace will no longer be connected to this TikTok account.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+    expect(await screen.findByText('TikTok disconnected.')).toBeTruthy();
+  });
+
+  it('shows TikTok in Brazilian Portuguese', async () => {
+    vi.stubEnv('VITEST', '');
+    localStorage.setItem('plunk.locale', 'pt-BR');
+    vi.resetModules();
+    try {
+      channels = [];
+      const {SocialChannelsSettings} = await import('../SocialChannelsSettings');
+      render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
+      const user = userEvent.setup();
+      await user.click((await screen.findAllByRole('button', {name: 'Conectar canal'}))[0]!);
+      expect(screen.getByRole('button', {name: /TikTok Business ou Pessoal/})).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Mais detalhes sobre o TikTok'}));
+      expect(screen.getByText('Por que o TikTok')).toBeTruthy();
+      expect(screen.getByText('TikTok funciona bem com')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Conectar o TikTok'})).toBeTruthy();
+      for (const key of ['TikTok connected.', 'TikTok disconnected.', 'Disconnect TikTok?', 'Could not connect TikTok. Try again.',
+        'Permission to publish on TikTok is required. Connect again and allow it.', 'Choose the TikTok account Plunk will publish to.']) {
+        expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+      }
+    } finally {
+      localStorage.removeItem('plunk.locale');
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('TikTok account confirmation', () => {
+  const profile = {id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false};
+  const renderFinish = (identities = [profile], overrides: Partial<Parameters<typeof InstagramConnectionFinish>[0]> = {}) => {
+    const props = {onClose: vi.fn(), onRetry: vi.fn(), onFinish: vi.fn()};
+    render(<InstagramConnectionFinish tiktok method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities}} {...props} {...overrides} />);
+    return props;
+  };
+
+  it('pre-checks the single account and finishes with its id', async () => {
+    const props = renderFinish();
+    expect(screen.queryByRole('checkbox', {name: 'Select all accounts'})).toBeNull();
+    expect((screen.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['1']);
+  });
+
+  it('locks an already connected account and says so', () => {
+    renderFinish([{...profile, locked: true}]);
+    expect(screen.getByText('This TikTok account is already connected.')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name: /Brand/})).toBeNull();
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a reconnect offers only the card being reconnected, with no switch account', () => {
+    renderFinish([profile], {offer: {method: 'UNIFIED', accountId: 'tiktok-profile', identities: [profile]}});
+    expect(screen.queryByRole('button', {name: 'Switch account'})).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('leaves without connecting when the dialog is closed, and stays open while saving', async () => {
+    const props = renderFinish();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+    cleanup();
+    const saving = renderFinish([profile], {pending: true});
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(saving.onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers help with the TikTok guide, the docs and what to do when the account is missing', async () => {
+    renderFinish();
+    await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
+    expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
+    expect(screen.getByText('Connecting your TikTok account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/tiktok');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+  });
+});

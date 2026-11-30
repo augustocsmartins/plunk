@@ -257,6 +257,17 @@ Connect Threads profiles as channels. Threads uses its own app credentials from 
 | `THREADS_CLIENT_SECRET` | When enabled | Threads app secret from the same settings.                                                                                                 | —              |
 | `THREADS_SCOPES`        | No           | Comma-separated Threads OAuth scope override; `threads_basic` and `threads_content_publish` are always requested.                          | Plunk defaults |
 
+## TikTok
+
+Connect TikTok accounts as channels. Create an app in [TikTok for Developers](https://developers.tiktok.com) with the **Login Kit** and **Content Posting API** products, and register `${API_URI}/tiktok/callback` as its redirect URI. TikTok access tokens last a day: Plunk renews them with the refresh token and asks for a reconnection when TikTok rejects it. Tokens are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY`.
+
+| Variable               | Required     | Description                                                                                                                                  | Default        |
+| ---------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `TIKTOK_ENABLED`       | No           | Lists TikTok as a channel. Connections require valid credentials.                                                                            | `true`         |
+| `TIKTOK_CLIENT_ID`     | When enabled | The client key of your TikTok app.                                                                                                           | —              |
+| `TIKTOK_CLIENT_SECRET` | When enabled | The client secret of your TikTok app.                                                                                                        | —              |
+| `TIKTOK_SCOPES`        | No           | Comma-separated TikTok OAuth scope override; `user.info.basic` and `video.publish` are always requested. Drop the scopes your app lacks a product for, such as `user.info.profile`, `user.info.stats` and `video.list`. | Plunk defaults |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

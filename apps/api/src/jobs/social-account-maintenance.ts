@@ -15,6 +15,8 @@ import {
 import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {ThreadsAdapter} from '../services/social/ThreadsAdapter.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
+import {TikTokAdapter} from '../services/social/TikTokAdapter.js';
+import {tiktokConfig} from '../services/social/TikTokConnection.js';
 import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
 import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
 
@@ -289,10 +291,121 @@ async function maintainThreads() {
   }
 }
 
-/** Sweep due Instagram, Facebook and Threads accounts across configured providers. */
+// TikTok access tokens last a day and are renewed with a refresh token that outlives them.
+const TIKTOK_REFRESH_AHEAD_MS = 60 * 60_000;
+
+function dueTikTok(now: number): Prisma.SocialAccountWhereInput {
+  return {
+    platform: 'TIKTOK',
+    status: 'CONNECTED',
+    OR: [
+      {tokenExpiresAt: {lte: new Date(now + TIKTOK_REFRESH_AHEAD_MS)}},
+      {accessToken: {not: null}, OR: [{lastVerifiedAt: {lte: new Date(now - DAY_MS)}}, {lastVerifiedAt: null}]},
+    ],
+  };
+}
+
+/**
+ * Refresh and verify one TikTok account. An expired access token is renewed with the refresh token; a dead refresh
+ * token, or a token TikTok rejects even after a renewal, marks the channel for reconnection.
+ */
+async function maintainTikTokAccount(account: SocialAccount, adapter: TikTokAdapter, encryptionKey: string) {
+  if (!account.accessToken) return;
+  const now = Date.now();
+  const expiresAt = account.tokenExpiresAt?.getTime() ?? Infinity;
+  let accessToken: string;
+  let refreshToken: string | null;
+  try {
+    accessToken = decryptSocialToken(account.accessToken, encryptionKey);
+    refreshToken = account.refreshToken ? decryptSocialToken(account.refreshToken, encryptionKey) : null;
+  } catch {
+    signale.warn('[SOCIAL ACCOUNT MAINTENANCE]', account.id, 'TOKEN_DECRYPTION_FAILED');
+    return;
+  }
+  if (!refreshToken) {
+    if (expiresAt <= now) await expire(account, 'TOKEN_EXPIRED');
+    return;
+  }
+
+  let renewed = false;
+  const refresh = () => attempt(
+    account,
+    'refresh',
+    () => adapter.refreshToken(refreshToken!),
+    async replacement => {
+      const data = {
+        accessToken: encryptSocialToken(replacement.accessToken, encryptionKey),
+        refreshToken: encryptSocialToken(replacement.refreshToken, encryptionKey),
+        tokenExpiresAt: replacement.tokenExpiresAt,
+        meta: {...accountMeta(account), tokenRefreshedAt: new Date().toISOString()},
+      };
+      if (!(await updateCurrent(account, data))) return false;
+      account = {...account, ...data};
+      accessToken = replacement.accessToken;
+      refreshToken = replacement.refreshToken;
+      renewed = true;
+      return true;
+    },
+  );
+
+  if (expiresAt <= now + TIKTOK_REFRESH_AHEAD_MS && !(await refresh())) return;
+  if (account.lastVerifiedAt && account.lastVerifiedAt.getTime() > now - DAY_MS) return;
+
+  const saveVerified = () => updateCurrent(account, {lastVerifiedAt: new Date()});
+  const verify = () => attempt(account, 'verify', () => adapter.verifyConnection(accessToken), saveVerified);
+  await attempt(
+    account,
+    'verify',
+    async () => {
+      try {
+        await adapter.verifyConnection(accessToken);
+        return 'ok' as const;
+      } catch (error) {
+        // A rejection only proves the grant is gone once a renewal has failed too.
+        if (!renewed && error instanceof InstagramAdapterError && error.code === 'TOKEN_REJECTED') return 'rejected' as const;
+        throw error;
+      }
+    },
+    async outcome => {
+      if (outcome === 'ok') return saveVerified();
+      if (!(await refresh()) || !renewed) return false;
+      return verify();
+    },
+  );
+}
+
+/** Refresh and verify TikTok tokens. A dead token marks the channel for reconnection. */
+async function maintainTikTok() {
+  const config = tiktokConfig();
+  if (!config) return;
+  const adapter = new TikTokAdapter(config);
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.socialAccount.findMany({
+      where: {...dueTikTok(Date.now()), ...(after ? {id: {gt: after}} : {})},
+      select: {id: true}, orderBy: {id: 'asc'}, take: BATCH_SIZE,
+    });
+    for (const {id} of batch) {
+      after = id;
+      const lock = `social-account-maintenance:lock:${id}`;
+      const owner = randomUUID();
+      if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
+      try {
+        const account = await prisma.socialAccount.findFirst({where: {...dueTikTok(Date.now()), id}});
+        if (account) await maintainTikTokAccount(account, adapter, config.tokenEncryptionKey);
+      } finally {
+        await redis.eval(RELEASE_LOCK, 1, lock, owner);
+      }
+    }
+    if (batch.length < BATCH_SIZE) return;
+  }
+}
+
+/** Sweep due Instagram, Facebook, Threads and TikTok accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   await maintainFacebookPages();
   await maintainThreads();
+  await maintainTikTok();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

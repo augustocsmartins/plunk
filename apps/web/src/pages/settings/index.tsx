@@ -853,6 +853,7 @@ export default function Settings() {
                 methods={config?.features.socialChannels?.instagramMethods}
                 facebookEnabled={config?.features.socialChannels?.facebookEnabled}
                 threadsEnabled={config?.features.socialChannels?.threadsEnabled}
+                tiktokEnabled={config?.features.socialChannels?.tiktokEnabled}
               />
             </TabsContent>
 

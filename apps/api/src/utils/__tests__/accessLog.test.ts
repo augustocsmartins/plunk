@@ -8,10 +8,18 @@ describe('redactAccessLogUrl', () => {
     ['/api/webhooks/incoming/meta/?hub.verify_token=s3cret', '/api/webhooks/incoming/meta/?[redacted]'],
     ['/instagram/callback?code=abc&state=xyz', '/instagram/callback?[redacted]'],
     ['/Instagram/Callback?code=abc', '/Instagram/Callback?[redacted]'],
+    ['/tiktok/callback?code=abc&state=xyz', '/tiktok/callback?[redacted]'],
+    ['/threads/callback?code=abc&state=xyz', '/threads/callback?[redacted]'],
     ['/r/opaque?r=token&other=secret', '/r/opaque?[redacted]'],
     ['/api/R/opaque/?r=token', '/api/R/opaque/?[redacted]'],
   ])('strips the query of %s', (url, out) => {
     expect(redactAccessLogUrl(url)).toBe(out);
+  });
+
+  it('redacts the confirmation ticket of a TikTok connection', () => {
+    const ticket = 'a'.repeat(64);
+    expect(redactAccessLogUrl(`/workspaces/w1/social-channels/tiktok/connections/${ticket}`))
+      .toBe('/workspaces/w1/social-channels/tiktok/connections/[redacted]');
   });
 
   it('leaves other routes and query-less urls alone', () => {
