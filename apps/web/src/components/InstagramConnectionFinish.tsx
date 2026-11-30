@@ -1,10 +1,10 @@
 import type {InstagramConnectionOffer, InstagramLoginMethod} from '@plunk/types';
 import {Badge, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from '@plunk/ui';
-import {AlertTriangle, ArrowLeft, Clock, Instagram, X} from 'lucide-react';
+import {AlertTriangle, ArrowLeft, AtSign, Clock, Instagram, X} from 'lucide-react';
 import {useState} from 'react';
 
 import {useTranslation} from '../lib/i18n';
-import {INSTAGRAM_GUIDE, InstagramHelp} from './InstagramConnectDialog';
+import {INSTAGRAM_GUIDE, InstagramHelp, THREADS_GUIDE} from './InstagramConnectDialog';
 
 const FAILURES: Record<string, string> = {
   publish_permission_missing: 'Permission to publish on Facebook Pages is required. Connect again and allow it.',
@@ -18,8 +18,15 @@ const FAILURES: Record<string, string> = {
   all_connected: 'Every account on this login is already connected.',
 };
 
+const THREADS_FAILURES: Record<string, string> = {
+  publish_permission_missing: 'Permission to publish on Threads is required. Connect again and allow it.',
+  wrong_account: 'That is a different account. Authorize the one you are reconnecting.',
+  error_connecting: 'Error connecting account. Please try again.',
+};
+
 type Props = {
   facebook?: boolean;
+  threads?: boolean;
   method: InstagramLoginMethod;
   loading: boolean;
   offer?: InstagramConnectionOffer;
@@ -33,8 +40,9 @@ type Props = {
   onFinish: (ids: string[]) => void;
 };
 
-function AccountChoices({offer, pending, onFinish, facebook}: {
+function AccountChoices({offer, pending, onFinish, facebook, threads}: {
   facebook?: boolean;
+  threads?: boolean;
   offer: InstagramConnectionOffer; pending: boolean; onFinish: (ids: string[]) => void;
 }) {
   const {t} = useTranslation();
@@ -47,7 +55,7 @@ function AccountChoices({offer, pending, onFinish, facebook}: {
 
   return (
     <>
-      {eligible.length === 0 && <p className="text-sm text-neutral-600">{t(facebook ? 'All your Facebook Pages are already connected.' : 'All your Instagram accounts are already connected.')}</p>}
+      {eligible.length === 0 && <p className="text-sm text-neutral-600">{t(facebook ? 'All your Facebook Pages are already connected.' : threads ? 'This Threads profile is already connected.' : 'All your Instagram accounts are already connected.')}</p>}
       {multiple && (
         <div className="flex items-center justify-between gap-3 text-sm">
           <span aria-live="polite">{t('{count} selected', {count: selected.length})}</span>
@@ -66,7 +74,7 @@ function AccountChoices({offer, pending, onFinish, facebook}: {
               {identity.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={identity.avatarUrl} alt="" className="size-10 rounded-full object-cover" referrerPolicy="no-referrer" />
-              ) : <Instagram className="size-8 shrink-0 text-neutral-500" aria-hidden />}
+              ) : threads ? <AtSign className="size-8 shrink-0 text-neutral-500" aria-hidden /> : <Instagram className="size-8 shrink-0 text-neutral-500" aria-hidden />}
               <span className="flex flex-1 flex-col">
                 <strong>{identity.displayName || identity.username || identity.id}</strong>
                 {identity.username && <span className="text-neutral-600">@{identity.username}</span>}
@@ -91,7 +99,7 @@ function AccountChoices({offer, pending, onFinish, facebook}: {
 
 export function InstagramConnectionFinish(props: Props) {
   const {t} = useTranslation();
-  const {method, loading, offer, result, expired, failure, pending, notice, onClose, onRetry, onFinish, facebook} = props;
+  const {method, loading, offer, result, expired, failure, pending, notice, onClose, onRetry, onFinish, facebook, threads} = props;
   const [switching, setSwitching] = useState(false);
   const site = method === 'UNIFIED' ? 'Facebook' : 'Instagram';
   const multiple = (offer?.identities.length ?? 0) > 1;
@@ -102,11 +110,13 @@ export function InstagramConnectionFinish(props: Props) {
     : result === 'error' ? 'Could not connect'
     : multiple ? 'Select accounts' : 'Connect your account';
   const description = switching
-    ? t(facebook ? 'Go to Facebook and switch to the account you want, then click “Connect to Facebook” below.' : 'Go to {site} and switch to the account you want, then click “Connect to Instagram” below.', {site})
+    ? t(facebook ? 'Go to Facebook and switch to the account you want, then click “Connect to Facebook” below.'
+      : threads ? 'Go to Threads and switch to the account you want, then click “Connect to Threads” below.'
+      : 'Go to {site} and switch to the account you want, then click “Connect to Instagram” below.', {site})
     : expired ? t('For your security, a connection expires after 15 minutes. Start again to connect your account.')
     : result === 'cancelled' ? t('Nothing was connected. You can try again whenever you are ready.')
-    : result === 'error' ? t((facebook && failure === 'no_pages' ? 'No Facebook Pages found.' : failure && FAILURES[failure]) || 'Error connecting account. Please try again.')
-    : t(facebook ? 'Choose the Facebook Pages Plunk will publish to.' : multiple ? 'Choose the accounts Plunk will publish to on Instagram.' : 'Choose the account Plunk will publish to on Instagram.');
+    : result === 'error' ? t((facebook && failure === 'no_pages' ? 'No Facebook Pages found.' : failure && (threads ? THREADS_FAILURES : FAILURES)[failure]) || 'Error connecting account. Please try again.')
+    : t(facebook ? 'Choose the Facebook Pages Plunk will publish to.' : threads ? 'Choose the Threads profile Plunk will publish to.' : multiple ? 'Choose the accounts Plunk will publish to on Instagram.' : 'Choose the account Plunk will publish to on Instagram.');
 
   const ErrorIcon = expired ? Clock : result === 'cancelled' ? X : AlertTriangle;
 
@@ -122,7 +132,7 @@ export function InstagramConnectionFinish(props: Props) {
         {switching ? (
           <div className="flex justify-between gap-2">
             <Button variant="ghost" onClick={() => setSwitching(false)} disabled={pending}><ArrowLeft className="size-4" />{t('Back')}</Button>
-            <Button onClick={() => onRetry(true)} disabled={pending}>{t(facebook ? 'Connect to Facebook' : 'Connect to Instagram')}</Button>
+            <Button onClick={() => onRetry(true)} disabled={pending}>{t(facebook ? 'Connect to Facebook' : threads ? 'Connect to Threads' : 'Connect to Instagram')}</Button>
           </div>
         ) : loading ? <p role="status" className="text-sm text-neutral-500">{t('Loading social channels…')}</p>
         : result === 'select' && offer && !expired ? (
@@ -132,7 +142,7 @@ export function InstagramConnectionFinish(props: Props) {
                 <Button variant="outline" size="sm" onClick={() => setSwitching(true)} disabled={pending}>{t('Switch account')}</Button>
               </div>
             )}
-            <AccountChoices facebook={facebook} offer={offer} pending={pending} onFinish={onFinish} />
+            <AccountChoices facebook={facebook} threads={threads} offer={offer} pending={pending} onFinish={onFinish} />
           </>
         ) : (
           <div className="flex justify-between gap-2">
@@ -145,7 +155,7 @@ export function InstagramConnectionFinish(props: Props) {
         <footer className="border-t border-neutral-200 pt-3">
           <InstagramHelp label="Need help"
             links={[
-              ['Connecting your Instagram account', INSTAGRAM_GUIDE],
+              threads ? ['Connecting your Threads account', THREADS_GUIDE] : ['Connecting your Instagram account', INSTAGRAM_GUIDE],
               ['TryPost documentation', 'https://docs.trypost.it'],
             ]}
             note="Missing an account? Check that you manage it, then try again and allow every permission." />

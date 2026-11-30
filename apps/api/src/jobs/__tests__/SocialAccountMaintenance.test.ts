@@ -350,3 +350,175 @@ describe('Facebook Page health', () => {
     expect((await getAccount(row.id)).status).toBe('CONNECTED');
   });
 });
+
+describe('Threads token health', () => {
+  const THREADS_AUTH = 'https://graph.threads.net';
+  beforeEach(() => {
+    vi.stubEnv('THREADS_ENABLED', 'true');
+    vi.stubEnv('THREADS_CLIENT_ID', '555');
+    vi.stubEnv('THREADS_CLIENT_SECRET', 'threads-secret');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', config.tokenEncryptionKey);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  const createThreads = (overrides: Partial<Prisma.SocialAccountUncheckedCreateInput> = {}) => createAccount({
+    platform: 'THREADS', platformUserId: '77', accessToken: encrypt('threads-token'), meta: {},
+    tokenExpiresAt: new Date(NOW + 30 * DAY), connectedAt: new Date(NOW - 2 * DAY), lastVerifiedAt: null,
+    webhookSubscribed: false, webhookSubscriptionRevision: 0, ...overrides,
+  });
+  const stubFetch = (handler: (url: URL) => Response | Promise<Response>) => {
+    const fetch = vi.fn(async (input: URL | string) => handler(new URL(input)));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+  const refreshOk = (body: object = {access_token: 'new-threads-token', expires_in: 5184000}) => (url: URL) =>
+    url.pathname === '/refresh_access_token' ? Response.json(body) : Response.json({id: '77', username: 'brand'});
+
+  it('refreshes threads token before verifying when expired', async () => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(['/refresh_access_token', '/v1.0/me']);
+    const refresh = new URL(fetch.mock.calls[0]![0]);
+    expect(refresh.origin).toBe(THREADS_AUTH);
+    expect(Object.fromEntries(refresh.searchParams)).toEqual({grant_type: 'th_refresh_token', access_token: 'threads-token'});
+    expect(new URL(fetch.mock.calls[1]![0]).searchParams.get('access_token')).toBe('new-threads-token');
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('new-threads-token');
+    expect(updated).toMatchObject({status: 'CONNECTED', refreshToken: null, lastVerifiedAt: new Date(NOW)});
+    expect(updated.tokenExpiresAt).toEqual(new Date(NOW + 60 * DAY));
+  });
+
+  it('marks a hard-expired threads token for reconnection without calling Threads', async () => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW - 1000)});
+    const fetch = stubFetch(() => Response.json({}));
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_EXPIRED'});
+  });
+
+  it('threads refresh records a 60-day expiry when the response omits expires_in', async () => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000), lastVerifiedAt: new Date(NOW)});
+    stubFetch(refreshOk({access_token: 'new-threads-token'}));
+    await maintenance();
+    const updated = await getAccount(row.id);
+    expect(updated.tokenExpiresAt!.getTime()).toBeGreaterThan(NOW + 59 * DAY);
+    expect(updated.meta).toMatchObject({tokenRefreshedAt: new Date(NOW).toISOString()});
+  });
+
+  it('does not refresh proactively when the token still has time and verifies without one', async () => {
+    const row = await createThreads();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual(['/v1.0/me']);
+    expect((await getAccount(row.id)).tokenExpiresAt).toEqual(row.tokenExpiresAt);
+  });
+
+  it('never refreshes a token issued less than a day ago', async () => {
+    await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000), connectedAt: new Date(NOW - 60 * 60 * 1000), lastVerifiedAt: new Date(NOW)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['rate limit (400 OAuthException code 17)', () => Response.json({error: {message: 'User request limit reached', type: 'OAuthException', code: 17}}, {status: 400})],
+    ['a 5xx', () => new Response('upstream timeout', {status: 503})],
+    ['a non-JSON failure body', () => new Response('<html>blocked</html>', {status: 400})],
+    ['a rate limit status', () => Response.json({}, {status: 429})],
+  ])('threads refresh treats %s as transient, not a dead token', async (_name, failure) => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000), lastVerifiedAt: new Date(NOW)});
+    const fetch = stubFetch(failure);
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['code 190', {error: {message: 'Error validating access token', type: 'OAuthException', code: 190}}],
+    ['non-190 code 100', {error: {message: 'The requested resource does not exist', type: 'OAuthException', code: 100}}],
+  ])('threads refresh treats a dead token reported under %s as genuinely expired', async (_name, body) => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000), lastVerifiedAt: new Date(NOW)});
+    const fetch = stubFetch(() => Response.json(body, {status: 400}));
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+  });
+
+  it('threads refresh keeps the connection when the replacement is not a later expiry', async () => {
+    const row = await createThreads({tokenExpiresAt: new Date(NOW + 2 * 60 * 60 * 1000), lastVerifiedAt: new Date(NOW)});
+    stubFetch(refreshOk({access_token: 'new', expires_in: 60}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+  });
+
+  it('threads verify keeps the connection and records the check on success', async () => {
+    const row = await createThreads();
+    stubFetch(refreshOk());
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW)});
+  });
+
+  it.each([
+    ['non-190 code 100', Response.json({error: {message: 'The requested resource does not exist', type: 'OAuthException', code: 100}}, {status: 400}), 'TOKEN_EXPIRED'],
+    ['code 190', Response.json({error: {code: 190}}, {status: 400}), 'TOKEN_EXPIRED'],
+    ['a valid but unrecognized JSON shape', Response.json({data: {id: '123'}}, {status: 400}), 'TOKEN_EXPIRED'],
+    ['a 5xx', new Response('upstream timeout', {status: 503}), 'CONNECTED'],
+    ['a non-JSON failure body', new Response('<html>blocked</html>', {status: 400}), 'CONNECTED'],
+    ['a Meta rate limit (code 4)', Response.json({error: {code: 4}}, {status: 400}), 'CONNECTED'],
+    ['a business use case rate limit (code 80002)', Response.json({error: {code: 80002}}, {status: 400}), 'CONNECTED'],
+    ['a 429', Response.json({}, {status: 429}), 'CONNECTED'],
+  ])('threads verify answered with %s leaves the account %s', async (_name, failure, expected) => {
+    const row = await createThreads();
+    stubFetch(() => failure.clone());
+    await maintenance();
+    const updated = await getAccount(row.id);
+    expect(updated.status).toBe(expected);
+    expect(updated.lastVerifiedAt).toBeNull();
+    expect(updated.accessToken).toBe(row.accessToken);
+  });
+
+  it('threads verify expires a token that now belongs to another profile', async () => {
+    const row = await createThreads();
+    stubFetch(() => Response.json({id: '999', username: 'someone'}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'IDENTITY_MISMATCH'});
+  });
+
+  it('a network failure during verification keeps the connection', async () => {
+    const row = await createThreads();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
+  });
+
+  it('never promotes a lost or disconnected connection back to connected, and does not call Threads for it', async () => {
+    const lost = await createThreads({status: 'TOKEN_EXPIRED', platformUserId: '78'});
+    const gone = await createThreads({status: 'DISCONNECTED', accessToken: null, platformUserId: '79', tokenExpiresAt: null});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(lost.id)).status).toBe('TOKEN_EXPIRED');
+    expect((await getAccount(gone.id)).status).toBe('DISCONNECTED');
+  });
+
+  it('does nothing for Threads when the network is disabled or unconfigured', async () => {
+    vi.stubEnv('THREADS_ENABLED', 'false');
+    const row = await createThreads();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(row.id)).lastVerifiedAt).toBeNull();
+  });
+
+  it('does not subscribe Threads accounts to Instagram webhooks', async () => {
+    const row = await createThreads();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('subscribed_apps'))).toBe(true);
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
+  });
+});

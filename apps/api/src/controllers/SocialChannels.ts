@@ -15,6 +15,7 @@ import {InstagramConnectionSelection} from '../services/social/InstagramConnecti
 import {InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.js';
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
+import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
 import {decryptSocialToken} from '../services/social/socialTokenCrypto.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -184,6 +185,50 @@ export class SocialChannels {
     const parsed = finishBody.safeParse(req.body);
     if (!parsed.success) throw new BadRequest('Invalid Facebook page selection');
     await FacebookConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/threads/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectThreads(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = threadsConfig();
+    if (!config) throw new NotFound('Threads integration');
+    // Threads offers no account chooser, so switchAccount adds nothing to the consent URL.
+    const account = parsed.data.accountId ? await prisma.socialAccount.findFirst({where: {id: parsed.data.accountId, workspaceId, platform: 'THREADS'}}) : null;
+    const url = await ThreadsConnection.start(res, config, {userId, workspaceId, accountId: account?.id ?? null});
+    return res.json({success: true, data: {url}});
+  }
+
+  @Get(':workspaceId/social-channels/threads/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async threadsOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    if (!threadsConfig()) throw new NotFound('Threads integration');
+    const data = await ThreadsConnection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/threads/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishThreads(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = threadsConfig();
+    if (!config) throw new NotFound('Threads integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid Threads profile selection');
+    await ThreadsConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
   }
 

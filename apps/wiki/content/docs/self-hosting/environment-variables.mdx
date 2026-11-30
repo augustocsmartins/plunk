@@ -246,6 +246,17 @@ Plunk appends `/instagram/callback` and `/webhooks/incoming/meta` to the public 
 
 On Forge, use `API_URI=https://forge-2.versaware.com.br/api`, `DASHBOARD_URI=https://forge-2.versaware.com.br`, `DASHBOARD_DOMAIN=forge-2.versaware.com.br`, `API_DOMAIN=api.invalid`, and `USE_HTTPS=true`. Configure the TLS proxy to preserve the public Host header. Omit query strings and Referer headers from the TLS proxy's access and error logs for `/api/instagram/callback` and `/api/webhooks/incoming/meta`. The bundled Nginx handles these routes with a log format that omits those fields.
 
+## Threads
+
+Connect Threads profiles as channels. Threads uses its own app credentials from the **Threads** use case in the Meta App Dashboard, separate from Facebook and Instagram. Register `${API_URI}/threads/callback` as a redirect callback URL. Access tokens are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY` (see [Instagram](#instagram)) and renewed automatically before they expire.
+
+| Variable                | Required     | Description                                                                                                                               | Default        |
+| ----------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `THREADS_ENABLED`       | No           | Lists Threads as a channel. Connections require valid credentials.                                                                         | `true`         |
+| `THREADS_CLIENT_ID`     | When enabled | Threads app ID from the Threads use case settings.                                                                                         | —              |
+| `THREADS_CLIENT_SECRET` | When enabled | Threads app secret from the same settings.                                                                                                 | —              |
+| `THREADS_SCOPES`        | No           | Comma-separated Threads OAuth scope override; `threads_basic` and `threads_content_publish` are always requested.                          | Plunk defaults |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

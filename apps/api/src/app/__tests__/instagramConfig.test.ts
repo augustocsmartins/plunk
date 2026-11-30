@@ -45,6 +45,24 @@ describe('Instagram configuration', () => {
     expect(loadInstagramConfig({...env, INSTAGRAM_GRAPH_API_VERSION: 'v26.1'})?.graphApiVersion).toBe('v26.1');
   });
 
+  it.each([true, false])('lists Threads independently of the other networks (%s) in /config', async threadsEnabled => {
+    vi.stubEnv('THREADS_ENABLED', String(threadsEnabled));
+    vi.stubEnv('THREADS_CLIENT_ID', '555');
+    vi.stubEnv('THREADS_CLIENT_SECRET', 'threads-secret-value');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', env.SOCIAL_TOKEN_ENCRYPTION_KEY);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'false');
+    vi.stubEnv('INSTAGRAM_FACEBOOK_ENABLED', 'false');
+    vi.stubEnv('FACEBOOK_ENABLED', 'false');
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({json});
+    await new Config().getConfig({} as Request, {status} as unknown as Response);
+    const body = json.mock.calls[0]?.[0];
+    expect(body.features.socialChannels).toMatchObject({enabled: threadsEnabled, threadsEnabled, facebookEnabled: false});
+    expect(JSON.stringify(body)).not.toContain('threads-secret-value');
+  });
+
   it.each([true, false])('exposes methods independently of readiness (%s) in /config', async enabled => {
     for (const [key, value] of Object.entries(env)) {
       vi.stubEnv(key, value);
@@ -58,7 +76,7 @@ describe('Instagram configuration', () => {
 
     expect(status).toHaveBeenCalledWith(200);
     const body = json.mock.calls[0]?.[0];
-    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
+    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, threadsEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
     for (const secret of [
       env.INSTAGRAM_APP_SECRET,
       env.FACEBOOK_APP_SECRET,

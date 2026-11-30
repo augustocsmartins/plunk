@@ -3,7 +3,7 @@ import {
   Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@plunk/ui';
-import {ArrowLeft, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, RefreshCw} from 'lucide-react';
+import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, RefreshCw} from 'lucide-react';
 import {useState} from 'react';
 
 import {useTranslation} from '../lib/i18n';
@@ -12,6 +12,15 @@ export const INSTAGRAM_METHODS: readonly InstagramLoginMethod[] = ['INSTAGRAM', 
 
 export const INSTAGRAM_GUIDE = 'https://docs.trypost.it/platforms/instagram';
 const MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#instagram';
+export const THREADS_GUIDE = 'https://docs.trypost.it/platforms/threads';
+const THREADS_MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#threads';
+const THREADS_REASONS = [
+  'Reach a fast-growing community of more than 150 million people.',
+  'Build a community through real, two-way conversations.',
+  'Jump into news and trends as they happen.',
+];
+const THREADS_TIP = 'When you join Threads, your Instagram followers who are already there get notified, so you rarely start from zero.';
+const THREADS_FEATURES = ['Text', 'Images', 'Videos', 'Analytics'];
 const LINK_PAGE_HELP = 'https://www.facebook.com/business/help/connect-instagram-to-page';
 const METHOD_HELP = [
   ['Finding your Instagram account type', 'https://help.instagram.com/138925576505882'],
@@ -135,10 +144,12 @@ function MethodCard({method, disabled, onConnect}: {
   );
 }
 
-export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, facebookEnabled = true}: {
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, facebookEnabled = true, threadsEnabled = true}: {
   methods: readonly InstagramLoginMethod[];
   onFacebook?: () => void;
+  onThreads?: () => void;
   facebookEnabled?: boolean;
+  threadsEnabled?: boolean;
   linking: boolean;
   pending: boolean;
   error?: string;
@@ -146,7 +157,7 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
   onConnect: (method: InstagramLoginMethod) => void;
 }) {
   const {t} = useTranslation();
-  const [step, setStep] = useState<'grid' | 'details' | 'methods'>(linking ? 'methods' : 'grid');
+  const [step, setStep] = useState<'grid' | 'details' | 'methods' | 'threads'>(linking ? 'methods' : 'grid');
   const [confirmExit, setConfirmExit] = useState(false);
   const platformTitle = t('Business, Creator or Personal');
   const requestClose = () => {
@@ -185,6 +196,56 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
                 </button>
               </div>
             )}
+            {threadsEnabled && onThreads && (
+              <div className="relative mx-auto w-full max-w-64">
+                <button type="button" disabled={pending} onClick={onThreads}
+                  className="flex w-full flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
+                  <AtSign className="size-7" aria-hidden />
+                  <span className="font-medium">Threads</span>
+                  <span className="text-sm text-neutral-600">{t('Profile')}</span>
+                </button>
+                <button type="button" aria-label={t('More details about Threads')} title={t('More details about Threads')}
+                  onClick={() => setStep('threads')} className="absolute left-2 top-2 rounded p-1.5 text-neutral-600 hover:bg-neutral-100">
+                  <Info className="size-4" aria-hidden />
+                </button>
+              </div>
+            )}
+          </>
+        ) : step === 'threads' ? (
+          <>
+            <DialogHeader className="px-8 text-center">
+              <DialogTitle>Threads</DialogTitle>
+              <DialogDescription id="instagram-connect-description">{t('Profile')}</DialogDescription>
+            </DialogHeader>
+            <div className="mx-auto w-full max-w-xl space-y-5 text-sm">
+              <h3 className="font-semibold">{t('Why Threads')}</h3>
+              <ul className="space-y-2">{THREADS_REASONS.map(reason => (
+                <li key={reason} className="flex gap-2"><Check className="size-4 shrink-0" aria-hidden />{t(reason)}</li>
+              ))}</ul>
+              <figure className="rounded-lg bg-neutral-100 p-4">
+                <blockquote>{t(THREADS_TIP)}</blockquote>
+                <figcaption className="mt-2 font-medium">{t('Paulo from TryPost.it')}</figcaption>
+              </figure>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <section>
+                  <h3 className="mb-2 font-semibold">{t('Supported features')}</h3>
+                  <ul className="flex flex-wrap gap-1">{THREADS_FEATURES.map(feature => (
+                    <li key={feature}><Badge variant="neutral">{t(feature)}</Badge></li>
+                  ))}</ul>
+                </section>
+                {methods.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 font-semibold">{t('{network} works well with', {network: 'Threads'})}</h3>
+                    <ul className="flex flex-wrap gap-1"><li><Badge variant="neutral">Instagram</Badge></li></ul>
+                  </section>
+                )}
+              </div>
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600">{t(error)}</p>}
+            <footer className="flex justify-between border-t border-neutral-200 pt-3">
+              <InstagramHelp links={[['Connecting your Threads account', THREADS_GUIDE], ['Threads media requirements', THREADS_MEDIA_GUIDE], ['TryPost documentation', 'https://docs.trypost.it']]} />
+              <Button disabled={pending} onClick={onThreads}>{t('Connect Threads')}</Button>
+            </footer>
           </>
         ) : step === 'details' ? (
           <>

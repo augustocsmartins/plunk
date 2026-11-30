@@ -852,6 +852,7 @@ export default function Settings() {
                 canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}
                 methods={config?.features.socialChannels?.instagramMethods}
                 facebookEnabled={config?.features.socialChannels?.facebookEnabled}
+                threadsEnabled={config?.features.socialChannels?.threadsEnabled}
               />
             </TabsContent>
 

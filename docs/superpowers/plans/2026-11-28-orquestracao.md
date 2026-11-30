@@ -103,3 +103,4 @@ Início: 28/11/2026 23:25
 - 30/11 15:50 ciclo: Codex continua fechando Facebook, 25 min.
 - 30/11 15:50 Codex atingiu o limite semanal: só volta em 02/12 21:16. Claude (semana) volta em 02/12 18:00. Trabalho parado. Retrato final do Codex, tarefas e scripts copiados para .git/retratos/ (o scratchpad pode ser apagado). Retomar: recriar cópia a partir de etapa-1 + aplicar o último codex-canais-*.patch.
 - 30/11 18:57 usuário liberou o limite do Claude. Retrato do Codex aplicado no repositório (sem commit). Ciclo: Sonnet fecha o Facebook.
+- 30/11 19:08 Facebook fechado (144 arquivos / 2648 testes, tsc 0, migrate 0). Commit cbad413 enviado ao PR #2. Lançado Threads (Sonnet).

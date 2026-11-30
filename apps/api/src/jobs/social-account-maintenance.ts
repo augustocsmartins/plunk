@@ -7,12 +7,14 @@ import {type InstagramConfig, loadInstagramConfig} from '../app/instagramConfig.
 import {prisma} from '../database/prisma.js';
 import {redis} from '../database/redis.js';
 import {
-  type InstagramAdapter,
+  type InstagramTokens,
   instagramAdapterForAccount,
   InstagramAdapterError,
   INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
 } from '../services/social/InstagramAdapter.js';
 import {facebookConfig} from '../services/social/FacebookConnection.js';
+import {ThreadsAdapter} from '../services/social/ThreadsAdapter.js';
+import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
 import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
 
@@ -116,7 +118,13 @@ async function attempt<T>(
   return save(result);
 }
 
-async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter, encryptionKey: string) {
+interface MaintainedAdapter {
+  refreshToken(accessToken: string): Promise<InstagramTokens>;
+  verifyConnection(accessToken: string, expected?: {platformUserId: string; appScopedId?: string}): Promise<unknown>;
+  subscribeWebhooks?(platformUserId: string, accessToken: string): Promise<void>;
+}
+
+async function maintainAccount(account: SocialAccount, adapter: MaintainedAdapter, encryptionKey: string) {
   const now = Date.now();
   const expiresAt = account.tokenExpiresAt?.getTime() ?? Infinity;
   if (expiresAt <= now) {
@@ -133,7 +141,7 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
     return;
   }
 
-  if (account.metaLogin === 'INSTAGRAM' && expiresAt <= now + DAY_MS && tokenIssuedAt(account) <= now - DAY_MS) {
+  if ((account.platform === 'THREADS' || account.metaLogin === 'INSTAGRAM') && expiresAt <= now + DAY_MS && tokenIssuedAt(account) <= now - DAY_MS) {
     const proceed = await attempt(
       account,
       'refresh',
@@ -186,11 +194,12 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
     if (!proceed) return;
   }
 
-  if (!account.webhookSubscribed || account.webhookSubscriptionRevision < INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION) {
+  if (adapter.subscribeWebhooks && (!account.webhookSubscribed || account.webhookSubscriptionRevision < INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION)) {
+    const subscribe = adapter.subscribeWebhooks.bind(adapter);
     await attempt(
       account,
       'subscribe',
-      () => adapter.subscribeWebhooks(account.platformUserId, accessToken),
+      () => subscribe(account.platformUserId, accessToken),
       () =>
         updateCurrent(account, {
           webhookSubscribed: true,
@@ -234,9 +243,56 @@ async function maintainFacebookPages() {
   }
 }
 
-/** Sweep due Instagram accounts across configured providers. */
+function dueThreads(now: number): Prisma.SocialAccountWhereInput {
+  const dayAgo = new Date(now - DAY_MS);
+  return {
+    platform: 'THREADS',
+    status: 'CONNECTED',
+    OR: [
+      {tokenExpiresAt: {lte: new Date(now)}},
+      {
+        accessToken: {not: null},
+        OR: [
+          {tokenExpiresAt: {lte: new Date(now + DAY_MS)}, connectedAt: {lte: dayAgo}},
+          {lastVerifiedAt: {lte: dayAgo}},
+          {lastVerifiedAt: null},
+        ],
+      },
+    ],
+  };
+}
+
+/** Refresh and verify Threads long-lived tokens. A dead token marks the channel for reconnection. */
+async function maintainThreads() {
+  const config = threadsConfig();
+  if (!config) return;
+  const adapter = new ThreadsAdapter(config);
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.socialAccount.findMany({
+      where: {...dueThreads(Date.now()), ...(after ? {id: {gt: after}} : {})},
+      select: {id: true}, orderBy: {id: 'asc'}, take: BATCH_SIZE,
+    });
+    for (const {id} of batch) {
+      after = id;
+      const lock = `social-account-maintenance:lock:${id}`;
+      const owner = randomUUID();
+      if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
+      try {
+        const account = await prisma.socialAccount.findFirst({where: {...dueThreads(Date.now()), id}});
+        if (account) await maintainAccount(account, adapter, config.tokenEncryptionKey);
+      } finally {
+        await redis.eval(RELEASE_LOCK, 1, lock, owner);
+      }
+    }
+    if (batch.length < BATCH_SIZE) return;
+  }
+}
+
+/** Sweep due Instagram, Facebook and Threads accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   await maintainFacebookPages();
+  await maintainThreads();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

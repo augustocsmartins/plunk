@@ -152,17 +152,17 @@ export interface InstagramAdapterOptions {
 
 export type InstagramClientConfig = Pick<InstagramConfig, 'appId' | 'appSecret' | 'graphApiVersion' | 'redirectUri'>;
 
-function asObject(value: unknown): Record<string, unknown> | undefined {
+export function asObject(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
-function nonBlankString(value: unknown): string | null {
+export function nonBlankString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
-function accessTokenFrom(body: Record<string, unknown>): string {
+export function accessTokenFrom(body: Record<string, unknown>): string {
   const token = nonBlankString(body.access_token);
   if (!token) {
     throw new InstagramAdapterError('INVALID_RESPONSE');
@@ -170,7 +170,7 @@ function accessTokenFrom(body: Record<string, unknown>): string {
   return token;
 }
 
-function tokensFrom(body: Record<string, unknown>): InstagramTokens {
+export function tokensFrom(body: Record<string, unknown>): InstagramTokens {
   const accessToken = accessTokenFrom(body);
   const ttl = body.expires_in === undefined ? LONG_LIVED_TTL_SECONDS : body.expires_in;
   if (typeof ttl !== 'number' || !Number.isSafeInteger(ttl) || ttl < 0) {
@@ -183,7 +183,7 @@ function tokensFrom(body: Record<string, unknown>): InstagramTokens {
   return {accessToken, refreshToken: null, tokenExpiresAt};
 }
 
-function permissionsFrom(value: unknown): string[] {
+export function permissionsFrom(value: unknown): string[] {
   const permissions = Array.isArray(value) ? value : [value];
   const scopes = permissions.flatMap((permission: unknown) =>
     typeof permission === 'string' ? permission.split(/[,\s]+/).filter(Boolean) : [],
@@ -191,7 +191,7 @@ function permissionsFrom(value: unknown): string[] {
   return [...new Set(scopes)];
 }
 
-function isGraphId(value: unknown): value is string {
+export function isGraphId(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
@@ -547,52 +547,64 @@ export class InstagramAdapter implements SocialAdapter {
     return {recipient_id: body.recipient_id, message_id: messageId};
   }
 
-  protected async request(url: URL, init?: RequestInit, sending = false, verifyingPage = false): Promise<Record<string, unknown>> {
-    const timeout = AbortSignal.timeout(this.timeoutMs);
-    const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
-    let response: Response;
-    let text: string;
-    try {
-      response = await this.fetch(url, {...init, signal, redirect: 'error'});
-      if (response.status === 429 || response.status >= 500) {
-        // The HTTP status suffices. Discard the error body without waiting for it.
-        void response.body?.cancel().catch(() => undefined);
-        if (response.status === 429) throw new InstagramAdapterError('RATE_LIMITED');
-        throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : 'UPSTREAM_UNAVAILABLE');
-      }
-      text = await response.text();
-    } catch (error) {
-      if (error instanceof InstagramAdapterError) {
-        throw error;
-      }
-      if (sending) throw new InstagramAdapterError('DELIVERY_UNCONFIRMED');
-      throw new InstagramAdapterError(signal.aborted ? 'TIMEOUT' : 'NETWORK_ERROR');
-    }
-
-    const body = parseBody(text);
-    if (!body) {
-      // A JSON array is a parseable Graph response, hence a confirmed 4xx
-      // rejection; an unparseable body does not establish that the token failed.
-      if (!response.ok && !sending) {
-        try {
-          if (Array.isArray(JSON.parse(text))) throw new InstagramAdapterError(verifyingPage ? 'TOKEN_REJECTED' : 'REQUEST_REJECTED', undefined, undefined, response.status);
-        } catch (error) {
-          if (error instanceof InstagramAdapterError) throw error;
-        }
-      }
-      throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : response.ok ? 'INVALID_RESPONSE' : 'UPSTREAM_UNAVAILABLE');
-    }
-    if (!response.ok || body.error != null) {
-      if (verifyingPage && !response.ok) {
-        const code = asObject(body.error)?.code;
-        if (!isTransientGraphFailure(response.status, body)) {
-          throw new InstagramAdapterError('TOKEN_REJECTED', typeof code === 'number' ? code : undefined, undefined, response.status);
-        }
-      }
-      throw graphError(response.status, asObject(body.error), body.code, sending);
-    }
-    return body;
+  protected request(url: URL, init?: RequestInit, sending = false, verifyingPage = false): Promise<Record<string, unknown>> {
+    return metaGraphRequest(this.fetch, this.timeoutMs, url, init, sending, verifyingPage);
   }
+}
+
+/** One Meta Graph request with the shared timeout, redirect and failure classification rules. */
+export async function metaGraphRequest(
+  fetchImpl: typeof globalThis.fetch,
+  timeoutMs: number,
+  url: URL,
+  init?: RequestInit,
+  sending = false,
+  verifyingPage = false,
+): Promise<Record<string, unknown>> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetchImpl(url, {...init, signal, redirect: 'error'});
+    if (response.status === 429 || response.status >= 500) {
+      // The HTTP status suffices. Discard the error body without waiting for it.
+      void response.body?.cancel().catch(() => undefined);
+      if (response.status === 429) throw new InstagramAdapterError('RATE_LIMITED');
+      throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : 'UPSTREAM_UNAVAILABLE');
+    }
+    text = await response.text();
+  } catch (error) {
+    if (error instanceof InstagramAdapterError) {
+      throw error;
+    }
+    if (sending) throw new InstagramAdapterError('DELIVERY_UNCONFIRMED');
+    throw new InstagramAdapterError(signal.aborted ? 'TIMEOUT' : 'NETWORK_ERROR');
+  }
+
+  const body = parseBody(text);
+  if (!body) {
+    // A JSON array is a parseable Graph response, hence a confirmed 4xx
+    // rejection; an unparseable body does not establish that the token failed.
+    if (!response.ok && !sending) {
+      try {
+        if (Array.isArray(JSON.parse(text))) throw new InstagramAdapterError(verifyingPage ? 'TOKEN_REJECTED' : 'REQUEST_REJECTED', undefined, undefined, response.status);
+      } catch (error) {
+        if (error instanceof InstagramAdapterError) throw error;
+      }
+    }
+    throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : response.ok ? 'INVALID_RESPONSE' : 'UPSTREAM_UNAVAILABLE');
+  }
+  if (!response.ok || body.error != null) {
+    if (verifyingPage && !response.ok) {
+      const code = asObject(body.error)?.code;
+      if (!isTransientGraphFailure(response.status, body)) {
+        throw new InstagramAdapterError('TOKEN_REJECTED', typeof code === 'number' ? code : undefined, undefined, response.status);
+      }
+    }
+    throw graphError(response.status, asObject(body.error), body.code, sending);
+  }
+  return body;
 }
 
 /** Select the adapter from the persisted credential, including the Page endpoint for messaging. */

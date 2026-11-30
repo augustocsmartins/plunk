@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import ptBR from '../../lib/i18n/locales/pt-BR.json';
 import Settings from '../../pages/settings';
 import {InstagramConnectionFinish} from '../InstagramConnectionFinish';
+import {SocialChannelsSettings as StaticSettings} from '../SocialChannelsSettings';
 
 const mocks = vi.hoisted(() => ({
   enabled: true,
@@ -491,6 +492,304 @@ describe('Facebook Page confirmation', () => {
     await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
     expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
     expect(screen.getByText('Connecting your Instagram account').closest('a')?.getAttribute('href')).toBeTruthy();
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+  });
+});
+
+describe('Threads profile channel', () => {
+  const threadsChannel: SocialChannelDto = {
+    ...channel, id: 'threads-profile', platform: 'THREADS', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
+    avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
+  };
+  const consentUrl = () => new URL('#threads-consent', window.location.href).href;
+  const mockThreads = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined) => {
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'POST' && path === studioPath + '/threads/connect') return {success: true, data: {url: consentUrl()}};
+      return original(method, path, body);
+    });
+  };
+  const openGrid = async () => {
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    return user;
+  };
+
+  it('offers a Threads profile in the channel grid and starts its connection', async () => {
+    channels = [];
+    mockThreads();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /Threads Profile/}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/threads/connect', {});
+    await waitFor(() => expect(window.location.hash).toBe('#threads-consent'));
+  });
+
+  it('does not offer Threads when the install switched it off', async () => {
+    channels = [];
+    render(<StaticSettings workspaceId="studio" canManage threadsEnabled={false} />, {wrapper: swrWrapper});
+    await openGrid();
+    expect(screen.queryByRole('button', {name: /Threads/})).toBeNull();
+    expect(screen.getByRole('button', {name: /Facebook Page/})).toBeTruthy();
+  });
+
+  it('the info button opens the Threads details and back returns to the grid', async () => {
+    channels = [];
+    mockThreads();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Threads'}));
+    expect(screen.getByText('Why Threads')).toBeTruthy();
+    for (const reason of ['Reach a fast-growing community of more than 150 million people.', 'Build a community through real, two-way conversations.', 'Jump into news and trends as they happen.']) {
+      expect(screen.getByText(reason)).toBeTruthy();
+    }
+    expect(screen.getByText(/your Instagram followers who are already there/)).toBeTruthy();
+    expect(screen.getByText('Supported features')).toBeTruthy();
+    for (const feature of ['Text', 'Images', 'Videos', 'Analytics']) expect(screen.getByText(feature)).toBeTruthy();
+    expect(screen.getByText('Threads works well with')).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.stringContaining('/threads/connect'), expect.anything());
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByRole('button', {name: /Threads Profile/})).toBeTruthy();
+  });
+
+  it('connecting from the Threads details starts the same flow as the card and links its help', async () => {
+    channels = [];
+    mockThreads();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Threads'}));
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    expect(screen.getByText('Connecting your Threads account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/threads');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', {name: 'Connect Threads'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/threads/connect', {});
+  });
+
+  it('closing the network list from the Threads details does not ask for confirmation', async () => {
+    channels = [];
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Threads'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Instagram Connection in Progress')).toBeNull();
+  });
+
+  it('shows the Threads profile selection and confirms through the Threads endpoint', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'THREADS', socialConnection: 'threads-ticket'};
+    const endpoint = studioPath + '/threads/connections/threads-ticket';
+    mockThreads((method, path) => {
+      if (path === endpoint && method === 'GET') return {success: true, data: {accountId: null, identities: [
+        {id: '123456789', displayName: 'Brand', username: 'brand', avatarUrl: null, locked: false},
+      ]}};
+      if (path === endpoint && method === 'POST') return {success: true};
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    expect(dialog.getByText('Choose the Threads profile Plunk will publish to.')).toBeTruthy();
+    expect(dialog.getByText('Profile')).toBeTruthy();
+    expect(dialog.getByText('@brand')).toBeTruthy();
+    expect((dialog.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['123456789']});
+    expect(await screen.findByText('Threads connected.')).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+  });
+
+  it('refreshes the selection when the Threads offer expired while finishing', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'THREADS', socialConnection: 'threads-ticket'};
+    const endpoint = studioPath + '/threads/connections/threads-ticket';
+    let expired = false;
+    mockThreads((method, path) => {
+      if (path === endpoint && method === 'GET') {
+        if (expired) throw Object.assign(new Error('gone'), {status: 404});
+        return {success: true, data: {accountId: null, identities: [{id: '1', displayName: 'Brand', username: null, avatarUrl: null, locked: false}]}};
+      }
+      if (path === endpoint && method === 'POST') {
+        expired = true;
+        throw Object.assign(new Error('gone'), {status: 404});
+      }
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(await screen.findByRole('dialog', {name: 'This connection expired'})).toBeTruthy();
+  });
+
+  it('lets a Threads user switch accounts and return to the same selection', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish threads method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities: [{id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false}]}}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    expect(screen.getByText(/Go to Threads and switch to the account/)).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Brand')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    await user.click(screen.getByRole('button', {name: 'Connect to Threads'}));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it.each([
+    ['cancelled', undefined, 'Connection cancelled', 'Try again'],
+    ['error', 'publish_permission_missing', 'Permission to publish on Threads is required. Connect again and allow it.', 'Try again'],
+    ['error', 'wrong_account', 'That is a different account. Authorize the one you are reconnecting.', 'Try again'],
+    ['error', 'error_connecting', 'Error connecting account. Please try again.', 'Try again'],
+    ['error', undefined, 'Error connecting account. Please try again.', 'Try again'],
+  ] as const)('explains Threads %s (%s) with a way back and a retry', async (result, failure, message, retryLabel) => {
+    const retry = vi.fn();
+    const close = vi.fn();
+    render(<InstagramConnectionFinish threads method="UNIFIED" loading={false} result={result} failure={failure}
+      expired={false} pending={false} onClose={close} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText(message)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: retryLabel}));
+    expect(retry).toHaveBeenCalledOnce();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Back'}));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows an expired Threads connection and lets the user start again', async () => {
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish threads method="UNIFIED" loading={false} result="select" expired pending={false}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText('This connection expired')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Start again'}));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed Threads reconnect for the original channel', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'error', socialPlatform: 'THREADS',
+      socialAccount: 'threads-profile', socialFailure: 'wrong_account'};
+    mockThreads();
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Could not connect'}));
+    expect(dialog.getByText('That is a different account. Authorize the one you are reconnecting.')).toBeTruthy();
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Try again'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/threads/connect', {accountId: 'threads-profile'});
+  });
+
+  it('shows a cancelled Threads consent without connecting anything', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'cancelled', socialPlatform: 'THREADS'};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Connection cancelled'})).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+  });
+
+  it('lists a Threads profile with its health, profile link and a reconnect that keeps the card', async () => {
+    channels = [{...threadsChannel, status: 'TOKEN_EXPIRED'}];
+    mockThreads();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('Brand')).toBeTruthy();
+    expect(screen.getByText('Token expired')).toBeTruthy();
+    expect(screen.getByText('Webhooks unavailable')).toBeTruthy();
+    expect(screen.queryByText('Instagram automation')).toBeNull();
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://www.threads.net/@brand');
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Reconnect'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/threads/connect', {accountId: 'threads-profile'});
+  });
+
+  it('offers to refresh a connected Threads profile and finds it by network name', async () => {
+    channels = [threadsChannel, channel];
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Brand');
+    expect(screen.getAllByRole('button', {name: 'Refresh connection'})).toHaveLength(2);
+    await userEvent.setup().type(screen.getByRole('textbox', {name: 'Search by name, @username or network'}), 'threads');
+    expect(screen.queryByText('Studio Instagram')).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('identifies Threads when confirming and completing a disconnection', async () => {
+    channels = [threadsChannel];
+    mockThreads((method, path) => method === 'DELETE' && path === `${studioPath}/threads-profile` ? {} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect Threads?'});
+    expect(within(dialog).getByText('This workspace will no longer be connected to this Threads profile.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+    expect(await screen.findByText('Threads disconnected.')).toBeTruthy();
+  });
+
+  it('shows Threads in Brazilian Portuguese', async () => {
+    vi.stubEnv('VITEST', '');
+    localStorage.setItem('plunk.locale', 'pt-BR');
+    vi.resetModules();
+    try {
+      channels = [];
+      const {SocialChannelsSettings} = await import('../SocialChannelsSettings');
+      render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
+      const user = userEvent.setup();
+      await user.click((await screen.findAllByRole('button', {name: 'Conectar canal'}))[0]!);
+      expect(screen.getByRole('button', {name: /Threads Perfil/})).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Mais detalhes sobre o Threads'}));
+      expect(screen.getByText('Por que o Threads')).toBeTruthy();
+      expect(screen.getByText('Threads funciona bem com')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Conectar o Threads'})).toBeTruthy();
+      for (const key of ['Threads connected.', 'Threads disconnected.', 'Disconnect Threads?', 'Could not connect Threads. Try again.',
+        'Permission to publish on Threads is required. Connect again and allow it.', 'Choose the Threads profile Plunk will publish to.']) {
+        expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+      }
+    } finally {
+      localStorage.removeItem('plunk.locale');
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('Threads profile confirmation', () => {
+  const profile = {id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false};
+  const renderFinish = (identities = [profile], overrides: Partial<Parameters<typeof InstagramConnectionFinish>[0]> = {}) => {
+    const props = {onClose: vi.fn(), onRetry: vi.fn(), onFinish: vi.fn()};
+    render(<InstagramConnectionFinish threads method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities}} {...props} {...overrides} />);
+    return props;
+  };
+
+  it('pre-checks the single profile and finishes with its id', async () => {
+    const props = renderFinish();
+    expect(screen.queryByRole('checkbox', {name: 'Select all accounts'})).toBeNull();
+    expect((screen.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['1']);
+  });
+
+  it('locks an already connected profile and says so', () => {
+    renderFinish([{...profile, locked: true}]);
+    expect(screen.getByText('This Threads profile is already connected.')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name: /Brand/})).toBeNull();
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a reconnect offers only the card being reconnected, with no switch account', () => {
+    renderFinish([profile], {offer: {method: 'UNIFIED', accountId: 'threads-profile', identities: [profile]}});
+    expect(screen.queryByRole('button', {name: 'Switch account'})).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('leaves without connecting when the dialog is closed, and stays open while saving', async () => {
+    const props = renderFinish();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+    cleanup();
+    const saving = renderFinish([profile], {pending: true});
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(saving.onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers help with the Threads guide, the docs and what to do when the account is missing', async () => {
+    renderFinish();
+    await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
+    expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
+    expect(screen.getByText('Connecting your Threads account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/threads');
     expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
   });
 });
