@@ -22,12 +22,12 @@ const env = {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('Instagram configuration', () => {
-  it('defaults to disabled and tolerates incomplete or invalid settings', () => {
+  it('tolerates incomplete or invalid credentials', () => {
     expect(loadInstagramConfig({})).toBeNull();
     expect(loadInstagramConfig({...env, INSTAGRAM_ENABLED: 'false'})).toBeNull();
     expect(loadInstagramConfig({INSTAGRAM_ENABLED: 'true'})).toBeNull();
     expect(loadInstagramConfig({...env, INSTAGRAM_APP_SECRET: ' '})).toBeNull();
-    expect(loadInstagramConfig({...env, FACEBOOK_APP_SECRET: ''})).toBeNull();
+    expect(loadInstagramConfig({...env, FACEBOOK_APP_SECRET: ''})).not.toBeNull();
     expect(loadInstagramConfig({...env, SOCIAL_TOKEN_ENCRYPTION_KEY: 'z'.repeat(64)})).toBeNull();
     expect(loadInstagramConfig({...env, INSTAGRAM_GRAPH_API_VERSION: '25'})).toBeNull();
     expect(loadInstagramConfig({...env, API_URI: 'ftp://example.com/api'})).toBeNull();
@@ -45,7 +45,7 @@ describe('Instagram configuration', () => {
     expect(loadInstagramConfig({...env, INSTAGRAM_GRAPH_API_VERSION: 'v26.1'})?.graphApiVersion).toBe('v26.1');
   });
 
-  it.each([true, false])('exposes only the social channels enabled flag (%s) in /config', async enabled => {
+  it.each([true, false])('exposes methods independently of readiness (%s) in /config', async enabled => {
     for (const [key, value] of Object.entries(env)) {
       vi.stubEnv(key, value);
     }
@@ -58,7 +58,7 @@ describe('Instagram configuration', () => {
 
     expect(status).toHaveBeenCalledWith(200);
     const body = json.mock.calls[0]?.[0];
-    expect(body.features.socialChannels).toEqual({enabled});
+    expect(body.features.socialChannels).toEqual({enabled, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
     for (const secret of [
       env.INSTAGRAM_APP_SECRET,
       env.FACEBOOK_APP_SECRET,

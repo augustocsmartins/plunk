@@ -93,9 +93,8 @@ const buildTabs = (options: {
   billingEnabled: boolean;
   smtpEnabled: boolean;
   whatsappEnabled: boolean;
-  socialChannelsEnabled: boolean;
 }): Tab[] => {
-  const {billingEnabled, smtpEnabled, whatsappEnabled, socialChannelsEnabled} = options;
+  const {billingEnabled, smtpEnabled, whatsappEnabled} = options;
   const allTabs: Tab[] = [
     {id: 'general', label: t('General'), icon: SettingsIcon},
     {id: 'team', label: t('Team'), icon: Users},
@@ -104,7 +103,7 @@ const buildTabs = (options: {
     {id: 'domains', label: t('Domains'), icon: Globe},
     {id: 'smtp', label: 'SMTP', icon: Mail, condition: smtpEnabled},
     {id: 'whatsapp', label: t('WhatsApp'), icon: MessageCircle, condition: whatsappEnabled},
-    {id: 'social', label: t('Social channels'), icon: Instagram, condition: socialChannelsEnabled},
+    {id: 'social', label: t('Social channels'), icon: Instagram},
     {id: 'data', label: t('Data'), icon: Database},
   ];
   return allTabs.filter(tab => tab.condition !== false);
@@ -140,7 +139,6 @@ export default function Settings() {
   const billingPause = activeWorkspace?.disabled ? BILLING_PAUSE_COPY[activeWorkspace.disabledReason ?? ''] : undefined;
   const smtpEnabled = config?.features.smtp.enabled ?? false;
   const whatsappEnabled = config?.features.whatsapp?.enabled ?? false;
-  const socialChannelsEnabled = config?.features.socialChannels?.enabled ?? false;
   const trackingToggleEnabled = config?.features.email.trackingToggleEnabled ?? false;
   const smtpConfig = smtpEnabled
     ? {
@@ -405,7 +403,7 @@ export default function Settings() {
           {/* Tabs */}
           <Tabs value={currentTab} onValueChange={handleTabChange} className="max-w-4xl">
             <TabsList className="max-w-full overflow-x-auto">
-              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled, socialChannelsEnabled}).map(tab => {
+              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled}).map(tab => {
                 const Icon = tab.icon;
                 return (
                   <TabsTrigger key={tab.id} value={tab.id} className="flex items-center gap-2" title={tab.label}>
@@ -847,15 +845,14 @@ export default function Settings() {
               <WhatsAppSettings canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'} />
             </TabsContent>
 
-            {socialChannelsEnabled && (
-              <TabsContent value="social">
-                <SocialChannelsSettings
-                  key={activeWorkspace.id}
-                  workspaceId={activeWorkspace.id}
-                  canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}
-                />
-              </TabsContent>
-            )}
+            <TabsContent value="social">
+              <SocialChannelsSettings
+                key={activeWorkspace.id}
+                workspaceId={activeWorkspace.id}
+                canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}
+                methods={config?.features.socialChannels?.instagramMethods}
+              />
+            </TabsContent>
 
             {/* Data Management Tab */}
             <TabsContent value="data">

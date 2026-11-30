@@ -7,7 +7,7 @@ import {type InstagramConfig, loadInstagramConfig} from '../../app/instagramConf
 import {prisma} from '../../database/prisma.js';
 import {BadRequest} from '../../exceptions/index.js';
 import {
-  InstagramAdapter,
+  instagramAdapterForAccount,
   INSTAGRAM_REQUEST_TIMEOUT_MS,
   type InstagramMessageContent,
   type InstagramMessageReceipt,
@@ -405,7 +405,8 @@ function defaultTransport(config: InstagramConfig | null): NonNullable<Instagram
   return (account, timeoutMs) => {
     if (!config || !account.accessToken) throw new Error('Instagram sending unavailable');
     const token = decryptSocialToken(account.accessToken, config.tokenEncryptionKey);
-    const adapter = new InstagramAdapter(config, {timeoutMs});
+    const adapter = instagramAdapterForAccount(config, account, {timeoutMs});
+    if (!adapter) throw new Error('Instagram sending unavailable');
     return {
       sendPrivateReply: (_token, userId, commentId, content) => adapter.sendPrivateReply(token, userId, commentId, content),
       sendDirectMessage: (_token, userId, recipientId, content) => adapter.sendDirectMessage(token, userId, recipientId, content),

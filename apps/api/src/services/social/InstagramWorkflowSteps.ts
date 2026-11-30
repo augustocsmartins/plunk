@@ -12,7 +12,7 @@ import {prisma} from '../../database/prisma.js';
 import {QueueService, workflowQueue} from '../QueueService.js';
 import {WorkflowExecutionService} from '../WorkflowExecutionService.js';
 
-import {InstagramAdapter, type InstagramMessageContent} from './InstagramAdapter.js';
+import {instagramAdapterForAccount, type InstagramMessageContent} from './InstagramAdapter.js';
 import {
   buildInstagramTrackedUrl,
   listInstagramTrackedLinks,
@@ -47,7 +47,8 @@ const defaultDeps: InstagramStepDeps = {
     if (!config || !account.accessToken) return 'unknown';
     try {
       const token = decryptSocialToken(account.accessToken, config.tokenEncryptionKey);
-      return await new InstagramAdapter(config).getUserFollowStatus(token, recipientId);
+      const adapter = instagramAdapterForAccount(config, account);
+      return adapter ? await adapter.getUserFollowStatus(token, recipientId) : 'unknown';
     } catch {
       return 'unknown';
     }

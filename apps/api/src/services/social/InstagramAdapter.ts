@@ -11,6 +11,7 @@ import type {InstagramConfig} from '../../app/instagramConfig.js';
 import type {SocialAdapter, SocialIdentity, SocialTokens} from './SocialAdapter.js';
 
 const GRAPH_URL = 'https://graph.instagram.com';
+export const FACEBOOK_GRAPH_URL = 'https://graph.facebook.com';
 export const INSTAGRAM_REQUEST_TIMEOUT_MS = 10_000;
 const LONG_LIVED_TTL_SECONDS = 60 * 24 * 60 * 60;
 const PUBLISH_SCOPE = 'instagram_business_content_publish';
@@ -144,6 +145,7 @@ export type InstagramConversation = z.infer<typeof conversation> & {detailsUnava
 export interface InstagramAdapterOptions {
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
+  facebookPageId?: string;
 }
 
 export type InstagramClientConfig = Pick<InstagramConfig, 'appId' | 'appSecret' | 'graphApiVersion' | 'redirectUri'>;
@@ -266,6 +268,7 @@ export class InstagramAdapter implements SocialAdapter {
   readonly capabilityScopes = {publish: PUBLISH_SCOPE, insights: INSIGHTS_SCOPE};
   private readonly fetch: typeof globalThis.fetch;
   private readonly timeoutMs: number;
+  private readonly facebookPageId?: string;
 
   constructor(
     private readonly config: InstagramClientConfig,
@@ -273,6 +276,7 @@ export class InstagramAdapter implements SocialAdapter {
   ) {
     this.fetch = options.fetch ?? globalThis.fetch;
     this.timeoutMs = options.timeoutMs ?? INSTAGRAM_REQUEST_TIMEOUT_MS;
+    this.facebookPageId = options.facebookPageId;
   }
 
   getAuthorizationUrl(state: string): string {
@@ -320,6 +324,16 @@ export class InstagramAdapter implements SocialAdapter {
   }
 
   async verifyConnection(accessToken: string, expected?: InstagramExpectedIdentity): Promise<InstagramIdentity> {
+    if (this.facebookPageId) {
+      const url = this.graphUrl(this.facebookPageId, {fields: 'id,instagram_business_account'});
+      const page = await this.request(url, {headers: bearer(accessToken)});
+      const id = asObject(page.instagram_business_account)?.id;
+      if (page.id !== this.facebookPageId || !isInstagramId(id) || (expected && id !== expected.platformUserId)) {
+        throw new InstagramAdapterError('IDENTITY_MISMATCH');
+      }
+      return {platformUserId: id, username: null, displayName: null, avatarUrl: null, meta: {appScopedId: id}};
+    }
+
     const url = new URL(`${GRAPH_URL}/${this.config.graphApiVersion}/me`);
     url.searchParams.set('fields', 'id,user_id,username,account_type,name,profile_picture_url');
     url.searchParams.set('access_token', accessToken);
@@ -349,8 +363,9 @@ export class InstagramAdapter implements SocialAdapter {
   async subscribeWebhooks(platformUserId: string, accessToken: string): Promise<void> {
     requireInstagramId(platformUserId);
     const body = await this.request(
-      this.graphUrl(`${platformUserId}/subscribed_apps`),
-      graphPost(accessToken, {subscribed_fields: INSTAGRAM_WEBHOOK_FIELDS}),
+      this.graphUrl(`${this.facebookPageId ?? platformUserId}/subscribed_apps`),
+      // The Facebook Page subscription activates the Instagram object fields configured on the app.
+      graphPost(accessToken, {subscribed_fields: this.facebookPageId ? 'feed' : INSTAGRAM_WEBHOOK_FIELDS}),
     );
     if (body.success !== true) throw new InstagramAdapterError('INVALID_RESPONSE');
   }
@@ -381,7 +396,7 @@ export class InstagramAdapter implements SocialAdapter {
     page: InstagramPageOptions = {},
   ): Promise<InstagramPage<InstagramConversation>> {
     requireInstagramId(platformUserId);
-    const url = this.graphUrl(`${platformUserId}/conversations`, {platform: 'instagram', fields: CONVERSATION_FIELDS});
+    const url = this.graphUrl(`${this.facebookPageId ?? platformUserId}/conversations`, {platform: 'instagram', fields: CONVERSATION_FIELDS});
     let limit = page.limit ?? 50;
     for (;;) {
       try {
@@ -457,8 +472,8 @@ export class InstagramAdapter implements SocialAdapter {
     return {id: body.id};
   }
 
-  private graphUrl(path: string, params: Record<string, string> = {}): URL {
-    const url = new URL(`${GRAPH_URL}/${this.config.graphApiVersion}/${path}`);
+  protected graphUrl(path: string, params: Record<string, string> = {}): URL {
+    const url = new URL(`${this.facebookPageId ? FACEBOOK_GRAPH_URL : GRAPH_URL}/${this.config.graphApiVersion}/${path}`);
     url.search = new URLSearchParams(params).toString();
     return url;
   }
@@ -510,8 +525,11 @@ export class InstagramAdapter implements SocialAdapter {
       : {text};
 
     const body = await this.request(
-      this.graphUrl(`${platformUserId}/messages`),
-      graphPost(accessToken, {recipient, message}),
+      this.graphUrl(`${this.facebookPageId ?? platformUserId}/messages`),
+      graphPost(accessToken, {
+        recipient, message,
+        ...(this.facebookPageId && 'id' in recipient ? {messaging_type: 'RESPONSE'} : {}),
+      }),
       true,
     );
     const messageId = nonBlankString(body.message_id);
@@ -521,8 +539,9 @@ export class InstagramAdapter implements SocialAdapter {
     return {recipient_id: body.recipient_id, message_id: messageId};
   }
 
-  private async request(url: URL, init?: RequestInit, sending = false): Promise<Record<string, unknown>> {
-    const signal = AbortSignal.timeout(this.timeoutMs);
+  protected async request(url: URL, init?: RequestInit, sending = false): Promise<Record<string, unknown>> {
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
     let response: Response;
     let text: string;
     try {
@@ -549,4 +568,17 @@ export class InstagramAdapter implements SocialAdapter {
     }
     return body;
   }
+}
+
+/** Select the adapter from the persisted credential, including the Page endpoint for messaging. */
+export function instagramAdapterForAccount(
+  config: InstagramConfig,
+  account: {metaLogin: 'INSTAGRAM' | 'UNIFIED'; meta: unknown},
+  options: InstagramAdapterOptions = {},
+): InstagramAdapter | null {
+  if (account.metaLogin === 'INSTAGRAM') return config.appId ? new InstagramAdapter(config, options) : null;
+  const pageId = asObject(account.meta)?.pageId;
+  return config.facebook && isInstagramId(pageId)
+    ? new InstagramAdapter(config.facebook, {...options, facebookPageId: pageId})
+    : null;
 }

@@ -8,7 +8,7 @@ import {prisma} from '../../database/prisma.js';
 import {redis, wrapRedis} from '../../database/redis.js';
 import {ConflictError, ErrorCode, HttpException, NotFound, RateLimitError} from '../../exceptions/index.js';
 
-import {InstagramAdapter, InstagramAdapterError, type InstagramConversation} from './InstagramAdapter.js';
+import {instagramAdapterForAccount, InstagramAdapterError, type InstagramConversation} from './InstagramAdapter.js';
 import {getInstagramAutomationOwner} from './InstagramAutomationOwnership.js';
 import {isMessagingWindowOpen} from './InstagramSendPolicy.js';
 import {enqueueInstagramSend, getInstagramSendOperation, processInstagramSend} from './InstagramSendService.js';
@@ -59,16 +59,15 @@ async function requireOwner(scope: InboxScope, ownerEpoch?: number): Promise<Own
 function metaConnection(owner: Owner) {
   const config = loadInstagramConfig();
   if (!config || !owner.account.accessToken) throw unavailable();
-  return {
-    token: decryptSocialToken(owner.account.accessToken, config.tokenEncryptionKey),
-    adapter: new InstagramAdapter(config, {
-      fetch: async (url, options) => {
-        const count = await redis.eval(READ_LIMIT_SCRIPT, 1, `instagram:inbox:read-limit:${owner.account.platformUserId}`);
-        if (Number(count) > PROVIDER_READS_PER_MINUTE) throw new InstagramAdapterError('RATE_LIMITED');
-        return globalThis.fetch(url, options);
-      },
-    }),
-  };
+  const adapter = instagramAdapterForAccount(config, owner.account, {
+    fetch: async (url, options) => {
+      const count = await redis.eval(READ_LIMIT_SCRIPT, 1, `instagram:inbox:read-limit:${owner.account.platformUserId}`);
+      if (Number(count) > PROVIDER_READS_PER_MINUTE) throw new InstagramAdapterError('RATE_LIMITED');
+      return globalThis.fetch(url, options);
+    },
+  });
+  if (!adapter) throw unavailable();
+  return {adapter, token: decryptSocialToken(owner.account.accessToken, config.tokenEncryptionKey)};
 }
 
 function cacheKey(owner: Owner, type: 'list' | 'thread', id: string): string {

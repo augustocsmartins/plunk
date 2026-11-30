@@ -1,7 +1,7 @@
 import {loadInstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 
-import {InstagramAdapter} from './InstagramAdapter.js';
+import {instagramAdapterForAccount} from './InstagramAdapter.js';
 import {getInstagramAutomationOwner} from './InstagramAutomationOwnership.js';
 import {decryptSocialToken} from './socialTokenCrypto.js';
 
@@ -17,7 +17,8 @@ export async function bindInstagramNextReels(scope: InstagramReconciliationScope
   const owner = await prisma.$transaction(tx => getInstagramAutomationOwner(tx, scope, 'match'));
   if (!owner?.account.accessToken) return 0;
 
-  const adapter = new InstagramAdapter(config);
+  const adapter = instagramAdapterForAccount(config, owner.account);
+  if (!adapter) return 0;
   const token = decryptSocialToken(owner.account.accessToken, config.tokenEncryptionKey);
   let bindingCursor: string | undefined;
   let bound = 0;

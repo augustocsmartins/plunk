@@ -2,6 +2,7 @@ import {createHash, createHmac, timingSafeEqual} from 'node:crypto';
 
 import {Prisma, type SocialAccount} from '@plunk/db';
 import {getInstagramMessageTrigger} from '@plunk/shared';
+import type {InstagramLoginMethod} from '@plunk/types';
 
 import {prisma} from '../../database/prisma.js';
 
@@ -90,8 +91,9 @@ function postbackKey(item: Record<string, unknown>, postback: Record<string, unk
 }
 
 export function instagramAccountAliases(account: Pick<SocialAccount, 'platformUserId' | 'meta'>): string[] {
-  const alias = str(asRecord(account.meta)?.appScopedId);
-  return alias && alias !== account.platformUserId ? [account.platformUserId, alias] : [account.platformUserId];
+  const meta = asRecord(account.meta);
+  const ids = [account.platformUserId, str(meta?.appScopedId), str(meta?.pageId)];
+  return [...new Set(ids.filter((id): id is string => id !== null))];
 }
 
 /** One account per Workspace. If alias data is ambiguous, only a canonical match can route. */
@@ -119,7 +121,7 @@ export function instagramIdentityFilter(ids: string[]): Prisma.SocialAccountWher
   return {
     OR: [
       {platformUserId: {in: ids}},
-      ...ids.map(id => ({meta: {path: ['appScopedId'], equals: id}})),
+      ...ids.flatMap(id => ['appScopedId', 'pageId'].map(field => ({meta: {path: [field], equals: id}}))),
     ],
   };
 }
@@ -303,17 +305,18 @@ export const InstagramWebhookService = {
   },
 
   /** Persists INGRESS/PENDING rows in batches; duplicates (provider retries) are ignored. Throws on DB failure. */
-  async ingest(payload: unknown): Promise<{received: number}> {
+  async ingest(payload: unknown, method?: InstagramLoginMethod): Promise<{received: number}> {
     const events = this.splitPayload(payload);
     for (let i = 0; i < events.length; i += WEBHOOK_INSERT_BATCH_SIZE) {
       const batch = events.slice(i, i + WEBHOOK_INSERT_BATCH_SIZE);
       await prisma.webhookEvent.createMany({
         data: batch.map(e => ({
           kind: 'INGRESS' as const,
-          deliveryKey: e.deliveryKey,
+          deliveryKey: method ? `${e.deliveryKey}:${method}` : e.deliveryKey,
           object: 'instagram',
           payload: {
             accountId: e.accountId, type: e.type, eventId: e.eventId, event: e.event,
+            ...(method && {method}),
             ...(e.occurredAt ? {occurredAt: e.occurredAt} : {}),
           } as Prisma.InputJsonValue,
         })),
@@ -351,7 +354,7 @@ export const InstagramWebhookService = {
                 status: 'CONNECTED',
                 ...instagramIdentityFilter(accountIds),
               },
-              select: {id: true, workspaceId: true, platformUserId: true, connectedAt: true, meta: true},
+              select: {id: true, workspaceId: true, platformUserId: true, connectedAt: true, meta: true, metaLogin: true},
             })
           : [];
 
@@ -368,7 +371,10 @@ export const InstagramWebhookService = {
           const accountId = str(payload?.accountId);
           if (!accountId) continue;
           for (const [workspaceId, workspaceAccounts] of accountsByWorkspace) {
-            const account = resolveInstagramAccount(workspaceAccounts, accountId);
+            const account = resolveInstagramAccount(
+              payload?.method ? workspaceAccounts.filter(candidate => candidate.metaLogin === payload.method) : workspaceAccounts,
+              accountId,
+            );
             if (!account || account.connectedAt > row.createdAt) continue;
             deliveries.push({
               kind: 'DELIVERY',

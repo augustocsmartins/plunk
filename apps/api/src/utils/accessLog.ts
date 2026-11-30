@@ -2,18 +2,20 @@ import type {Request} from 'express';
 import morgan from 'morgan';
 
 /** Paths whose query string carries OAuth, webhook or tracked recipient credentials. */
-const REDACTED_QUERY_PATHS = ['/webhooks/incoming/meta', '/instagram/callback'];
+const REDACTED_QUERY_PATHS = ['/webhooks/incoming/meta', '/instagram/callback', '/instagram/facebook/callback'];
 
 function carriesSecrets(url: string): boolean {
   const path = (url.split(/[?#]/, 1)[0] ?? '').replace(/\/+$/, '').toLowerCase();
-  return REDACTED_QUERY_PATHS.some(p => path.endsWith(p)) || /(?:^|\/)r\/[^/]+$/.test(path);
+  return REDACTED_QUERY_PATHS.some(p => path.endsWith(p)) || /[?&]socialConnection=/.test(url) || /(?:^|\/)r\/[^/]+$/.test(path);
 }
 
 export function redactAccessLogUrl(url: string | undefined): string {
   if (!url) return '-';
   const index = url.indexOf('?');
-  if (index === -1) return url;
-  return carriesSecrets(url) ? `${url.slice(0, index)}?[redacted]` : url;
+  const path = (index === -1 ? url : url.slice(0, index))
+    .replace(/(\/social-channels\/instagram\/connections\/)[a-f0-9]{64}/i, '$1[redacted]');
+  if (index === -1) return path;
+  return carriesSecrets(url) ? `${path}?[redacted]` : path + url.slice(index);
 }
 
 /** Morgan's built-in formats print `:url`; this keeps them but strips the query on secret-bearing routes. */

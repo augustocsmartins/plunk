@@ -67,3 +67,6 @@ Início: 28/11/2026 23:25
 - 29/11 21:06 Codex relançado após a cota.
 - 29/11 22:36 etapa 3 aplicada e conferida: 2341/2342 (perf passa sozinho), tsc 0 nos 4. Backup antes-etapa3, imagem plunk-rollback-etapa2. Publicando.
 - 29/11 22:44 etapa 3 publicada em forge-2: site 200, health ok, 4 migrações novas aplicadas, 1 usuário.
+- 29/11 22:54 usuário: paridade máxima com o TryPost. Codex: tela de canais + diálogo de conexão com Instagram Login e via Facebook (InstagramFacebook).
+- 29/11 próxima tarefa do Codex (após a paridade do Instagram): portar do TryPost a área de canais completa das 7 redes (grade, configurações, conectar/reconectar/desconectar, saúde, fluxos por rede), sem publicação. Testes do TryPost como roteiro: tests/Feature/Social, Feature/Channels, Feature/SocialAccount, Unit/Socialite, Unit/Social/Meta, Browser (canais), Feature/Parity (canais). Cada caso do TryPost mapeado a um teste do Plunk ou justificado. Sem chaves: respostas simuladas.
+- 29/11 23:02 usuário: voltam os ciclos 30 min de trabalho / 30 min de pausa; Codex faz a maior parte, Claude revisa.

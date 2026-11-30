@@ -1,0 +1,251 @@
+import type {InstagramLoginMethod} from '@plunk/types';
+import {
+  Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@plunk/ui';
+import {ArrowLeft, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, RefreshCw} from 'lucide-react';
+import {useState} from 'react';
+
+import {useTranslation} from '../lib/i18n';
+
+export const INSTAGRAM_METHODS: readonly InstagramLoginMethod[] = ['INSTAGRAM', 'UNIFIED'];
+
+export const INSTAGRAM_GUIDE = 'https://docs.trypost.it/platforms/instagram';
+const MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#instagram';
+const LINK_PAGE_HELP = 'https://www.facebook.com/business/help/connect-instagram-to-page';
+const METHOD_HELP = [
+  ['Finding your Instagram account type', 'https://help.instagram.com/138925576505882'],
+  ['Converting your Instagram account to a Professional account', 'https://help.instagram.com/502981923235522'],
+] as const;
+const FEATURE_LIST = [
+  ['Automatic posting', "You schedule and we'll post"],
+  ['Sent post metrics', 'View past post performance'],
+  ['Music on reels', "Add a track from Instagram's library"],
+] as const;
+const FACEBOOK_REQUIREMENTS = [
+  ['Business or Creator', 'Instagram, not a Personal Instagram profile.'],
+  ['Linked to a Facebook page,', 'not a Facebook profile. Need to link Instagram to Facebook on Meta?'],
+  ['Logged in as Facebook Page admin', 'with “full control”.'],
+  ['All permissions selected for all Pages and Instagram accounts', "when connecting, even ones you won't connect to Plunk."],
+] as const;
+const REASONS = [
+  'Reach an audience of more than a billion people every month.',
+  'About 130 million people tap on shopping posts every month.',
+  'Share feed posts, Reels and Stories from one place.',
+];
+
+export function InstagramHelp({label = 'Help', links, note}: {
+  label?: string;
+  links: readonly (readonly [string, string])[];
+  note?: string;
+}) {
+  const {t} = useTranslation();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm">{t(label)} <ChevronDown className="size-4" aria-hidden /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top">
+        {links.map(([text, href]) => (
+          <DropdownMenuItem key={text} asChild>
+            <a href={href} target="_blank" rel="noopener noreferrer">{t(text)} <ExternalLink className="size-3.5" aria-hidden /></a>
+          </DropdownMenuItem>
+        ))}
+        {note && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="max-w-60 whitespace-normal text-xs font-normal text-neutral-500">
+              {t(note)}
+            </DropdownMenuLabel>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function FacebookRequirements() {
+  const {t} = useTranslation();
+  return (
+    <ul className="space-y-2">
+      {FACEBOOK_REQUIREMENTS.map(([lead, rest], index) => (
+        <li key={lead} className="flex items-start gap-2">
+          <Check className="mt-0.5 size-4 shrink-0 text-green-600" aria-hidden />
+          <span>
+            <strong className="font-medium">{t(lead)}</strong> {t(rest)}
+            {index === 1 && (
+              <> <a href={LINK_PAGE_HELP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+                {t('Learn how.')} <ExternalLink className="size-3" aria-hidden />
+              </a></>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MethodCard({method, disabled, onConnect}: {
+  method: InstagramLoginMethod; disabled: boolean; onConnect: () => void;
+}) {
+  const {t} = useTranslation();
+  const facebook = method === 'UNIFIED';
+  const [expanded, setExpanded] = useState(true);
+  const requirementsId = `instagram-requirements-${method}`;
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 p-5">
+      <header className="space-y-2">
+        <div className="flex items-center gap-1.5 text-neutral-800" aria-hidden>
+          <Instagram className="size-6" />
+          {facebook && <>+ <Facebook className="size-6" /></>}
+        </div>
+        <h3 className="text-lg leading-snug">
+          <strong className="font-semibold">{t('Professional')}</strong>{' '}
+          {t(facebook ? '(linked to a Facebook Page)' : '(Business & Creator)')}
+        </h3>
+        <Badge variant="neutral"><RefreshCw className="mr-1 size-3" aria-hidden />{t('Automatic posting')}</Badge>
+      </header>
+      <ul className="flex-1 space-y-2 text-sm">
+        {FEATURE_LIST.slice(0, facebook ? 3 : 2).map(([title, description]) => (
+          <li key={title} className="flex items-start gap-2">
+            <Check className="mt-0.5 size-4 shrink-0 text-green-600" aria-hidden />
+            <span><strong className="font-medium">{t(title)}</strong> - {t(description)}</span>
+          </li>
+        ))}
+      </ul>
+      <Button className="w-full" disabled={disabled} onClick={onConnect}>
+        {t(facebook ? 'Connect through Facebook' : 'Connect to Instagram')}
+      </Button>
+      <div className="border-t border-neutral-200 pt-3">
+        <button type="button" aria-expanded={expanded} aria-controls={requirementsId}
+          onClick={() => setExpanded(value => !value)} className="flex w-full items-center gap-2 rounded text-left text-sm font-medium">
+          <Info className="size-4" aria-hidden /> {t('Requirements')}
+          <ChevronDown className={`ml-auto size-4 ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+        <div id={requirementsId} hidden={!expanded} className="pt-3 text-xs">
+          {facebook ? <FacebookRequirements /> : (
+            <p className="flex items-start gap-2">
+              <Check className="size-4 shrink-0 text-green-600" aria-hidden />
+              {t('Instagram will prompt you to easily convert to a professional account if needed.')}
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect}: {
+  methods: readonly InstagramLoginMethod[];
+  linking: boolean;
+  pending: boolean;
+  error?: string;
+  onClose: () => void;
+  onConnect: (method: InstagramLoginMethod) => void;
+}) {
+  const {t} = useTranslation();
+  const [step, setStep] = useState<'grid' | 'details' | 'methods'>(linking ? 'methods' : 'grid');
+  const [confirmExit, setConfirmExit] = useState(false);
+  const platformTitle = t('Business, Creator or Personal');
+  const requestClose = () => {
+    if (pending) return;
+    if (step === 'methods') setConfirmExit(true);
+    else onClose();
+  };
+  return (
+    <Dialog open onOpenChange={open => !open && requestClose()}>
+      <DialogContent className="w-[calc(100%-1.5rem)] rounded-xl sm:max-w-3xl"
+        aria-describedby={step === 'grid' ? undefined : 'instagram-connect-description'}>
+        {step !== 'grid' && !linking && (
+          <Button aria-label={t('Back')} variant="ghost" size="sm" onClick={() => setStep('grid')} className="absolute left-4 top-4">
+            <ArrowLeft className="size-4" />
+          </Button>
+        )}
+        {step === 'grid' ? (
+          <>
+            <DialogHeader className="px-8 text-center"><DialogTitle>{t('Connect a new channel')}</DialogTitle></DialogHeader>
+            {methods.length > 0 && (
+              <div className="relative mx-auto w-full max-w-64">
+                <button type="button" onClick={() => setStep('methods')}
+                  className="flex w-full flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
+                  <Instagram className="size-7" aria-hidden />
+                  <span className="font-medium">Instagram</span>
+                  <span className="text-sm text-neutral-600">{platformTitle}</span>
+                </button>
+                <button type="button" aria-label={t('More details about Instagram')} title={t('More details about Instagram')}
+                  onClick={() => setStep('details')} className="absolute left-2 top-2 rounded p-1.5 text-neutral-600 hover:bg-neutral-100">
+                  <Info className="size-4" aria-hidden />
+                </button>
+              </div>
+            )}
+          </>
+        ) : step === 'details' ? (
+          <>
+            <DialogHeader className="px-8 text-center">
+              <DialogTitle>Instagram</DialogTitle>
+              <DialogDescription id="instagram-connect-description">{platformTitle}</DialogDescription>
+            </DialogHeader>
+            <div className="mx-auto w-full max-w-xl space-y-5 text-sm">
+              <h3 className="font-semibold">{t('Why Instagram')}</h3>
+              <ul className="space-y-2">{REASONS.map(reason => (
+                <li key={reason} className="flex gap-2"><Check className="size-4 shrink-0" aria-hidden />{t(reason)}</li>
+              ))}</ul>
+              <figure className="rounded-lg bg-neutral-100 p-4">
+                <blockquote>{t('Instagram users spend about 53 minutes a day in the app. That is plenty of time to reach them, especially with a steady mix of Reels and Stories.')}</blockquote>
+                <figcaption className="mt-2 font-medium">{t('Paulo from TryPost.it')}</figcaption>
+              </figure>
+              <h3 className="font-semibold">{t('Supported features')}</h3>
+              <ul className="flex flex-wrap gap-1">{['Images', 'Videos', 'Post', 'Reel', 'Story', 'Analytics'].map(feature => (
+                <li key={feature}><Badge variant="neutral">{t(feature)}</Badge></li>
+              ))}</ul>
+            </div>
+            <footer className="flex justify-between border-t border-neutral-200 pt-3">
+              <InstagramHelp links={[['Connecting your Instagram account', INSTAGRAM_GUIDE], ['Instagram media requirements', MEDIA_GUIDE]]} />
+              <Button onClick={() => setStep('methods')}>{t('Connect Instagram')}</Button>
+            </footer>
+          </>
+        ) : linking ? (
+          <>
+            <DialogHeader className="px-8 text-center">
+              <DialogTitle>{t('Connect Instagram through Facebook')}</DialogTitle>
+              <DialogDescription id="instagram-connect-description">{t("Here's what you need to know 👇")}</DialogDescription>
+            </DialogHeader>
+            <section className="mx-auto w-full max-w-lg space-y-4 rounded-xl border border-neutral-200 p-5 text-sm">
+              <h3 className="flex items-center gap-2 font-semibold">
+                <span className="flex items-center gap-1" aria-hidden><Instagram className="size-4" /> + <Facebook className="size-4" /></span>
+                {t('Requirements')}
+              </h3>
+              <FacebookRequirements />
+              <p className="border-t border-neutral-200 pt-3 text-xs text-neutral-600">
+                {t("The connection won't work if any of these requirements aren't met.")}
+              </p>
+            </section>
+            {error && <p role="alert" className="text-sm text-red-600">{t(error)}</p>}
+            <footer className="flex items-center justify-between border-t border-neutral-200 pt-3">
+              <InstagramHelp links={METHOD_HELP} />
+              <Button onClick={() => onConnect('UNIFIED')} disabled={pending}>{t('Connect through Facebook')}</Button>
+            </footer>
+          </>
+        ) : (
+          <>
+            <DialogHeader className="px-8 text-center">
+              <DialogTitle>{t('How would you like to connect your Instagram account?')}</DialogTitle>
+              <DialogDescription id="instagram-connect-description">
+                {t('Features depend on the type of Instagram account you have and the connection you choose.')}
+              </DialogDescription>
+            </DialogHeader>
+            <div className={`grid gap-3 ${methods.length > 1 ? 'sm:grid-cols-2' : 'mx-auto max-w-md'}`}>
+              {methods.map(method => <MethodCard key={method} method={method} disabled={pending} onConnect={() => onConnect(method)} />)}
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600">{t(error)}</p>}
+            <footer className="border-t border-neutral-200 pt-3"><InstagramHelp links={METHOD_HELP} /></footer>
+          </>
+        )}
+        <ConfirmDialog open={confirmExit} onOpenChange={setConfirmExit} onConfirm={onClose} variant="destructive" icon={Instagram}
+          title={t('Instagram Connection in Progress')}
+          description={t('Instagram is not fully connected yet. If you exit now, you will lose all progress.')}
+          cancelText={t('Continue Connection')} confirmText={t('Exit Channel Connection')} />
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -4,7 +4,7 @@ import {InstagramWorkflowSchemas} from '@plunk/shared';
 import {loadInstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 
-import {InstagramAdapter, InstagramAdapterError} from './InstagramAdapter.js';
+import {type InstagramAdapter, InstagramAdapterError, instagramAdapterForAccount} from './InstagramAdapter.js';
 import {getInstagramAutomationOwner} from './InstagramAutomationOwnership.js';
 import {enterInstagramWorkflows} from './InstagramDeliveryService.js';
 import type {InstagramReconciliationScope} from './InstagramNextReelService.js';
@@ -267,8 +267,10 @@ export async function reconcileInstagramComments(scope: InstagramReconciliationS
   });
   if (!initial) return 0;
   const {owner} = initial;
+  const adapter = instagramAdapterForAccount(config, owner.account);
+  if (!adapter) return 0;
   const transport = {
-    adapter: new InstagramAdapter(config),
+    adapter,
     token: decryptSocialToken(owner.account.accessToken!, config.tokenEncryptionKey),
     aliases: instagramAccountAliases(owner.account),
     since: new Date(Math.max(initial.sweep.startedAt.getTime() - LOOKBACK_MS, owner.channel.activatedAt!.getTime())),

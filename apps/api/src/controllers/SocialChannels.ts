@@ -3,19 +3,26 @@ import type {InstagramWorkflowMediaPage, SocialChannelConnectResponse} from '@pl
 import type {NextFunction, Request, Response} from 'express';
 import {z} from 'zod';
 
-import {loadInstagramConfig} from '../app/instagramConfig.js';
+import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
 import {prisma} from '../database/prisma.js';
 import {BadRequest, HttpException, NotFound} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
-import {InstagramAdapter} from '../services/social/InstagramAdapter.js';
+import {InstagramAdapter, instagramAdapterForAccount} from '../services/social/InstagramAdapter.js';
 import {hasUsableInstagramToken} from '../services/social/InstagramAutomationOwnership.js';
+import {InstagramConnectionSelection} from '../services/social/InstagramConnectionSelection.js';
+import {InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.js';
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {decryptSocialToken} from '../services/social/socialTokenCrypto.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
-const connectBody = z.object({accountId: z.string().min(1).max(64).optional()}).strict();
+const connectBody = z.object({
+  accountId: z.string().min(1).max(64).optional(),
+  method: z.enum(['INSTAGRAM', 'UNIFIED']).optional(),
+  switchAccount: z.boolean().optional(),
+}).strict();
+const finishBody = z.object({identities: z.array(z.string().regex(/^\d+$/)).min(1).max(2700)}).strict();
 const automationBody = z.object({mode: z.enum(['OFF', 'SHADOW', 'ACTIVE'])}).strict();
 
 /** Role check straight from the database (the cached membership can lag a revoked role by a minute). */
@@ -58,16 +65,17 @@ export class SocialChannels {
 
     const account = await prisma.socialAccount.findFirst({
       where: {id: req.params.accountId as string, workspaceId, platform: 'INSTAGRAM'},
-      select: {platformUserId: true, status: true, accessToken: true, tokenExpiresAt: true},
+      select: {platformUserId: true, status: true, accessToken: true, tokenExpiresAt: true, metaLogin: true, meta: true},
     });
     if (!account) throw new NotFound('Social channel');
-    if (!account.accessToken || !hasUsableInstagramToken(account)) {
+    const adapter = instagramAdapterForAccount(config, account);
+    if (!adapter || !account.accessToken || !hasUsableInstagramToken(account)) {
       throw new HttpException(409, 'Instagram connection is unavailable');
     }
 
     try {
       const token = decryptSocialToken(account.accessToken, config.tokenEncryptionKey);
-      const page = await new InstagramAdapter(config).listMedia(token, account.platformUserId, {after: cursor.data});
+      const page = await adapter.listMedia(token, account.platformUserId, {after: cursor.data});
       const data: InstagramWorkflowMediaPage = {
         data: page.data.map(({id, caption, timestamp}) => ({id, caption, timestamp})),
         nextCursor: page.nextCursor,
@@ -86,27 +94,53 @@ export class SocialChannels {
     const userId: string = res.locals.auth.userId;
     await requireFreshAdmin(userId, workspaceId);
 
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const {method, switchAccount} = parsed.data;
+    const accountId = parsed.data.accountId ?? null;
+    const provider = method ?? 'INSTAGRAM';
     const config = loadInstagramConfig();
-    if (!config) {
+    const facebook = provider === 'UNIFIED' ? config?.facebook : undefined;
+    const direct = provider === 'INSTAGRAM' && config?.appId ? config : undefined;
+    if (!direct && !facebook) {
+      if (method && instagramLoginMethods().includes(method)) throw new HttpException(503, 'Instagram is not configured.');
       throw new NotFound('Instagram integration');
     }
+    if (accountId && !(await SocialAccountService.exists(workspaceId, accountId))) throw new NotFound('Social channel');
 
-    const parsed = connectBody.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      throw new BadRequest('Invalid request body');
-    }
-    const accountId = parsed.data.accountId ?? null;
-    if (accountId && !(await SocialAccountService.exists(workspaceId, accountId))) {
-      throw new NotFound('Social channel');
-    }
-
-    const state = await InstagramOAuthState.issue(
-      res,
-      {userId, workspaceId, accountId},
-      config.redirectUri.startsWith('https://'),
-    );
-    const data: SocialChannelConnectResponse = {url: new InstagramAdapter(config).getAuthorizationUrl(state)};
+    const redirectUri = (facebook ?? direct)!.redirectUri;
+    const state = await InstagramOAuthState.issue(res, {userId, workspaceId, accountId, method}, redirectUri.startsWith('https://'));
+    const data: SocialChannelConnectResponse = {url: facebook
+      ? new InstagramFacebookOAuth(facebook).getAuthorizationUrl(state, switchAccount)
+      : new InstagramAdapter(direct!).getAuthorizationUrl(state)};
     return res.status(200).json({success: true, data});
+  }
+
+  @Get(':workspaceId/social-channels/instagram/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectionOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const data = await InstagramConnectionSelection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/instagram/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishConnection(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = loadInstagramConfig();
+    if (!config) throw new NotFound('Instagram integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid Instagram account selection');
+
+    await InstagramConnectionSelection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true});
   }
 
   @Put(':workspaceId/social-channels/:accountId/automation')

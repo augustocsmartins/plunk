@@ -220,14 +220,20 @@ Transactional WhatsApp messages through an [Evolution API](https://doc.evolution
 
 ## Instagram
 
-Enable professional Instagram accounts via Instagram Login. Set the app credentials, webhook token, and encryption key before enabling the integration.
+Connect professional Instagram accounts with Instagram Login or with Facebook Login and a linked Facebook Page. Configure the credentials for each method you want to use. Both methods use the same webhook verification token and encryption key.
+
+Register `${API_URI}/webhooks/incoming/meta` for the **Instagram** webhook object and subscribe to `comments`, `messages`, `messaging_postbacks`, and `messaging_seen` in Meta. For Facebook Login, include `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, and `instagram_manage_messages`. `business_management` enables discovery via Business Portfolios, and `instagram_manage_insights` enables the insights capability.
 
 | Variable                         | Required     | Description                                                                                   | Default |
 | -------------------------------- | ------------ | --------------------------------------------------------------------------------------------- | ------- |
-| `INSTAGRAM_ENABLED`              | No           | Enables Instagram when the other settings are valid.                                          | `false` |
+| `INSTAGRAM_ENABLED`              | No           | Lists the Instagram Login option. Connections require valid credentials.                      | `true` |
 | `INSTAGRAM_APP_ID`               | When enabled | App ID from the Instagram product's API setup with Instagram Login.                            | —       |
 | `INSTAGRAM_APP_SECRET`           | When enabled | App secret from the same Instagram product setup. It can also verify webhook signatures.        | —       |
-| `FACEBOOK_APP_SECRET`            | When enabled | Secret of the same app in **App Settings → Basic**, also accepted for webhook signatures.        | —       |
+| `INSTAGRAM_FACEBOOK_ENABLED`     | No           | Lists the Facebook Login option for Instagram.                                                 | `true` |
+| `FACEBOOK_APP_ID`                | For Facebook Login | App ID from **App Settings → Basic**. Register `${API_URI}/instagram/facebook/callback` as the OAuth redirect. | — |
+| `FACEBOOK_APP_SECRET`            | For Facebook Login | App secret from **App Settings → Basic**, also accepted for webhook signatures.                | —       |
+| `INSTAGRAM_FACEBOOK_CONFIG_ID`   | No           | Facebook Login for Business configuration ID issuing a User access token with the Plunk permissions. Omit to send OAuth scopes explicitly. | — |
+| `INSTAGRAM_FACEBOOK_SCOPES`      | No           | Comma-separated OAuth scope override. Applies when no configuration ID is set. | Plunk defaults |
 | `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | When enabled | Random value shared with the webhook configuration in Meta.                                     | —       |
 | `SOCIAL_TOKEN_ENCRYPTION_KEY`    | When enabled | 32 bytes in hexadecimal. Generate with `openssl rand -hex 32` and keep it across deploys.        | —       |
 | `INSTAGRAM_GRAPH_API_VERSION`    | No           | Graph API version for Instagram profile and account subscriptions.                            | `v25.0` |

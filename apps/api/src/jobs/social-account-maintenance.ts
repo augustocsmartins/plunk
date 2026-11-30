@@ -7,7 +7,8 @@ import {type InstagramConfig, loadInstagramConfig} from '../app/instagramConfig.
 import {prisma} from '../database/prisma.js';
 import {redis} from '../database/redis.js';
 import {
-  InstagramAdapter,
+  type InstagramAdapter,
+  instagramAdapterForAccount,
   InstagramAdapterError,
   INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
 } from '../services/social/InstagramAdapter.js';
@@ -28,11 +29,11 @@ const RELEASE_LOCK = `
   return 0
 `;
 
-function dueAccounts(now: number): Prisma.SocialAccountWhereInput {
+function dueAccounts(now: number, methods: Array<'INSTAGRAM' | 'UNIFIED'>): Prisma.SocialAccountWhereInput {
   const dayAgo = new Date(now - DAY_MS);
   return {
     platform: {equals: 'INSTAGRAM', mode: 'insensitive'},
-    metaLogin: 'INSTAGRAM',
+    metaLogin: {in: methods},
     status: 'CONNECTED',
     OR: [
       {tokenExpiresAt: {lte: new Date(now)}},
@@ -130,7 +131,7 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
     return;
   }
 
-  if (expiresAt <= now + DAY_MS && tokenIssuedAt(account) <= now - DAY_MS) {
+  if (account.metaLogin === 'INSTAGRAM' && expiresAt <= now + DAY_MS && tokenIssuedAt(account) <= now - DAY_MS) {
     const proceed = await attempt(
       account,
       'refresh',
@@ -197,12 +198,14 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
   }
 }
 
-/** Sweep due Instagram Login accounts. The worker schedules this independently of OAuth and webhooks. */
+/** Sweep due Instagram accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   if (!config) return;
 
-  const adapter = new InstagramAdapter(config);
-  const due = dueAccounts(Date.now());
+  const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];
+  if (config.appId) methods.push('INSTAGRAM');
+  if (config.facebook) methods.push('UNIFIED');
+  const due = dueAccounts(Date.now(), methods);
   let after: string | undefined;
   for (;;) {
     const batch = await prisma.socialAccount.findMany({
@@ -220,8 +223,9 @@ export async function runSocialAccountMaintenance(config = loadInstagramConfig()
 
       try {
         // A prior sweep may have already refreshed, verified or subscribed this account.
-        const account = await prisma.socialAccount.findFirst({where: {...dueAccounts(Date.now()), id}});
-        if (account) await maintainAccount(account, adapter, config.tokenEncryptionKey);
+        const account = await prisma.socialAccount.findFirst({where: {...dueAccounts(Date.now(), methods), id}});
+        const adapter = account && instagramAdapterForAccount(config, account);
+        if (account && adapter) await maintainAccount(account, adapter, config.tokenEncryptionKey);
       } finally {
         await redis.eval(RELEASE_LOCK, 1, lock, owner);
       }

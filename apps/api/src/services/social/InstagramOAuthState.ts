@@ -1,5 +1,6 @@
 import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
 
+import type {InstagramLoginMethod} from '@plunk/types';
 import type {Request, Response} from 'express';
 
 import {redis} from '../../database/redis.js';
@@ -11,6 +12,7 @@ export interface InstagramOAuthPayload {
   userId: string;
   workspaceId: string;
   accountId: string | null;
+  method?: InstagramLoginMethod;
 }
 
 const key = (state: string) => `social:oauth:instagram:${state}`;
@@ -56,7 +58,9 @@ export const InstagramOAuthState = {
       if (expected.length !== received.length || !timingSafeEqual(expected, received)) {
         return null;
       }
-      return {userId: stored.userId, workspaceId: stored.workspaceId, accountId: stored.accountId ?? null};
+      return {
+        userId: stored.userId, workspaceId: stored.workspaceId, accountId: stored.accountId ?? null, method: stored.method,
+      };
     } catch {
       return null;
     }

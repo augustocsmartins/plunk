@@ -1,5 +1,22 @@
 export type SocialPlatform = 'INSTAGRAM';
 
+export type InstagramLoginMethod = 'INSTAGRAM' | 'UNIFIED';
+
+export interface InstagramConnectionIdentity {
+  id: string;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  locked: boolean;
+}
+
+export interface InstagramConnectionOffer {
+  method: InstagramLoginMethod;
+  accountId: string | null;
+  identities: InstagramConnectionIdentity[];
+}
+
+
 export type SocialChannelStatus = 'CONNECTED' | 'TOKEN_EXPIRED' | 'DISCONNECTED';
 
 export type InstagramAutomationMode = 'OFF' | 'SHADOW' | 'ACTIVE';
@@ -22,6 +39,7 @@ export interface SocialChannelDto {
   id: string;
   platform: SocialPlatform;
   platformUserId: string;
+  metaLogin?: InstagramLoginMethod;
   username: string | null;
   displayName: string | null;
   avatarUrl: string | null;

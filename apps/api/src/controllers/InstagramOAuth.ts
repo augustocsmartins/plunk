@@ -1,65 +1,74 @@
 import {Controller, Get} from '@overnightjs/core';
-import type {SocialChannelResult} from '@plunk/types';
-import type {NextFunction, Request, Response} from 'express';
+import type {InstagramLoginMethod, SocialChannelResult} from '@plunk/types';
+import type {Request, Response} from 'express';
 import signale from 'signale';
 
 import {loadInstagramConfig} from '../app/instagramConfig.js';
-import {DASHBOARD_URI} from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
+import {InstagramConnectionSelection} from '../services/social/InstagramConnectionSelection.js';
+import {InstagramConnectionError, InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.js';
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
-/**
- * Instagram OAuth return. It is a browser navigation with no workspace header, so the user, the
- * Workspace and the role come from the one-time state and the database. Always redirects to
- * /settings?tab=social with a fixed result code; the Workspace id is added only once validated.
- */
 @Controller('instagram')
 export class InstagramOAuth {
   @Get('callback')
   @CatchAsync
-  public async callback(req: Request, res: Response, _next: NextFunction) {
-    const config = loadInstagramConfig();
-    if (!config) {
-      return res.status(404).json({success: false, error: 'Instagram is disabled'});
-    }
+  public callback(req: Request, res: Response) {
+    return finishCallback(req, res, 'INSTAGRAM');
+  }
 
-    const redirect = (result: SocialChannelResult, workspaceId?: string) => {
-      const url = new URL(config.dashboardSettingsUrl || `${DASHBOARD_URI}/settings?tab=social`);
-      if (workspaceId) {
-        url.searchParams.set('workspaceId', workspaceId);
-      }
-      url.searchParams.set('socialResult', result);
-      return res.redirect(url.toString());
-    };
+  @Get('facebook/callback')
+  @CatchAsync
+  public facebookCallback(req: Request, res: Response) {
+    return finishCallback(req, res, 'UNIFIED');
+  }
+}
 
-    const payload = await InstagramOAuthState.consume(req, res, config.redirectUri.startsWith('https://'));
-    if (!payload) {
-      return redirect('error');
-    }
+/** Both Meta redirects bind the user, workspace, permissions and provider to the one-time state. */
+async function finishCallback(req: Request, res: Response, method: InstagramLoginMethod) {
+  const config = loadInstagramConfig();
+  const callbackUri = method === 'UNIFIED' ? config?.facebook?.redirectUri : config?.appId && config.redirectUri;
+  if (!config || !callbackUri) return res.status(404).json({success: false, error: 'Instagram is disabled'});
 
-    // Fresh read: the cached membership could still show a role revoked during the consent screen.
-    const membership = await prisma.membership.findUnique({
-      where: {userId_workspaceId: {userId: payload.userId, workspaceId: payload.workspaceId}},
-    });
-    if (!membership || (membership.role !== 'ADMIN' && membership.role !== 'OWNER')) {
-      return redirect('error');
-    }
+  const url = new URL(config.dashboardSettingsUrl);
+  const redirect = (result: SocialChannelResult | 'select') => {
+    url.searchParams.set('socialResult', result);
+    return res.redirect(url.toString());
+  };
 
-    const {code, error} = req.query;
-    if (typeof error === 'string') {
-      return redirect('cancelled', payload.workspaceId);
-    }
-    if (typeof code !== 'string' || !code) {
-      return redirect('error', payload.workspaceId);
-    }
+  const payload = await InstagramOAuthState.consume(req, res, callbackUri.startsWith('https://'));
+  if (!payload || (payload.method ?? 'INSTAGRAM') !== method) return redirect('error');
 
-    try {
-      return redirect(await SocialAccountService.completeInstagram(config, payload, code), payload.workspaceId);
-    } catch (e) {
-      signale.error('Instagram callback failed', e instanceof Error ? e.name : 'unknown');
-      return redirect('error', payload.workspaceId);
-    }
+  const membership = await prisma.membership.findUnique({
+    where: {userId_workspaceId: {userId: payload.userId, workspaceId: payload.workspaceId}},
+  });
+  if (!membership || (membership.role !== 'ADMIN' && membership.role !== 'OWNER')) return redirect('error');
+
+  url.searchParams.set('workspaceId', payload.workspaceId);
+  if (payload.method) {
+    url.searchParams.set('socialMethod', method);
+    if (payload.accountId) url.searchParams.set('socialAccount', payload.accountId);
+  }
+
+  const {code, error} = req.query;
+  if (typeof error === 'string') return redirect('cancelled');
+  if (typeof code !== 'string' || !code) return redirect('error');
+
+  try {
+    // Existing API clients that omit the method keep the direct completion contract.
+    if (!payload.method) return redirect(await SocialAccountService.completeInstagram(config, payload, code));
+
+    const connections = method === 'UNIFIED'
+      ? await new InstagramFacebookOAuth(config.facebook!).discover(code)
+      : [await SocialAccountService.discoverInstagram(config, code)];
+    const ticket = await InstagramConnectionSelection.issue(config, payload, method, connections);
+    url.searchParams.set('socialConnection', ticket);
+    return redirect('select');
+  } catch (error) {
+    if (error instanceof InstagramConnectionError) url.searchParams.set('socialFailure', error.reason);
+    signale.warn('Instagram callback failed', error instanceof Error ? error.name : 'unknown');
+    return redirect('error');
   }
 }

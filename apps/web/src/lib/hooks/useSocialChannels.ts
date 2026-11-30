@@ -1,4 +1,4 @@
-import type {InstagramAutomationMode, SocialChannelDto} from '@plunk/types';
+import type {InstagramAutomationMode, InstagramConnectionOffer, InstagramLoginMethod, SocialChannelDto} from '@plunk/types';
 import useSWR from 'swr';
 import type {ZodType} from 'zod';
 
@@ -14,8 +14,15 @@ interface InstagramConnectResponse {
   data: {url: string};
 }
 
+interface ConnectOptions {
+  accountId?: string;
+  method?: InstagramLoginMethod;
+  switchAccount?: boolean;
+}
+
 export function useSocialChannels(workspaceId: string) {
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/social-channels`;
+  const instagramPath = `${path}/instagram`;
   const {data, error, isLoading, mutate} = useSWR<SocialChannelsResponse>(path, {keepPreviousData: false});
 
   return {
@@ -23,11 +30,11 @@ export function useSocialChannels(workspaceId: string) {
     error,
     isLoading,
     mutate,
-    connect: (accountId?: string) =>
-      network.fetch<InstagramConnectResponse, ZodType<{accountId?: string}>>(
-        'POST',
-        `${path}/instagram/connect`,
-        accountId ? {accountId} : {},
+    connect: (options: ConnectOptions) =>
+      network.fetch<InstagramConnectResponse, ZodType<ConnectOptions>>('POST', `${instagramPath}/connect`, options),
+    finishOffer: (ticket: string, identities: string[]) =>
+      network.fetch<unknown, ZodType<{identities: string[]}>>(
+        'POST', `${instagramPath}/connections/${encodeURIComponent(ticket)}`, {identities},
       ),
     setAutomation: async (accountId: string, mode: InstagramAutomationMode) => {
       await network.fetch<unknown, ZodType<{mode: InstagramAutomationMode}>>(
@@ -37,4 +44,9 @@ export function useSocialChannels(workspaceId: string) {
     },
     disconnect: (accountId: string) => network.fetch<void>('DELETE', `${path}/${encodeURIComponent(accountId)}`),
   };
+}
+
+export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined) {
+  const path = ticket && `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/instagram/connections/${encodeURIComponent(ticket)}`;
+  return useSWR<{data: InstagramConnectionOffer}>(path || null, {shouldRetryOnError: false});
 }

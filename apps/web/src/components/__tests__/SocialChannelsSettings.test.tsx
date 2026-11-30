@@ -89,12 +89,22 @@ afterEach(() => {
 });
 
 describe('social channels settings', () => {
-  it('hides the tab and skips the list when Instagram is unavailable', () => {
+  it('keeps the tab and Instagram connection choices when credentials are missing', async () => {
     mocks.enabled = false;
     render(<Settings />, {wrapper: swrWrapper});
 
-    expect(screen.queryByRole('tab', {name: 'Social channels'})).toBeNull();
-    expect(mocks.fetch).not.toHaveBeenCalledWith('GET', studioPath);
+    const user = userEvent.setup();
+    expect(screen.getByRole('tab', {name: 'Social channels'})).toBeTruthy();
+    await user.click(await screen.findByRole('button', {name: 'Connect channel'}));
+    await user.click(screen.getByRole('button', {name: /Instagram Business, Creator or Personal/}));
+    const dialog = screen.getByRole('dialog', {name: 'How would you like to connect your Instagram account?'});
+    expect(within(dialog).getByRole('button', {name: 'Connect to Instagram'})).toBeTruthy();
+    expect(within(dialog).getByRole('button', {name: 'Connect through Facebook'})).toBeTruthy();
+    expect(within(dialog).getByText('Music on reels')).toBeTruthy();
+    expect(within(dialog).getAllByRole('button', {name: 'Requirements', expanded: true})).toHaveLength(2);
+    await user.click(within(dialog).getByRole('button', {name: 'Help'}));
+    expect(screen.getByRole('menuitem', {name: 'Finding your Instagram account type'}).getAttribute('href'))
+      .toBe('https://help.instagram.com/138925576505882');
   });
 
   it('lets members inspect connection health without management actions', async () => {
@@ -130,13 +140,41 @@ describe('social channels settings', () => {
     render(<Settings />, {wrapper: swrWrapper});
 
     expect(screen.getByRole('status', {name: 'Loading social channels…'})).toBeTruthy();
-    expect(screen.queryByText('No Instagram accounts yet.')).toBeNull();
+    expect(screen.queryByText('No channels connected')).toBeNull();
     finish({success: true, data: []});
-    expect(await screen.findByText('No Instagram accounts yet.')).toBeTruthy();
-    await user.click(await screen.findByRole('button', {name: 'Connect Instagram'}));
+    expect(await screen.findByText('No channels connected')).toBeTruthy();
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    await user.click(screen.getByRole('button', {name: /Instagram Business, Creator or Personal/}));
+    await user.click(screen.getByRole('button', {name: 'Connect to Instagram'}));
 
-    expect(mocks.fetch).toHaveBeenCalledWith('POST', `${studioPath}/instagram/connect`, {});
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', `${studioPath}/instagram/connect`, {method: 'INSTAGRAM'});
     await waitFor(() => expect(window.location.hash).toBe('#instagram-consent'));
+  });
+
+  it('finishes a Facebook connection using only explicitly selected eligible identities', async () => {
+    const user = userEvent.setup();
+    const endpoint = `${studioPath}/instagram/connections/connection-ticket`;
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialMethod: 'UNIFIED', socialConnection: 'connection-ticket'};
+    const request = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      if (path === endpoint && method === 'GET') return {success: true, data: {method: 'UNIFIED', accountId: null, identities: [
+        {id: '1', displayName: 'Store One', username: 'one', avatarUrl: null, locked: true},
+        {id: '2', displayName: 'Store Two', username: 'two', avatarUrl: null, locked: false},
+        {id: '3', displayName: 'Store Three', username: 'three', avatarUrl: null, locked: false},
+      ]}};
+      if (path === endpoint && method === 'POST') return {success: true};
+      return request(method, path, body);
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Select accounts'}));
+    const finish = dialog.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement;
+    expect(finish.disabled).toBe(true);
+    expect(dialog.queryByRole('checkbox', {name: /Store One/})).toBeNull();
+    await user.click(dialog.getByRole('checkbox', {name: 'Select all accounts'}));
+    await user.click(dialog.getByRole('checkbox', {name: /Store Two/}));
+    await user.click(finish);
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['3']});
+    await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true}));
   });
 
   it('passes the local ID when an admin reconnects an expired account', async () => {
@@ -184,7 +222,7 @@ describe('social channels settings', () => {
     mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'connected'};
     const {rerender} = render(<Settings />, {wrapper: swrWrapper});
 
-    await screen.findByText('No Instagram accounts yet.');
+    await screen.findByText('No channels connected');
     expect(screen.queryByText('Instagram connected.')).toBeNull();
     expect(mocks.router.replace).not.toHaveBeenCalled();
 
@@ -221,11 +259,13 @@ describe('social channels settings', () => {
     mocks.fetch.mockImplementation((method, path, body) => method === 'POST' ? response : request(method, path, body));
     const {rerender} = render(<Settings />, {wrapper: swrWrapper});
     await screen.findByText('@studio_ig');
-    await user.click(await screen.findByRole('button', {name: 'Connect Instagram'}));
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    await user.click(screen.getByRole('button', {name: /Instagram Business, Creator or Personal/}));
+    await user.click(screen.getByRole('button', {name: 'Connect to Instagram'}));
 
     mocks.workspaceId = 'other';
     rerender(<Settings />);
-    expect(await screen.findByText('No Instagram accounts yet.')).toBeTruthy();
+    expect(await screen.findByText('No channels connected')).toBeTruthy();
     await act(async () => finish({success: true, data: {url: new URL('#old', window.location.href).href}}));
 
     expect(window.location.hash).toBe('');
@@ -241,8 +281,15 @@ describe('social channels settings', () => {
       render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
 
       expect(ptBR['Social channels']).toBe('Canais sociais');
-      expect(screen.getByRole('button', {name: 'Conectar Instagram'})).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Conectar canal'})).toBeTruthy();
+      const user = userEvent.setup();
       expect(await screen.findByText('Webhook pendente')).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Conectar canal'}));
+      await user.click(screen.getByRole('button', {name: /Instagram Business, Creator ou Pessoal/}));
+      const dialog = within(screen.getByRole('dialog', {name: 'Como você quer conectar sua conta do Instagram?'}));
+      expect(dialog.getByRole('button', {name: 'Conectar ao Instagram'})).toBeTruthy();
+      expect(dialog.getByRole('button', {name: 'Conectar pelo Facebook'})).toBeTruthy();
+      expect(dialog.getByText('(Empresa e Criador de conteúdo)')).toBeTruthy();
       expect(screen.getByText('Última verificação')).toBeTruthy();
     } finally {
       localStorage.removeItem('plunk.locale');

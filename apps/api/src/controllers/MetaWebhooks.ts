@@ -50,7 +50,10 @@ export class MetaWebhooks {
 
     const signature = req.headers['x-hub-signature-256'];
     const header = Array.isArray(signature) ? undefined : signature;
-    if (!InstagramWebhookService.verifySignature(body, header, [config.facebookAppSecret, config.appSecret])) {
+    const directSignature = !!config.appSecret && InstagramWebhookService.verifySignature(body, header, [config.appSecret]);
+    const facebookSignature = !!config.facebookAppSecret &&
+      InstagramWebhookService.verifySignature(body, header, [config.facebookAppSecret]);
+    if (!directSignature && !facebookSignature) {
       return res.status(401).json({success: false, error: 'Invalid signature'});
     }
 
@@ -62,7 +65,10 @@ export class MetaWebhooks {
     }
 
     try {
-      await InstagramWebhookService.ingest(payload);
+      // Meta can sign notifications from both logins with the Basic secret of the same app.
+      // An Instagram-product signature can still identify a callback from the direct integration.
+      const method = config.facebook && directSignature && !facebookSignature ? 'INSTAGRAM' : undefined;
+      await InstagramWebhookService.ingest(payload, method);
     } catch {
       signale.error('[META-WEBHOOK] Failed to store events');
       return res.status(503).json({success: false, error: 'Temporarily unavailable'});

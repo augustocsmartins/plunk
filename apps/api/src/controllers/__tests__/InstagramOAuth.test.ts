@@ -76,6 +76,7 @@ describe('Instagram OAuth callback', () => {
     vi.stubEnv('INSTAGRAM_APP_ID', '123456');
     vi.stubEnv('INSTAGRAM_APP_SECRET', 's');
     vi.stubEnv('FACEBOOK_APP_SECRET', 'f');
+    vi.stubEnv('FACEBOOK_APP_ID', '');
     vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'v');
     vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', KEY);
     vi.stubEnv('API_URI', 'https://api.example.com');
@@ -245,5 +246,87 @@ describe('Instagram OAuth callback', () => {
   it('is 404 when Instagram is disabled', async () => {
     vi.stubEnv('INSTAGRAM_ENABLED', 'false');
     expect((await callback({code: 'c', state: 'x'})).status).toBe(404);
+  });
+});
+
+describe('Instagram through Facebook', () => {
+  const base = (workspaceId: string) => `/workspaces/${workspaceId}/social-channels/instagram`;
+  const facebookScopes = [
+    'pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish',
+    'instagram_manage_comments', 'instagram_manage_messages', 'pages_manage_metadata',
+  ];
+
+  beforeEach(() => {
+    vi.stubEnv('INSTAGRAM_ENABLED', 'false');
+    vi.stubEnv('FACEBOOK_APP_ID', '2001');
+    vi.stubEnv('FACEBOOK_APP_SECRET', 'facebook-secret');
+    vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'v');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', KEY);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('offers two linked Instagram accounts, then verifies and stores only the selected Page token', async () => {
+    const {user, workspace} = await factories.createUserWithWorkspace();
+    const started = await request(app).post(`${base(workspace.id)}/connect`)
+      .set('Cookie', session(user.id)).send({method: 'UNIFIED'});
+    expect(started.status).toBe(200);
+    const authorization = new URL(started.body.data.url);
+    expect(authorization.hostname).toBe('www.facebook.com');
+    expect(authorization.searchParams.get('scope')?.split(',')).toEqual(expect.arrayContaining(facebookScopes));
+    const nonce = (started.headers['set-cookie'] as unknown as string[]).find(value => value.startsWith('ig_oauth_nonce='))!.split(';')[0]!;
+    const fetchMock = vi.fn(async (input: URL | string, init?: RequestInit) => {
+      const url = new URL(input);
+      expect(url.hostname).toBe('graph.facebook.com');
+      const path = url.pathname.split('/').slice(2).join('/');
+      if (path === 'oauth/access_token') {
+        return Response.json({access_token: url.searchParams.has('fb_exchange_token') ? 'long-user' : 'short-user'});
+      }
+      if (path === 'me/permissions') return Response.json({
+        data: facebookScopes.map(permission => ({permission, status: 'granted'})),
+      });
+      if (path === 'me/accounts') return Response.json({data: [
+        {id: '1001', name: 'First Page', access_token: 'secret-first', instagram_business_account: {id: '9001'}},
+        {id: '1002', name: 'Second Page', access_token: 'secret-second', instagram_business_account: {id: '9002'}},
+        {id: '1003', name: 'Unlinked Page', access_token: 'secret-third'},
+      ]});
+      if (path === '9001' || path === '9002') return Response.json({id: path, username: `shop${path}`});
+      if (path === '1002') return Response.json({id: '1002', instagram_business_account: {id: '9002'}});
+      if (path === '1002/subscribed_apps') {
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer secret-second');
+        return Response.json({success: true});
+      }
+      throw new Error(`Unexpected Graph request: ${path}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const returned = await request(app).get('/instagram/facebook/callback')
+      .query({code: 'test-code', state: authorization.searchParams.get('state')}).set('Cookie', nonce);
+    expect(returned.status).toBe(302);
+    const ticket = location(returned).searchParams.get('socialConnection');
+    expect(ticket).toBeTruthy();
+    expect(await prisma.socialAccount.count({where: {workspaceId: workspace.id}})).toBe(0);
+
+    const endpoint = `${base(workspace.id)}/connections/${ticket}`;
+    const chooser = await request(app).get(endpoint).set('Cookie', session(user.id));
+    expect(chooser.status).toBe(200);
+    expect(chooser.body.data.identities).toEqual([
+      expect.objectContaining({id: '9001', username: 'shop9001', locked: false}),
+      expect.objectContaining({id: '9002', username: 'shop9002', locked: false}),
+    ]);
+    expect(JSON.stringify(chooser.body)).not.toMatch(/secret-(first|second|third)|long-user/);
+
+    expect((await request(app).post(endpoint).set('Cookie', session(user.id)).send({identities: ['9999']})).status).toBe(400);
+    const finished = await request(app).post(endpoint).set('Cookie', session(user.id)).send({identities: ['9002']});
+    expect(finished.status).toBe(200);
+    const account = await prisma.socialAccount.findFirstOrThrow({where: {workspaceId: workspace.id}});
+    expect(account).toMatchObject({platformUserId: '9002', metaLogin: 'UNIFIED', tokenExpiresAt: null, webhookSubscribed: true});
+    expect(decryptSocialToken(account.accessToken!, KEY)).toBe('secret-second');
+    expect(account.meta).toMatchObject({pageId: '1002', pageName: 'Second Page'});
+    expect((await request(app).post(endpoint).set('Cookie', session(user.id)).send({identities: ['9002']})).status).toBe(404);
   });
 });

@@ -12,6 +12,7 @@ import {HttpException} from '../../exceptions/index.js';
 import {createInstagramReconciliationQueue} from '../../jobs/instagram-reconciliation.js';
 import {createInstagramSendQueue, createInstagramSendWorker, INSTAGRAM_SEND_SWEEP_JOB} from '../../jobs/instagram-send-processor.js';
 import {INSTAGRAM_WORKFLOW_SWEEP_JOB, processSocialWebhookJob} from '../../jobs/social-webhook-processor.js';
+import {runSocialAccountMaintenance} from '../../jobs/social-account-maintenance.js';
 import {createWorkflowWorker} from '../../jobs/workflow-processor-queue.js';
 import {QueueService} from '../../services/QueueService.js';
 import {WorkflowService} from '../../services/WorkflowService.js';
@@ -98,6 +99,7 @@ describe('Instagram stage 3 processing', () => {
     vi.stubEnv('INSTAGRAM_ENABLED', 'true');
     vi.stubEnv('INSTAGRAM_APP_ID', '123456');
     vi.stubEnv('INSTAGRAM_APP_SECRET', 'instagram-test-secret');
+    vi.stubEnv('FACEBOOK_APP_ID', '');
     vi.stubEnv('FACEBOOK_APP_SECRET', signingSecret);
     vi.stubEnv('INSTAGRAM_WEBHOOK_VERIFY_TOKEN', 'stage3-verify-token');
     vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', encryptionKey);
@@ -105,6 +107,7 @@ describe('Instagram stage 3 processing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it('runs a signed comment through the published workflow, sends the link after a tap and follows up', async () => {
@@ -181,6 +184,73 @@ describe('Instagram stage 3 processing', () => {
       await request(app).get(url.pathname + url.search).expect(302).expect('Location', 'https://example.com/product');
       const link = await prisma.trackedLink.findFirstOrThrow({where: {workflowVersionId: version.id}});
       expect(await prisma.linkClick.count({where: {trackedLinkId: link.id}})).toBe(1);
+    } finally {
+      await worker.close();
+    }
+  });
+
+  it('verifies a Facebook Page token, routes its signed Instagram webhook and sends through the linked Page', async () => {
+    vi.stubEnv('FACEBOOK_APP_ID', '123459');
+    const scope = await createOwner();
+    const pageId = '90123';
+    await prisma.socialAccount.update({
+      where: {id: scope.socialAccountId},
+      data: {metaLogin: 'UNIFIED', meta: {pageId}, tokenExpiresAt: null, webhookSubscribed: false, lastVerifiedAt: null},
+    });
+
+    const graph = vi.fn(async (input: URL | string, init?: RequestInit) => {
+      const url = new URL(input);
+      expect(url.hostname).toBe('graph.facebook.com');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token');
+      if (url.pathname.endsWith(`/${pageId}`)) {
+        expect(url.searchParams.get('fields')).toBe('id,instagram_business_account');
+        return Response.json({id: pageId, instagram_business_account: {id: providerId}});
+      }
+      if (url.pathname.endsWith(`/${pageId}/subscribed_apps`)) {
+        expect(JSON.parse(String(init?.body))).toEqual({subscribed_fields: 'feed'});
+        return Response.json({success: true});
+      }
+      expect(url.pathname).toBe(`/v25.0/${pageId}/messages`);
+      expect(JSON.parse(String(init?.body))).toMatchObject({recipient: {comment_id: '159'}, message: {text: 'Hi viewer'}});
+      return Response.json({recipient_id: recipient, message_id: 'facebook-mid'});
+    });
+    vi.stubGlobal('fetch', graph);
+    await runSocialAccountMaintenance();
+    expect(await prisma.socialAccount.findUniqueOrThrow({where: {id: scope.socialAccountId}}))
+      .toMatchObject({status: 'CONNECTED', lastVerifiedAt: expect.any(Date), webhookSubscribed: true, tokenExpiresAt: null});
+
+    const workflow = await WorkflowVersionService.saveInstagramDraft(scope.workspaceId, {
+      name: 'Facebook connection',
+      triggerConfig: {
+        socialAccountId: scope.socialAccountId, sources: ['COMMENT'], commentScope: {type: 'ANY'},
+        match: {mode: 'WHOLE_WORD', keywords: ['hello']},
+      },
+      steps: [{type: 'INSTAGRAM_DM', name: 'Reply', config: {text: 'Hi {username}'}}],
+    });
+    await WorkflowVersionService.publish(scope.workspaceId, workflow.id);
+    await prisma.workflow.update({where: {id: workflow.id}, data: {enabled: true}});
+    const body = JSON.stringify({object: 'instagram', entry: [{
+      id: providerId, time: Math.floor(Date.now() / 1_000),
+      changes: [{field: 'comments', value: {id: '159', text: 'hello', from: {id: recipient, username: 'viewer'}, media: {id: '444'}}}],
+    }]});
+    const app = new SocialServer().handler;
+    const submit = async (secret: string) => {
+      const signature = createHmac('sha256', secret).update(body).digest('hex');
+      await request(app).post('/webhooks/incoming/meta').set('Content-Type', 'application/json')
+        .set('X-Hub-Signature-256', 'sha256=' + signature).send(body).expect(200);
+      await processSocialWebhookJob({name: 'drain'});
+      await processSocialWebhookJob({name: INSTAGRAM_WORKFLOW_SWEEP_JOB});
+    };
+    const worker = createWorkflowWorker();
+    try {
+      await submit('instagram-test-secret');
+      expect(await prisma.workflowExecution.count({where: {workflowId: workflow.id}})).toBe(0);
+      await submit(signingSecret);
+      await vi.waitFor(async () => {
+        expect(await prisma.instagramSendOperation.findFirst({where: {workflowId: workflow.id}}))
+          .toMatchObject({status: 'SENT', providerMessageId: 'facebook-mid'});
+      }, {timeout: 5_000});
+      expect(graph).toHaveBeenCalledTimes(3);
     } finally {
       await worker.close();
     }

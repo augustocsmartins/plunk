@@ -1,19 +1,20 @@
 import {Prisma, SocialAccountStatus} from '@plunk/db';
 import {INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION} from '@plunk/types';
-import type {InstagramAutomationMode, SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
+import type {InstagramAutomationMode, InstagramLoginMethod, SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
 import signale from 'signale';
 
 import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
-import {NotFound} from '../../exceptions/index.js';
-import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES} from './InstagramAdapter.js';
+import {ConflictError, NotFound} from '../../exceptions/index.js';
+import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES, INSTAGRAM_REQUEST_TIMEOUT_MS, instagramAdapterForAccount} from './InstagramAdapter.js';
 import {
   disconnectInstagramAutomationAccount,
   hasUsableInstagramToken,
+  lockInstagramIdentity,
   setInstagramAutomationMode,
 } from './InstagramAutomationOwnership.js';
 import type {InstagramOAuthPayload} from './InstagramOAuthState.js';
-import {toSocialChannelDto} from './SocialAdapter.js';
+import {toSocialChannelDto, type SocialConnection} from './SocialAdapter.js';
 import {encryptSocialToken} from './socialTokenCrypto.js';
 
 const PLATFORM: SocialPlatform = 'INSTAGRAM';
@@ -40,6 +41,13 @@ function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeA
   const mode = local?.mode ?? 'OFF';
   return {
     ...toSocialChannelDto({...account, platform: PLATFORM, scopes: scopesOf(account.scopes)}, capabilityAdapter),
+    metaLogin: account.metaLogin,
+    ...(account.metaLogin === 'UNIFIED' && {capabilities: {
+      refresh: false,
+      webhooks: true,
+      publish: scopesOf(account.scopes).includes('instagram_content_publish'),
+      insights: scopesOf(account.scopes).includes('instagram_manage_insights'),
+    }}),
     automation: {
       mode,
       available: mode !== 'OFF' && hasUsableInstagramToken(account),
@@ -75,96 +83,125 @@ export class SocialAccountService {
     payload: InstagramOAuthPayload,
     code: string,
   ): Promise<SocialChannelResult> {
-    const adapter = new InstagramAdapter(config);
-    let connection;
     try {
-      connection = await adapter.completeConnection(code);
+      const connection = await this.discoverInstagram(config, code);
+      await this.saveConnections(config, payload, 'INSTAGRAM', [connection]);
+      return 'connected';
     } catch (error) {
       signale.warn('Instagram connection failed', safeErrorLabel(error));
       return 'error';
     }
+  }
 
+  static async discoverInstagram(config: InstagramConfig, code: string): Promise<SocialConnection> {
+    const connection = await new InstagramAdapter(config).completeConnection(code);
     if (!INSTAGRAM_REQUIRED_SCOPES.every(scope => connection.scopes.includes(scope))) {
-      return 'error';
+      throw new InstagramAdapterError('REQUEST_REJECTED');
     }
+    return connection;
+  }
 
-    if (payload.accountId) {
-      const target = await prisma.socialAccount.findFirst({
-        where: {id: payload.accountId, workspaceId: payload.workspaceId, platform: PLATFORM},
-        select: {platformUserId: true},
+  static async saveConnections(
+    config: InstagramConfig,
+    payload: InstagramOAuthPayload,
+    method: InstagramLoginMethod,
+    connections: SocialConnection[],
+  ): Promise<void> {
+    const prepared = [...connections].sort((a, b) => a.platformUserId.localeCompare(b.platformUserId)).map(connection => {
+      const adapter = instagramAdapterForAccount(config, {metaLogin: method, meta: connection.meta});
+      if (!adapter) throw new ConflictError('Instagram connection is unavailable');
+      return {adapter, connection, encrypted: encryptSocialToken(connection.accessToken, config.tokenEncryptionKey)};
+    });
+
+    const saved = await prisma.$transaction(async tx => {
+      const membership = await tx.membership.findUnique({
+        where: {userId_workspaceId: {userId: payload.userId, workspaceId: payload.workspaceId}},
+        select: {role: true},
       });
-      if (!target || target.platformUserId !== connection.platformUserId) {
-        return 'error';
+      if (membership?.role !== 'OWNER' && membership?.role !== 'ADMIN') {
+        throw new NotFound('Instagram connection');
       }
-    }
 
-    const now = new Date();
-    const encrypted = encryptSocialToken(connection.accessToken, config.tokenEncryptionKey);
-    const fields = {
-      username: connection.username,
-      displayName: connection.displayName,
-      avatarUrl: connection.avatarUrl,
-      accessToken: encrypted,
-      refreshToken: null,
-      tokenExpiresAt: connection.tokenExpiresAt,
-      scopes: connection.scopes,
-      meta: connection.meta,
-      status: SocialAccountStatus.CONNECTED,
-      errorMessage: null,
-      disconnectedAt: null,
-      lastVerifiedAt: now,
-    };
-    const where = {
-      workspaceId_platform_platformUserId: {
-        workspaceId: payload.workspaceId,
-        platform: PLATFORM,
-        platformUserId: connection.platformUserId,
-      },
-    };
-
-    const save = async () => {
-      const existing = await prisma.socialAccount.findUnique({where});
-      return prisma.socialAccount.upsert({
-        where,
-        create: {
-          workspaceId: payload.workspaceId,
-          platform: PLATFORM,
-          platformUserId: connection.platformUserId,
-          ...fields,
-          connectedAt: now,
-        },
-        update: {...fields, ...(existing?.status === SocialAccountStatus.CONNECTED ? {} : {connectedAt: now})},
-      });
-    };
-
-    let account;
-    try {
-      try {
-        account = await save();
-      } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-          account = await save();
-        } else {
-          throw error;
+      // Use the same lock order for overlapping selections and the locks used by automation sends.
+      for (const {connection} of prepared) await lockInstagramIdentity(tx, connection.platformUserId);
+      const now = new Date();
+      const accounts = [];
+      for (const {connection, encrypted, adapter} of prepared) {
+        const {platformUserId, meta: {profileUnavailable, ...meta}} = connection;
+        const where = {workspaceId_platform_platformUserId: {workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId}};
+        const existing = await tx.socialAccount.findUnique({where});
+        if (payload.accountId && existing?.id !== payload.accountId) {
+          throw new ConflictError('That is a different account. Authorize the one you are reconnecting.');
         }
+        if (existing && !payload.accountId &&
+            (existing.metaLogin !== method || (payload.method && existing.status === SocialAccountStatus.CONNECTED))) {
+          throw new ConflictError('This account is already connected.');
+        }
+        const switching = existing && existing.metaLogin !== method;
+        if (switching) {
+          // Contacts and queued messages may carry IDs scoped to the previous app.
+          const channel = await tx.instagramAutomationChannel.findUnique({where: {platformUserId}});
+          if (channel?.socialAccountId === existing.id) {
+            const inFlight = await tx.instagramSendOperation.findFirst({
+              where: {
+                socialAccountId: existing.id, status: 'RESERVED',
+                reservedAt: {gt: new Date(now.getTime() - INSTAGRAM_REQUEST_TIMEOUT_MS)},
+              },
+              select: {id: true},
+            });
+            if (inFlight) throw new ConflictError('Waiting for outstanding sends…');
+            await tx.instagramSendOperation.updateMany({
+              where: {socialAccountId: existing.id, status: 'SCHEDULED'},
+              data: {status: 'CANCELLED', reason: 'OWNERSHIP_RELEASED'},
+            });
+            await tx.instagramAutomationChannel.update({
+              where: {id: channel.id},
+              data: {epoch: {increment: 1}, ...(channel.mode !== 'OFF' && {activatedAt: now})},
+            });
+          }
+        }
+
+        const fields = {
+          username: profileUnavailable ? existing?.username ?? null : connection.username,
+          displayName: connection.displayName,
+          avatarUrl: profileUnavailable ? existing?.avatarUrl ?? null : connection.avatarUrl,
+          accessToken: encrypted,
+          refreshToken: null,
+          tokenExpiresAt: connection.tokenExpiresAt,
+          scopes: connection.scopes,
+          metaLogin: method,
+          meta,
+          status: SocialAccountStatus.CONNECTED,
+          errorMessage: null,
+          disconnectedAt: null,
+          lastVerifiedAt: now,
+        };
+        const account = await tx.socialAccount.upsert({
+          where,
+          create: {workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId, ...fields, connectedAt: now},
+          update: {
+            ...fields,
+            ...(existing?.status === SocialAccountStatus.CONNECTED && !switching ? {} : {connectedAt: now}),
+            ...(switching && {webhookSubscribed: false, webhookSubscriptionRevision: 0}),
+          },
+        });
+        accounts.push({id: account.id, connection, encrypted, adapter});
       }
-    } catch (error) {
-      signale.error('Instagram account save failed', error instanceof Error ? error.name : 'unknown');
-      return 'error';
-    }
+      return accounts;
+    }, {timeout: 30_000});
 
-    try {
-      await adapter.subscribeWebhooks(connection.platformUserId, connection.accessToken);
-      await prisma.socialAccount.updateMany({
-        where: {id: account.id, status: SocialAccountStatus.CONNECTED, accessToken: encrypted},
-        data: {webhookSubscribed: true, webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION},
-      });
-    } catch (error) {
-      // Stays connected with the subscription pending; the maintenance job retries it.
-      signale.warn('Instagram webhook subscription pending', safeErrorLabel(error));
-    }
-
-    return 'connected';
+    // Bound the requests on the finish path. Maintenance picks up remaining subscriptions.
+    await Promise.all(saved.slice(0, 20).map(async ({id, connection, encrypted, adapter}) => {
+      try {
+        await adapter.subscribeWebhooks(connection.platformUserId, connection.accessToken);
+        await prisma.socialAccount.updateMany({
+          where: {id, status: SocialAccountStatus.CONNECTED, accessToken: encrypted},
+          data: {webhookSubscribed: true, webhookSubscriptionRevision: INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION},
+        });
+      } catch (error) {
+        signale.warn('Instagram webhook subscription pending', safeErrorLabel(error));
+      }
+    }));
   }
 
   static async setAutomation(
