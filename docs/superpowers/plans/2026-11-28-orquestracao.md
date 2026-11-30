@@ -70,3 +70,30 @@ Início: 28/11/2026 23:25
 - 29/11 22:54 usuário: paridade máxima com o TryPost. Codex: tela de canais + diálogo de conexão com Instagram Login e via Facebook (InstagramFacebook).
 - 29/11 próxima tarefa do Codex (após a paridade do Instagram): portar do TryPost a área de canais completa das 7 redes (grade, configurações, conectar/reconectar/desconectar, saúde, fluxos por rede), sem publicação. Testes do TryPost como roteiro: tests/Feature/Social, Feature/Channels, Feature/SocialAccount, Unit/Socialite, Unit/Social/Meta, Browser (canais), Feature/Parity (canais). Cada caso do TryPost mapeado a um teste do Plunk ou justificado. Sem chaves: respostas simuladas.
 - 29/11 23:02 usuário: voltam os ciclos 30 min de trabalho / 30 min de pausa; Codex faz a maior parte, Claude revisa.
+- 29/11 23:22 paridade Instagram (Codex) revisada: 134/2345, tsc 0; commit 5d559d1. Publicando.
+- 29/11 23:30 paridade publicada em forge-2 (site 200, 6 processos sem reinício). Pausa até ~00:02; próximo ciclo: Codex porta a área de canais das 7 redes.
+- 30/11 00:02 ciclo: Codex inicia área de canais das 7 redes (cópia codex-canais), limitado a 25 min por ciclo; retoma nos ciclos seguintes.
+- 30/11 00:07 Codex escreveu o plano dos canais (1482 linhas, ~1100 casos de teste do TryPost mapeados) e bateu a cota até 02:06. Retomada agendada para 02:10.
+- 30/11 00:14 usuário: ao retomar, se o Codex continuar esgotando, usar um modelo menor que o gpt-6.2-sol, bom e confiável (escolher na retomada, não agora).
+- 30/11 02:10 retomada do Codex com -m gpt-6.1-terra (esforço high), conforme instrução de usar modelo menor que o Sol. Sessão de até 25 min.
+- 30/11 02:38 4 rodadas Terra: ainda no Instagram (testes traduzidos; falhas de paridade achadas: paginação Meta, retenção de páginas, renovação de token). Nenhuma rede nova. Próximo ciclo: tarefa por rede, mais estreita. Pausa até ~03:08.
+- 30/11 03:08 ciclo: Codex (Terra, rodadas por 25 min) só nas 3 falhas do caminho via Facebook e na rede Facebook.
+- 30/11 03:32 ciclo improdutivo: Codex procurava ../trypost dentro do container e eu passei caminhos errados. Corrigidos a tarefa (caminhos reais, ler a referência pelo host) e o laço (para após 3 rodadas curtas). Pausa até ~04:03.
+- 30/11 04:02 ciclo: Codex (Terra) retoma caminho via Facebook + rede Facebook, 25 min.
+- 30/11 04:27 7 rodadas: via Facebook corrigiu ciclo de paginação e deduplicação de páginas; token de página não renova (ok). Faltam permissões/completude; Facebook não começou. Pausa até ~04:58.
+- 30/11 04:57 ciclo: Codex (Terra) continua via Facebook + rede Facebook, 25 min.
+- 30/11 05:18 5 rodadas: via Facebook corrigiu paginação sem data e IDs opacos. Cota do Codex esgotou de novo (volta 07:08). Retomada agendada para 07:10.
+- 30/11 07:10 ciclo: Codex (Terra) retoma via Facebook + rede Facebook, 25 min.
+- 30/11 07:33 6 rodadas: via Facebook corrigiu índice de portfólios e páginas que compartilham Instagram (135 testes). Facebook ainda não começou: adicionado critério de término do passo 1. Pausa até ~08:03.
+- 30/11 08:03 ciclo: Codex (Terra) com critério de término do passo 1, depois Facebook, 25 min.
+- 30/11 08:28 7 rodadas: via Facebook traduziu completude da busca (66 testes) e achou falha na reconexão de conta legada (callback filtra pelo ID antigo). Facebook não começou. Pausa até ~08:58.
+- 30/11 08:52 usuário: perfil social independente; associação opcional ao contato quando a pessoa mandar e-mail por DM. Nenhuma chave será criada agora: seguir sem chaves. Codex segue com Terra (ou Luna).
+- 30/11 08:58 commit fbd4cd3: unwrapContext no WorkflowExecutionService (pedido do usuário). Ciclo: Codex (Terra) via Facebook + rede Facebook, 25 min.
+- 30/11 09:24 via Facebook concluído (228 testes). Facebook: testes de autorização/guardas/callback traduzidos e falhando (rotas ainda não existem, TDD). Pausa até ~09:54.
+- 30/11 09:54 ciclo: Codex (Terra) implementa a rede Facebook, 25 min.
+- 30/11 10:19 Facebook: mais testes traduzidos (29 falhando, sem rotas). Instrução nova: implementar agora. Pausa até ~10:49.
+- 30/11 10:49 ciclo: Codex (Terra) implementa Facebook, 25 min.
+- 30/11 11:01 Facebook implementado (autorização, seleção, reconexão, listagem, desconexão, saúde, UI; 52+21+15 testes). Falta: casos restantes e conexão automática de uma única página. Cota Codex até 12:09; retomada 12:10.
+- 30/11 12:27 ciclo: Codex (Terra) fecha Facebook, 25 min.
+- 30/11 13:07 Facebook: 50 testes; faltam casos restantes. Retrato durável do trabalho do Codex em .git/retratos/codex-canais-*.patch. Pausa até ~13:37.
+- 30/11 13:38 SES: chaves copiadas para .env.local; usuário IAM precisa da política (usuário vai aplicar). Ciclo: Codex (Terra) fecha Facebook, 25 min.

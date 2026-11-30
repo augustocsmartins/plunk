@@ -1,0 +1,1593 @@
+# Paridade de canais das sete redes
+
+## Escopo e ponto de partida
+
+A referência funcional é `../trypost`, consultada em modo somente leitura. O Plunk usa sua própria navegação, componentes de `@plunk/ui`, chaves de tradução em inglês e traduções pt-BR. O trabalho abrange conexão, identidade, saúde, permissões e configuração de canais. Publicação, fila de posts, histórico, métricas e composer pertencem às etapas 4–6.
+
+A aba Canais sociais, os dois logins do Instagram, o gerenciador de credenciais, o worker de manutenção e a automação do Instagram já existem. Consulte os planos de [etapa 2](2026-11-28-etapa-2.md), [progresso da etapa 2](2026-11-28-etapa-2-progresso.md), [paridade dos canais](2026-11-29-paridade-canais.md) e o [inventário das conexões](../specs/inventario/conexoes.md). As limitações de redes e configurações de canal do plano de 29/11 foram ampliadas pelo escopo atual.
+
+## Telas e opções
+
+Os caminhos Vue desta seção são relativos a `../trypost/resources/js`. A cópia de interface vem de `../trypost/lang/{en,pt-BR}/{channels,accounts}.php`. A matriz registra os testes de comportamento e onde o DOM pode verificar contrato responsivo, acessibilidade e ações. O acabamento segue os componentes do Plunk.
+
+| Tela no TryPost | Comportamento no Plunk |
+| --- | --- |
+| `pages/settings/workspace/Channels.vue` | Aba Canais sociais com título, descrição e Conectar canal. Carregamento, estado vazio com ilustração nativa e CTA centralizado, busca por nome, @usuário e rede, filtro pesquisável quando há mais de uma rede, mensagem sem resultados, paginação incremental sem duplicar canais. Colunas Canal, Fuso horário (inclui deslocamento quando necessário), Horários (número de horários ativos por semana ou vazio) e Esta semana (meta ou Definir meta). |
+| `components/channels/ChannelListItem.vue`, `ChannelAvatar.vue` | Avatar, ícone da rede, nome, @usuário e variante Instagram via Facebook. Exibir conexão perdida ou permissões faltantes, nessa ordem, com ação Reconectar para quem pode gerenciar; aviso para consultar admin sem ação de alteração para membros. Engrenagem de configurações e menu acessíveis com tooltips. Menu com Ver perfil quando houver URL, Vincular a uma página do Facebook quando aplicável, Atualizar conexão e Desconectar. Exibir botão Reconectar abaixo da linha em telas estreitas. A visualização de saúde e o controle de automação existentes do Instagram continuam disponíveis conforme seu contrato. |
+| `components/NavChannels.vue`, `composables/useChannelOrder.ts` | Entrada nativa de navegação para canais, ações Configurações e Conectar para administradores, indicador de saúde e lista com nomes truncados. Reordenação acessível pelo teclado e por arraste com indicador de posição, cancelamento via Escape, rolagem durante arraste, atualização otimista e restauração com mensagem quando lista estiver desatualizada. A lista de configurações reflete a ordem salva. Atalhos de Publish, Insights e Novo post ficam para as etapas correspondentes. |
+| `ChannelPlatformGrid.vue`, `ConnectChannelDialog.vue`, `ConnectChannelFlow.vue` | Diálogo Conectar um novo canal com fechar e voltar. Grade alfabética Facebook (Página), Instagram (Empresa, Criador ou Pessoal), Pinterest (Perfil), Telegram (Canal ou grupo), Threads (Perfil), TikTok (Empresa ou Pessoal) e YouTube (Canal). Cada cartão tem ícone, nome, subtítulo e botão de detalhes independente. `*_ENABLED` controla a presença, com padrão habilitado. Instagram usa uma única entrada para os métodos habilitados. Janela de até 840 × 700 com rolagem interna e tela cheia no celular. Grade e detalhes fecham diretamente. Uma conexão em andamento pede confirmação com Continuar conexão e Sair. |
+| `ConnectChannelDetails.vue` | Voltar, ícone, nome, subtítulo, seção Por que [rede] com três razões, dica com atribuição e recursos suportados conforme os tipos e capacidades de cada rede. Seção de redes complementares só com opções da grade. Menu Ajuda com guia de conexão, documentação quando aplicável e requisitos de mídia. Botão Conectar [rede] segue a ação do cartão. Os textos descrevem a rede e os recursos do consentimento. |
+| Detalhes por rede | Facebook → combina com Instagram e YouTube; Instagram → Pinterest, TikTok e YouTube; Pinterest → Instagram e TikTok; Telegram → sem opções das redes suportadas; Threads → Instagram; TikTok → YouTube e Instagram; YouTube → TikTok, Instagram e Facebook. Aplicar flags a essas sugestões. Usar os três motivos, a dica e os rótulos de formatos específicos de cada rede da referência. |
+| `InstagramConnectStep.vue`, `InstagramHelpMenu.vue` | Pergunta e descrição, dois cartões lado a lado no desktop e empilhados no celular. Profissional Empresa/Criador com logo, selo Publicação automática, publicação e métricas, orientação expansível de conversão e ação Conectar ao Instagram. Profissional vinculado a página do Facebook com ambos os logos, selo, publicação, métricas, música em reels e ação Conectar pelo Facebook. Menu Ajuda com verificar tipo e converter conta. Exibir apenas métodos habilitados. |
+| `InstagramFacebookRequirementsStep.vue`, `InstagramFacebookRequirementsList.vue` | A ação Vincular a uma página do Facebook abre o passo dedicado com título, nota e ação de conectar. Requisitos expandidos inicialmente: conta profissional, página vinculada com Saiba como, controle total de administrador e todas as permissões de páginas e contas. Mantém o alvo local e verifica identidade canônica antes de mudar o método. |
+| `pages/accounts/ConnectFinish.vue`, `layouts/ConnectLayout.vue` | Retorno OAuth com identidade da rede, fechar/voltar ao contexto de origem e remoção do fragmento do provedor. Cartões com avatar, nome, usuário, tipo e Conectado se travado. Seleção inicial de uma identidade quando aplicável, contagem e Selecionar tudo em oferta múltipla, ignorando cartões travados, indicação de que todas já estão conectadas quando aplicável. Salvar apenas escolhas oferecidas. Botão Concluir desabilitado durante envio. Cancelado, falha com razão ou sessão expirada exibem a ação de voltar e tentar novamente, reconectar ou reiniciar. Ajuda com guia, docs e motivo de conta ausente. Cartões largos e rodapé visível no celular. |
+| Trocar de conta em `ConnectFinish.vue`, `SwitchAccountTest.php` | Ação Trocar de conta com rótulo curto no celular, passo intermediário com instruções sobre o site da rede, voltar à lista ou iniciar consentimento novo no mesmo contexto. Emitir parâmetros específicos do provedor. Invalidar oferta anterior. |
+| `TelegramConnectStep.vue` | Instruções numeradas para adicionar o bot como administrador e mandar `/connect <código>` em canal ou grupo. Nome do bot, link Abrir bot quando configurado, comando copiável, estado copiado, aguardar, ERRO/expiração, regenerar e menu Ajuda. Exibir confirmação ao sair durante conexão. Alterações de estado chegam por mecanismo vinculado ao workspace e ao nonce. Quando a reconexão chega do chat errado, manter o mesmo código válido e ensinar a tentar no chat certo. |
+| `DisconnectChannelDialog.vue` | Título com nome, avatar e identidade da conta, aviso sobre perda da conexão, link Atualizar conexão que fecha o diálogo, palavra de confirmação localizada com botão Copiar, campo, Cancelar e Desconectar desabilitado até validar. Apagar credenciais, retirar da lista de conectados e guardar o registro local necessário à automação e histórico do Plunk. As exclusões de posts da referência pertencem à etapa de publicação. |
+| `pages/channels/Settings.vue`, `ChannelTimezoneSetting.vue`, `ChannelPostingGoalSetting.vue` | Página protegida por papel, com voltar, avatar, nome e identificação. Fuso com busca de cidade/zona, sugestões do usuário e navegador, validação IANA e confirmação/cancelamento. Meta semanal com stepper e persistência. Exibir slots ou estado vazio e salvar sem perder edições rápidas. Usar a nomenclatura de slots e retirar da confirmação apenas o efeito sobre posts enfileirados, que pertence à etapa 4. |
+| `PostingScheduleGrid.vue`, `PostingScheduleAddSlot.vue`, `PostingScheduleGenerateMenu.vue` | Sete dias na ordem da preferência, grid no desktop e dias empilhados no celular. Horário 12h/24h, controle de ativar/desativar dia, edição de hora/minuto e remover. Adicionar para todos os dias, dias úteis, fins de semana ou um dia; até quatro horários distintos por dia. Limpar todos com confirmação. Gerar para meta, aplicar recomendados ou copiar pesquisando outro canal, confirmando substituição. Copiar horários sem fuso, impedir cópia inexistente e desabilitar geração por meta atingida com dica. |
+| `PostingGoalFlow.vue` | Na primeira conexão e ao clicar Definir meta, opções 1/3/5 vezes ou meta personalizada com stepper, Próximo, ajuda de horários recomendados e link para docs. Segunda etapa com janelas recomendadas em negrito, explicação, Alterar meta, Personalizar (abre configurações) e Entendi. Botões empilhados no celular, celebração com limpeza e preferência de movimento reduzido. Sem toast de sucesso nessa etapa. |
+| `usePinterestBoards.ts`, `PinterestBoardPicker.vue` | A conexão confirma o perfil, sem selecionar quadro. Após conectar, incluir listagem, busca, atualização, capas e criação de quadros no contexto do canal, usando os contratos testados do TryPost. A escolha de quadro para um Pin pertence ao composer. |
+| `pages/channels/Grid.vue`, `pages/channels/Insights.vue`, `ChannelInsightsPermissionNotice.vue` | A grade de plataformas e os avisos de permissão na lista fazem parte deste plano. Mosaico de posts, visualização de mídia, tabs de Publish/Insights e avisos no relatório esperam as telas das etapas 4–6. |
+
+## Conexão e persistência
+
+- Configuração vem do ambiente. Documentar mudanças conjuntamente em `apps/api/.env.example`, `.env.self-host.example` e `apps/wiki/content/docs/self-hosting/environment-variables.mdx`. Manter `.env` e `.env.local` vazios. Flags ausentes usam os padrões da referência. Chaves ausentes não escondem um cartão habilitado. Resolver tentativa sem chaves como falha controlada no fluxo, sem enviar segredos ao navegador.
+- OAuth vincula início, callback e oferta ao usuário, navegador, workspace, rede, destino, alvo de reconexão e escopos congelados. Revalidar a administração e a flag ao chegar ao callback e ao finalizar. Expirar e consumir estado uma vez. Recusa ou erro expurga credenciais pendentes. Evitar reutilizar consentimentos antigos e validar retornos internos.
+- Solicitar a lista configurada somada aos requisitos de identificação e publicação. Persistir o concedido segundo a fonte de cada rede, com fallback apenas como previsto no TryPost. Usar o mapa de escopos por recurso para exibir permissões faltantes, inclusive alternativas equivalentes do YouTube, sem implementar as ações de publicação ou métricas.
+- Facebook usa páginas gerenciadas diretamente e por portfólio, com paginação limitada, credencial de página, permissões concedidas, distinção entre paginação incompleta e nenhuma página, filtro do alvo de reconexão e escolha de várias páginas. Guardar credenciais criptografadas. Tentar contato com o perfil conforme a referência.
+- Instagram continua compartilhando a identidade da rede entre os dois métodos. Preservar as exigências de identidade e credenciais para automações existentes. Testar mudança de método, colisões de alias e variantes quando a identidade é diferente.
+- Threads troca código, obtém token longo, consulta perfil e inspeciona escopos do token longo; TikTok usa perfil e refresh token do OAuth; YouTube consulta canais próprios, mostra seleção múltipla e reutiliza credenciais do login para cada identidade; Pinterest confirma um perfil; Telegram usa código autenticado de curta duração, webhook autenticado, consumo único por nonce e prova de chat.
+- Identidade única por workspace, rede e ID externo efetivo. Identidades distintas convivem na mesma rede. Reconectar conserva o registro, a posição, a configuração e o vínculo existente. Serializar alterações concorrentes do mesmo workspace/rede. Discordâncias de alvo não sobrescrevem um vínculo. Persistir IDs externos como strings.
+- Saúde distingue rejeição definitiva, falha transitória e rejeição da credencial compartilhada de Telegram. Usar endpoints e janelas de cada provedor, renovar sem reabilitar sem verificação e descartar resultados obsoletos. Aplicar proteção de logs de callback e webhook existente.
+- Timezone inicial do operador, com fallback ao proprietário para Telegram sem sessão, resolução de aliases, meta 3 e horários gerados. Manter horários personalizados ao reconectar. Reordenar apenas com lista completa, sem duplicatas e do workspace atual, com posição, criação e ID como desempate.
+- A página de gerenciamento segue permissões de admin/proprietário. Preservar acesso de membros à leitura restrita que as automações do Plunk já consomem; validar isoladamente os controles administrativos. Pinterest segue a permissão de membro para quadros que a referência exercita.
+
+## Progresso por rede
+
+| Rede | Situação inicial | Testes traduzidos | Implementação / verificação |
+| --- | --- | --- | --- |
+| Instagram Login | Fluxo e manutenção existentes | [ ] Revisar equivalências e traduzir lacunas | [ ] Validar paridade com o contrato comum |
+| Instagram via Facebook | IDs opacos preservados; paginação segue a URL da Meta; páginas com e sem token são preservadas e deduplicadas; token de página não é renovado; recusa confirmada na verificação expira o token | [x] Casos obrigatórios traduzidos para o fluxo Instagram | [x] Suítes direcionadas aprovadas | 
+| Facebook | Rotas, seleção, escopos, reconexão, desconexão, interface e verificação de saúde iniciados; paginação de permissões distingue consentimento registrado de legado | [ ] Traduzir demais casos de Facebook, escopos, confirmação e guardas | [ ] Concluir paridade e validar os casos restantes |
+
+- [x] Rodada 6 desta sessão: traduzido o cancelamento Facebook com apenas `error_reason=user_denied`; o teste falhou antes da correção da guarda do callback. Reforçado o caso de escopos configurados com sentinela e todas as permissões obrigatórias omitidas; traduzidos também os casos legados de status desconhecido e falha de conexão ao consultar permissões; ampliada a seleção de páginas do portfólio para incluir arestas owned e client e confirmar os dois tokens; a suíte Facebook passou com 53 testes. Restam traduções e validação da paridade completa.
+
+- [ ] Rodada 5 desta sessão: a implementação Facebook já presente passou nas quatro suítes direcionadas (94 testes: conexão, canais, manutenção e interface). Traduzidos dois casos de recusa de publicação em consentimento legado e dois de confirmação sem sessão; a suíte Facebook passou com 50 testes. Permanecem casos Facebook a traduzir e validar; não marcar a etapa como concluída.
+- [x] Rodada 4 desta sessão: traduzidos os casos de reconexão de Página acessível apenas por portfólio, Página já conectada encontrada em leitura incompleta e ID de reconexão armazenado de outra rede. O último falhou antes da correção; a seleção agora ignora IDs de outra rede ou workspace. Os 46 testes Facebook passaram; permanecem pendentes os demais casos e a validação completa da paridade.
+
+- [x] Rodada 3 desta sessão: confirmada na referência a seleção de página única; corrigido o registro anterior. A foto da Página é solicitada à Meta e preservada na seleção e na conta; o teste falhou antes da correção. Suítes Facebook e interface: 57 testes passaram. Após traduzir a guarda de perda de acesso com seleção aberta, os 43 testes Facebook passaram. Restam traduções e validação de paridade.
+
+- [x] Rodada 2 desta sessão: suíte Facebook existente passou e foram adicionados três casos de permissões legadas: concessões explícitas paginadas e paginação incompleta com publicação concedida ou recusada. Os 42 testes Facebook e 15 testes da interface passaram. Permanecem as demais traduções e a paridade completa. A referência exige confirmação também para página única; não há conexão automática pendente.
+
+- [ ] Rodada 1 atual: implementadas rotas Facebook, estado OAuth e confirmação com tokens criptografados; 35 testes Facebook existentes passaram. Listagem, desconexão e grade implementadas; saúde verifica token de Página e distingue falhas transitórias. Passaram 52 testes de API, 21 de manutenção e 15 da interface. Faltam os demais testes da referência e concluir a paridade da interface; o fluxo de página única requer confirmação, conforme a referência.
+
+- [ ] Rodada 4: traduzidos testes Facebook para erro do provedor, desativação antes da confirmação e isolamento de reconexão entre workspaces e redes, e seleções vazias, duplicadas ou com identidade não oferecida. A suíte completa teve 29 falhas e 2 respostas 404 coincidentes; os dois testes adicionais de isolamento também falham na rota de início ausente. Faltam traduções, implementação, interface, saúde e validação completa; registrar o callback Facebook no TestServer.
+
+- [ ] Rodada 3: acrescentados testes Facebook de reconexão com página correta ou ausente, seleção de várias páginas, repetição do callback, descoberta incompleta de portfólio com ou sem página, permissão de publicação expirada e primeira página de resultados vazia. Os sete casos novos falham na rota de início ainda inexistente (404); os comportamentos posteriores ainda não foram verificados. Restam traduções, implementação, interface, saúde e execução completa.
+
+- [ ] Rodada 2: traduzidos casos Facebook de falha inicial e continuação incompleta de páginas, recusa de publicação e escopos recusados, não mencionados ou indisponíveis e união de páginas diretas e de portfólio em `FacebookConnection.test.ts`. A execução teve 20 falhas por rotas ausentes e 2 respostas 404 coincidentes, ainda sem validar as guardas. Restam os demais testes de Facebook, a implementação e a verificação; registrar o controlador de callback no TestServer.
+
+- [ ] Rodada 6 desta sessão: traduzidos os contratos de seleção entre páginas paginadas, recusa de identidade não oferecida, armazenamento do token escolhido e confirmação expirada em `FacebookConnection.test.ts`. A suíte tem 11 falhas por rotas ausentes e dois retornos 404 compatíveis, mas ainda sem comprovar as guardas; falta traduzir os demais casos antes de implementar Facebook. O callback Facebook deverá ser registrado no `TestServer` quando existir.
+
+- [ ] Rodada 5 desta sessão: traduzidos testes Facebook de guarda por papel, rede desabilitada, sessão ausente, cancelamento, estado divergente e perda de acesso durante OAuth em `FacebookConnection.test.ts`. Execução: 10 falhas por rotas ausentes, 1 resposta 404 compatível com rede desabilitada mas ainda sem comprovar a guarda. Restam os demais casos, implementação e validação completa; registrar o futuro controlador do callback Facebook no TestServer antes de validar esses testes.
+- [ ] Rodada atual: paginação preserva a URL de continuação da Meta e o adaptador de Página não anuncia nem tenta renovar tokens pelo Instagram Login; 186 testes de serviço e 43 do callback passaram. A lista de páginas e os casos obrigatórios constam na matriz abaixo. Iniciada a etapa Facebook: adicionados casos de ausência de páginas e de token; suíte Facebook tem 2 testes passando e 13 falhando enquanto as rotas não existem. Compilação da API indisponível: `tsc` não está instalado no ambiente.
+- [x] Rodada 1 desta sessão: 58 testes direcionados passaram (Facebook, interface e permissões Instagram), além de 5 testes de saúde Facebook. Corrigida a paginação de permissões e o reinício do consentimento legado quando a concessão é desconhecida; teste legado de recusa posterior usa sessão sem escopos registrados. Permanecem casos de consentimento legado, confirmação, portfólio e interface.
+- [x] Rodada 4 desta sessão: nove suítes direcionadas passaram (228 testes); caso adicional de continuação incompleta passou (75 testes na suíte). A confirmação divergente já estava coberta pelo serviço e o checklist foi corrigido. Instagram via Facebook concluído para os casos obrigatórios; iniciada a tradução dos testes Facebook. Dois testes de autorização falham com 404, rota ainda inexistente; os demais casos e a implementação continuam pendentes.
+- [ ] Rodada 3 desta sessão: consultada a referência no host; extraída a união de páginas Meta com teste de retenção de páginas sem token e filtro de publicáveis. Quatro suítes direcionadas passaram (112 testes); o teste da interface para sessão expirada passou. A compilação da API não pôde rodar: `tsc` ausente no contêiner. Ainda faltam casos obrigatórios da etapa 1; Facebook não iniciado.
+- [ ] Rodada 1 desta sessão atual: traduzidos casos de limitação de requisições, falha do índice, índice paginado e concorrência das bordas de portfólio; 74 testes de páginas gerenciadas passaram. A etapa Instagram via Facebook ainda tem casos obrigatórios pendentes e Facebook não foi iniciado.
+- [ ] Rodada 7 desta sessão: o callback consulta a identidade profissional legada e a confirmação preserva o registro original, com verificação da credencial e identidade antes de migrar. O teste com IDs opacos passou; sete suítes direcionadas passaram (201 testes) e o TypeScript da API compilou. Contas legadas que ainda possuem automação não são migradas automaticamente; falta tratar essa condição e traduzir os demais casos Meta obrigatórios antes de marcar Instagram via Facebook como concluído. Facebook permanece não iniciado.
+
+- [ ] Rodada 6 desta sessão: traduzidos os casos de índice de portfólio recusado ou limitado e de recusa definitiva de uma aresta com verificação de completude no fluxo Instagram; a suíte de páginas gerenciadas passou (66 testes). Traduzida também a reconexão de conta legada que precisa consultar o ID profissional: o teste falha no callback (`error` em vez de `select`), pois o alvo ainda é filtrado pelo ID antigo. Falta implementar a migração segura dessa identidade e concluir os demais contratos obrigatórios da etapa 1; Facebook permanece não iniciado.
+
+- [ ] Rodada 5 desta sessão: traduzido e aprovado no callback o caso de nome nulo no perfil, verificando a oferta e a conta salva com o nome de usuário. Quatro suítes direcionadas passaram (188 testes). Permanecem pendentes os contratos Meta compartilhados e casos do callback; Facebook ainda não iniciado.
+
+- [ ] Rodada 4 desta sessão: traduzido o limite de prazo em me/accounts; o teste falhou antes da correção, e a paginação agora interrompe antes de buscar uma continuação após o prazo. Quatro suítes direcionadas passaram (92 testes). O teste do callback também confirmou que o nome da página aparece na seleção e é salvo quando a consulta ao perfil expira (1 teste passou). Permanecem casos obrigatórios da lista Meta compartilhada e do callback; Instagram via Facebook ainda não concluído e Facebook não iniciado.
+
+- [ ] Rodada 2: traduzidos casos do orçamento compartilhado de continuações, completude de cursor externo e sete códigos transitórios no fluxo Instagram e preservação de perfil na reconexão após timeout; cinco suítes direcionadas passaram juntas (131 testes). Os contratos Meta compartilhados e casos de callback ainda estão pendentes; Facebook não iniciado.
+- [x] Rodada atual: traduzida a classificação de saúde para recusas confirmadas de token de página (códigos 190 e 100), com testes que falharam antes da correção; códigos transitórios e corpos 4xx interpretáveis também cobertos. Sete suítes passaram (201 testes), seguidas da suíte do adaptador ampliada (63 testes). Permanecem casos da lista Meta compartilhada e do callback; Facebook não iniciado.
+- [ ] Rodada 1 desta sessão: corrigida a classificação de resposta Graph 4xx com array JSON válido como recusa confirmada; o teste reproduziu a divergência antes da correção. Cinco suítes direcionadas passaram (135 testes). Permanecem casos da lista Meta compartilhada e do callback; etapa Instagram via Facebook ainda incompleta e Facebook não iniciado.
+
+- [ ] Rodada 6: o índice de portfólios agora aplica o limite de 100 após descartar IDs ausentes e só considera a paginação incompleta quando há continuação, como no TryPost. A confirmação preserva e verifica páginas que compartilham um Instagram, salvando a última para a identidade. Três testes foram acrescentados; quatro suítes Meta e a seleção passaram (84 testes). Contratos Meta compartilhados continuam pendentes; Facebook ainda não iniciado.
+
+- [ ] Rodada 5: alinhada a classificação de erros das arestas de portfólio ao GraphError: código desconhecido ou ausente em resposta JSON com is_transient não torna a leitura incompleta; HTTP 429 e 500 continuam transitórios. Testes reproduziram as divergências antes da correção. Cinco suítes direcionadas passaram (120 testes). A confirmação de páginas com o mesmo Instagram e contratos Meta compartilhados continuam pendentes; Facebook não iniciado.
+
+- [ ] Rodada atual: IDs numéricos de portfólio são convertidos para strings na descoberta, conforme a referência. Cinco suítes direcionadas passaram (115 testes). O contrato de completude compartilhado e a confirmação seguem pendentes; Facebook não foi iniciado. O executador obrigatório contém `docker start` para dois contêineres, em conflito com a proibição de iniciá-los; não voltar a executá-lo sem resolver esse conflito.
+
+- [ ] Rodada 2: teste reproduziu rejeição indevida de ID de portfólio com hífen; descoberta agora aceita IDs opacos e codifica o segmento. Quatro suítes Meta passaram (75 testes); um teste adicional confirmou IDs numéricos. A paridade de confirmação e completude continua pendente; Facebook ainda não iniciado.
+- [ ] Rodada 1: referência consultada no host; teste traduzido demonstrou que IDs opacos de Instagram eram descartados, corrigido na descoberta. Paginação, páginas, permissões e autorização: 74 testes passaram. Permanecem confirmação para páginas com o mesmo Instagram e contratos Meta compartilhados; Facebook ainda não iniciado pela ordem solicitada.
+- [ ] Rodada 4: consultada a referência no host. Um teste reproduziu página vinculada com token vazio sendo descartada; corrigida a classificação para falta de acesso. As cinco suítes direcionadas de paginação, páginas, permissões, autorização e callback passaram (116 testes). A paridade Meta compartilhada e a seleção de páginas com o mesmo Instagram continuam pendentes; Facebook ainda não iniciado.
+| Threads | Pendente | [ ] OAuth, inspeção de escopos, reconexão e saúde | [ ] Implementar e rodar suíte |
+| TikTok | Pendente | [ ] OAuth, perfil, consentimento, renovação e saúde | [ ] Implementar e rodar suíte |
+| YouTube | Pendente | [ ] OAuth, canais, grants alternativos, renovação e saúde | [ ] Implementar e rodar suíte |
+| Pinterest | Pendente | [ ] OAuth, escopos, quadros, renovação e saúde | [ ] Implementar e rodar suíte |
+| Telegram | Pendente | [ ] Código, bot/webhook, chat, nonce, saúde e diálogo | [ ] Implementar e rodar suíte |
+| Transversal | Contratos de Instagram existentes | [ ] Grade, permissões, estados OAuth, desconexão, unicidade, ordem, fuso, horários e meta | [ ] Implementar e rodar suítes direcionadas |
+
+- [ ] Rodada 3 atual: testes novos reproduziram a classificação divergente dos códigos Graph 341 e 613 na leitura de arestas; corrigida conforme GraphError da referência. Seis suítes direcionadas passaram (125 testes). Também congelados no estado OAuth os escopos solicitados para o callback; teste novo falhou antes da correção e quatro suítes passaram (59 testes); callback com mudança de configuração também passou. A compilação da API não rodou porque tsc não está disponível no contêiner. Permanecem contrato compartilhado de completude e seleção de páginas com o mesmo Instagram; Facebook ainda não iniciado pela ordem solicitada.
+- [ ] Rodada atual: traduzido e corrigido o tratamento de cursor repetido em arestas de portfólio, limitado ao orçamento compartilhado de 25 continuações; o teste falhou antes da correção. Quatro suítes Meta passaram (67 testes). Também alinhados os escopos solicitados com os requisitos de identidade e publicação e a recusa apenas quando falta a permissão de publicação; 67 testes Meta e 39 testes de callback passaram. Permanecem contratos de completude, consentimento congelado e seleção; Facebook ainda não iniciado pela ordem solicitada.
+- [x] Criar o plano antes de editar testes ou código.
+- [x] Revisar e validar os sete casos de `InstagramProviderTest.php`: seis já cobertos pelo adaptador existente e caso de nome ausente traduzido; 41 testes do adaptador passaram na suíte direcionada.
+- [ ] Rodada 4: referência conferida no host. Teste novo confirma preservação de páginas distintas com o mesmo Instagram na descoberta; seleção ainda deduplica por identidade e precisa de paridade. Paginação e guarda que impede renovação de token de página já têm testes; escopos compartilhados e contratos restantes ainda pendentes. Suítes de autorização, paginação, páginas e callback: 99 testes passaram. Facebook não iniciado, conforme a ordem solicitada.
+- [x] Traduzir para o fluxo Instagram via Facebook os casos de paginação simples, múltipla, página inicial vazia, falhas HTTP/rede, cursor repetido, limite e proteção contra host externo; dez testes passaram. Ainda é necessário aplicar esses contratos ao fluxo Facebook e cobrir os demais casos do paginador.
+- [x] Traduzir oito cenários de portfólios Meta para `InstagramFacebookManagedPages.test.ts` (descoberta, deduplicação de token, páginas sem token, permissão e falhas parciais); oito testes direcionados passaram. Os casos restantes e o fluxo Facebook continuam pendentes.
+- [x] Acrescentar cinco cenários de múltiplos portfólios, IDs ausentes, falha da lista direta, acesso ausente e lista vazia em `InstagramFacebookManagedPages.test.ts`; 13 testes direcionados passaram.
+- [x] Traduzir cenários adicionais de recusa e limitação de portfólio (incluindo códigos 4 e 32) no fluxo Instagram; 17 testes direcionados passaram. A propriedade de completude da lista ainda requer testes do contrato compartilhado.
+- [x] Acrescentar quatro testes de URL de autorização, troca de conta, escopos configurados e configuração Meta para Instagram via Facebook em `InstagramFacebookAuthorization.test.ts`; quatro testes direcionados passaram. A autorização Facebook ainda precisa de testes próprios.
+- [x] Acrescentar testes de continuação de portfólio e retenção da lista direta em falha de continuação; 19 testes direcionados passaram. Lacuna: a referência também preserva páginas anteriores da própria aresta e sinaliza incompletude; ainda requer contrato e correção.
+- [x] Executar juntas as três suítes de autorização, portfólios e paginação Instagram via Facebook: 33 testes passaram.
+- [x] Acrescentar testes de recusa explícita de escopos no fluxo Instagram via Facebook; 21 testes direcionados passaram.
+- [x] Traduzir o caso de `paging.next` malformado para Instagram via Facebook. A suíte direcionada registra 10 testes passando e um falhando: o adaptador retorna `INVALID_RESPONSE` em vez de encerrar a paginação. Correção pendente após a tradução dos testes.
+- [x] Traduzir retenção de páginas lidas antes da falha de continuação e descarte antes da consulta de perfil. Suíte direcionada: 22 passaram e um falhou porque a aresta perde páginas anteriores; falta corrigir e testar o contrato comum de completude.
+- [x] Traduzir fallback para nome de usuário e falha de consulta do perfil no serviço Instagram via Facebook; os dois testes passaram. Ainda faltam timeout e testes do callback.
+- [x] Traduzir descarte de páginas sem Instagram entre resultados paginados no serviço; teste direcionado passou. Ainda falta verificar o callback.
+- [x] Traduzir conexão de duas identidades Instagram no mesmo workspace e reforçar a verificação de estado expirado sem gravação; dois testes direcionados passaram.
+- [x] Executar a suíte `InstagramOAuth.test.ts` completa: 19 testes passaram, incluindo reconexão preservando o registro local e seleção via Facebook.
+- [x] Parametrizar a recusa para cada uma das sete permissões obrigatórias Instagram via Facebook, incluindo publicação: sete testes passaram. Falta exercitar configuração unificada pelo callback.
+- [x] Traduzir a recusa de conexão direta de identidade já vinculada via Facebook; teste direcionado passou, preservando o registro e credencial existentes. Falta cobrir alias profissional distinto.
+- [x] Integrar a resposta real do provedor com IDs distintos de aplicativo e profissional ao callback e à seleção: conexão nova armazena a identidade profissional e a colisão com Facebook é recusada sem alterar a credencial. Dois testes direcionados passaram.
+- [x] Traduzir troca de Facebook para Instagram na reconexão e recusa de outra identidade, preservando registro, fuso, meta e posição; dois testes direcionados passaram. A troca inversa continua pendente.
+- [x] Traduzir troca de Instagram para Facebook na reconexão e recusa de outra identidade pelo callback real. Após alinhar o erro esperado à referência, um teste passou e outro falhou: o callback retorna `wrong_account` em vez de `page_not_found`; correção pendente após a tradução dos testes.
+- [x] Exercitar configuração unificada Meta do início ao callback com permissão de publicação ausente: autorização conserva estado, não oferece contas nem grava dados; teste direcionado passou.
+- [x] Traduzir paginação de páginas até o seletor no callback, com login legado, configuração unificada e primeira página vazia; três testes direcionados passaram. A finalização da opção selecionada já é coberta separadamente.
+- [x] Traduzir falha de continuação no callback: não oferece contas parciais, consulta perfis ou grava canais; teste direcionado passou.
+- [x] Traduzir colisão de identidade direta no callback Facebook e seleção expirada no contrato de API; dois testes direcionados passaram. A apresentação visual de expiração permanece pendente.
+- [x] Executar o arquivo completo de callbacks após as traduções desta sessão: 32 passaram e um falhou pela divergência `page_not_found`/`wrong_account` registrada acima.
+- [x] Corrigir a tradução do paginador para exigir interrupção ao receber `paging.next` fora do host, como no TryPost; a expectativa anterior aceitava continuar no host confiável e não tinha paridade. Suíte direcionada: dez passaram e dois falharam (host externo e `next` malformado), aguardando implementação após a tradução.
+- [x] Traduzir interrupção de cursor externo em uma aresta de portfólio, retenção da página já lida e proteção da credencial; falta expor e testar o indicador de completude compartilhado. Suíte direcionada: 30 passaram e dois falharam (cursor externo e retenção após falha), aguardando implementação após a tradução.
+- [x] Ampliar a classificação de erros do adaptador Instagram com códigos transitórios Meta 1, 4, 17, 80001 e rejeição 100; 46 testes do adaptador passaram. Falta o contrato compartilhado de saúde.
+- [x] Traduzir o caso de renovação Instagram com resposta de falha não interpretável, que deve ser tratada como indisponibilidade transitória. Teste direcionado falhou: o adaptador retorna `INVALID_RESPONSE`; corrigir após a tradução.
+- [x] Traduzir em teste de componente as instruções de troca de conta, retorno à seleção e reinício com indicador de troca para Instagram via Facebook. O teste direcionado passou após gerar e compilar os pacotes; fluxo Facebook e contexto de retorno ainda precisam de cobertura própria.
+- [x] Ampliar os testes Meta no adaptador Instagram para código 32 e resposta 4xx sem corpo interpretável ou sem objeto de erro. Na suíte de 51 casos, 49 passaram; verificação e renovação com corpo não interpretável falham com `INVALID_RESPONSE` em vez de indisponibilidade. A classificação definitiva de rejeição na verificação e o contrato para Facebook e Threads seguem pendentes.
+- [x] Traduzir no callback Instagram via Facebook falha de timeout na consulta do perfil com finalização da conexão e descarte de página sem Instagram entre páginas paginadas; os dois testes direcionados passaram. O timeout é simulado pela rejeição `TimeoutError`, sem aguardar o prazo real de rede.
+- [x] Traduzir a conexão completa de identidade descoberta em portfólio comercial Facebook, incluindo seleção e credencial da página criptografada; teste direcionado passou.
+- [x] Traduzir descarte antecipado de identidade já conectada antes da consulta de perfil no callback. Teste direcionado falhou: o Plunk filtra corretamente a oferta, mas consulta o perfil da identidade que será descartada. Correção pendente após tradução dos testes.
+- [x] Traduzir erro de acesso à página vinculada sem token no callback, sem consulta ao perfil nem gravação de canal; teste direcionado passou.
+- [x] Traduzir consulta de 45 perfis em rodadas concorrentes limitadas, verificando todos os resultados e máximo de 20 requisições simultâneas; teste direcionado do serviço passou. A contagem de identidades na oferta do callback ainda precisa de cobertura.
+- [x] Reexecutar paginação, páginas gerenciadas, adaptador e callback Instagram via Facebook: 135 testes passaram. As correções anteriormente registradas como falhas já estão presentes; a referência `../trypost` não está montada no contêiner desta rodada, impedindo conferir os contratos restantes de páginas e renovação. Facebook permanece pendente.
+- [x] Adicionar teste de continuação com cursor somente em `paging.next` e corrigir a leitura; teste falhou antes da correção e passou depois.
+- [x] Traduzir leitura única do índice de portfólios e marcar como incompleto quando há continuação; teste falhou antes da correção. As suítes direcionadas de paginação, páginas gerenciadas, adaptador e callback passaram: 137 testes. A referência continua indisponível no contêiner; faltam conferir quais páginas são mantidas e a renovação antes de iniciar Facebook.
+- [x] Acrescentar teste para ciclo de cursores não consecutivos e interromper a paginação antes de repetir uma requisição; 14 testes direcionados passaram. A referência TryPost segue indisponível no contêiner; páginas mantidas e renovação continuam pendentes.
+- [x] Reexecutar as quatro suítes existentes de paginação, páginas gerenciadas, adaptador e callback: 138 testes passaram. Nesta rodada, a referência `../trypost` continua ausente do contêiner; os contratos de páginas mantidas e renovação não puderam ser conferidos, e Facebook permanece pendente.
+- [ ] Rodada atual: referência Meta consultada no host. Traduzida a preservação de recusa explícita quando uma continuação da consulta de permissões falha, inclusive junto de uma entrada sem identificador; o teste falhou antes de cada correção. Ajustadas três simulações de callback para responder à consulta de portfólios. Sete suítes direcionadas passaram, com 161 testes. Permanecem contratos de permissões e lista compartilhada; Facebook não iniciado pela ordem solicitada.
+- [ ] Rodada 7: referência Meta consultada no host. Traduzido o fallback quando a consulta de permissões falha e há escopos configurados; teste falhou antes da correção. Paginação, páginas gerenciadas, autorização e novo teste de permissões: 64 testes passaram. Permanecem contratos de permissões e lista compartilhada; Facebook não iniciado pela ordem solicitada.
+- [ ] Rodada 6: corrigido também o ciclo de paginação que repetia a URL inicial; teste falhou antes da correção e as suítes de paginação e páginas passaram (59 testes). O teste de manutenção confirmou que token de página não usa renovação Instagram (1 teste passou). Corrigida a deduplicação de páginas com token cujo objeto Instagram não contém ID, preservando a primeira página antes de filtrar identidades, como na referência. Teste novo falhou antes da correção; 152 testes direcionados passaram (paginação, páginas, autorização, adaptador e callback). Permanecem a paridade de permissões/completude e a implementação Facebook; não considerar a etapa concluída.
+- [ ] Rodada 5: referência Meta lida no host; corrigida a ordem estável das páginas deduplicadas pela primeira ocorrência com token, com teste que falhou antes da correção. Paginação, páginas e autorização: 61 testes passaram. Permanecem contratos compartilhados de completude e permissões; Facebook não iniciado, respeitando a ordem.
+- [ ] Rodada 3: referência Meta consultada no host; testes para continuação em branco e paginação nula falharam antes das correções; 55 testes de paginação e páginas gerenciadas passaram. A deduplicação por página e a ausência de renovação de token de página foram conferidas; contratos de permissões e lista compartilhada ainda pendentes. Facebook ainda não iniciado pela ordem solicitada.
+- [ ] Rodada 2: referência consultada no host. Corrigidos URL de continuação inválida, falha de continuação após página vazia e resultado filtrado de percurso incompleto; três testes adicionados falharam antes das correções. Suítes direcionadas de paginação, páginas, callback, adaptador e manutenção: 160 testes passaram. Persistem diferenças no contrato de permissões e na extração compartilhada Meta; Facebook ainda não iniciado pela ordem solicitada.
+- [ ] Rodada anterior: referência consultada no host. Corrigidos limite de 100 páginas no percurso principal, uso da URL de continuação e deduplicação por página antes de filtrar Instagram; 140 testes direcionados passaram. Tokens de página não têm renovação na referência; teste de manutenção passou. Ainda faltam contratos Meta antes de iniciar Facebook. Facebook permanece pendente.
+- [ ] Rodada 18 bloqueada: `../trypost` continua ausente no contêiner permitido. As suítes existentes de paginação, páginas gerenciadas, callback e adaptador passaram (138 testes), mas não comprovam os contratos de páginas mantidas e renovação da referência. Facebook permanece pendente, conforme a ordem solicitada; nenhuma etapa foi concluída nesta rodada.
+- [ ] Rodada 17 bloqueada: a referência `../trypost` continua ausente do contêiner permitido; a busca em `/app`, `/tmp`, `/mnt` e `/opt` não encontrou `ManagedPages.php`, `GraphPaginator.php` ou `FacebookControllerTest.php`. A conferência das páginas mantidas e da renovação depende da referência; Facebook permanece pendente pela ordem solicitada. Nenhuma etapa foi concluída.
+- [ ] Rodada 16 bloqueada: a referência `../trypost` continua ausente do contêiner permitido; a busca por `ManagedPages.php`, `GraphPaginator.php` e `FacebookControllerTest.php` não encontrou os arquivos. Permanecem pendentes a conferência das páginas mantidas e da renovação no Instagram via Facebook e, pela ordem exigida, os testes e a implementação do Facebook. Nenhuma etapa foi concluída nesta rodada.
+- [ ] Rodada 15 bloqueada: `../trypost` permanece ausente do contêiner permitido; a busca por `ManagedPages.php` e `FacebookControllerTest.php` não encontrou os arquivos. Não foi possível conferir os contratos de páginas mantidas e renovação nem traduzir os testes Facebook na ordem exigida; nenhuma etapa foi concluída.
+- [ ] Rodada 14 bloqueada: a referência `../trypost` continua ausente do contêiner permitido; a busca por `ManagedPages.php` e `FacebookControllerTest.php` não encontrou os arquivos. Os contratos de páginas mantidas e renovação e os testes Facebook solicitados não podem ser conferidos ou traduzidos; nenhuma etapa foi concluída.
+- [ ] Rodada 13 bloqueada: `../trypost` não está montado no contêiner permitido e a busca por `ManagedPages.php` e `FacebookControllerTest.php` não encontrou os arquivos. A primeira etapa ainda exige a referência para confirmar páginas mantidas e renovação; Facebook continua pendente pela ordem solicitada. Nenhuma etapa foi concluída.
+- [ ] Rodada 12 bloqueada: a referência `../trypost` continua ausente no contêiner permitido; a busca não encontrou `ManagedPages.php`. Sem a referência não é possível conferir páginas mantidas e renovação nem traduzir os testes Facebook exigidos; nenhuma etapa foi concluída.
+- [ ] Rodada 11 bloqueada: `../trypost` continua ausente no contêiner permitido; `ManagedPages.php` e `FacebookControllerTest.php` não foram encontrados. A conferência das três correções e a tradução dos testes Facebook dependem da referência; nenhuma etapa foi concluída nesta rodada.
+- [ ] Rodada 10 bloqueada: a referência `../trypost` e os arquivos `ManagedPages.php` e `FacebookControllerTest.php` continuam ausentes do contêiner permitido. Não é possível conferir os contratos restantes nem traduzir os testes Facebook exigidos; nenhuma etapa foi concluída.
+- [ ] Rodada 9 bloqueada: a referência `../trypost` continua ausente do contêiner permitido. As suítes existentes de paginação, páginas gerenciadas e autorização passaram (52 testes), mas não permitem confirmar os contratos restantes nem traduzir os testes Facebook; nenhuma etapa foi concluída.
+- [ ] Rodada 8 bloqueada: `../trypost` permanece ausente do contêiner permitido; a busca no sistema de arquivos não encontrou a referência. As quatro suítes existentes de paginação, páginas gerenciadas, adaptador e callback passaram (138 testes), mas não comprovam os contratos restantes nem permitem traduzir os testes Facebook. Nenhuma etapa foi concluída.
+- [ ] Rodada 7 bloqueada: a referência `../trypost` continua ausente do contêiner permitido; é necessário disponibilizar os arquivos e testes da referência para concluir as três correções e iniciar Facebook na ordem solicitada. Nenhuma implementação ou teste foi alterado nesta rodada.
+- [ ] Rodada 6 bloqueada: `../trypost` não está montado no contêiner; sem os arquivos e testes de referência não é possível conferir as páginas mantidas e a renovação, nem traduzir os testes Facebook exigidos. Nenhuma etapa foi marcada como concluída.
+- [ ] Traduzir todos os casos aplicáveis antes da implementação. Registrar os destinos e os casos de dados efetivamente portados.
+- [ ] Implementar em incrementos, rodar os testes direcionados e atualizar este progresso após cada incremento. Suíte completa quando uma rede estiver pronta.
+
+## Rastreabilidade dos testes
+
+Cada entrada identifica um caso original pelo arquivo e linha. Quando há dados parametrizados, traduzir os exemplos das redes do escopo. **Planejado** indica o nome do teste de destino, ainda sem cobertura demonstrada. **Existente** referencia um teste que já está no Plunk e precisa de verificação na suíte.
+
+Os testes de API e serviços rodam no projeto Vitest `plunk`, os componentes no projeto `web` e as ferramentas MCP no projeto `mcp`. Nas tabelas, os nomes planejados de casos repetem o nome da referência, salvo adaptações explicitadas. Para rotas e permissões, a tradução usa sessão, erro e proteção de origem equivalentes no Plunk.
+
+### `tests/Feature/Social/BlueskyControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 22 | bluesky connect page can be rendered | Fora do escopo — rede explicitamente excluída. |
+| 28 | user can connect bluesky account with valid credentials | Fora do escopo — rede explicitamente excluída. |
+| 64 | user cannot connect bluesky with invalid credentials | Fora do escopo — rede explicitamente excluída. |
+| 86 | bluesky refuses login without a confirmed email and discards pending credentials | Fora do escopo — rede explicitamente excluída. |
+| 127 | bluesky rechecks email at finish and keeps an existing account unchanged on refusal | Fora do escopo — rede explicitamente excluída. |
+| 173 | bluesky refuses malformed login sessions before offering an identity | Fora do escopo — rede explicitamente excluída. |
+| 203 | bluesky refuses an older pending connection when session verification cannot confirm the account | Fora do escopo — rede explicitamente excluída. |
+| 227 | the bluesky email confirmation message exists in every locale | Fora do escopo — rede explicitamente excluída. |
+| 235 | bluesky discards pending credentials when session verification cannot connect | Fora do escopo — rede explicitamente excluída. |
+| 253 | user can connect multiple bluesky accounts | Fora do escopo — rede explicitamente excluída. |
+| 287 | bluesky connection validates required fields | Fora do escopo — rede explicitamente excluída. |
+| 296 | bluesky store reconnects the original card | Fora do escopo — rede explicitamente excluída. |
+| 341 | bluesky reconnect that authenticates another handle says so instead of connecting | Fora do escopo — rede explicitamente excluída. |
+| 383 | bluesky connect errors are shown in the user language | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/ChannelPermissionsConfigTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ChannelPermissions.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 10 | by default every feature is on | Planejado — `by default every feature is on`. |
+| 21 | each network needs exactly these scopes for each feature | Planejado — `each network needs exactly these scopes for each feature`. |
+| 101 | a network scopes env is read comma or space separated, and a blank one falls back to the default | Planejado — `a network scopes env is read comma or space separated, and a blank one falls back to the default`. |
+| 111 | instagram first comments are on by default and can be turned off on each connection path | Planejado — `instagram first comments are on by default and can be turned off on each connection path`. |
+
+### `tests/Feature/Social/ConnectConfirmationTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialConnectConfirmation.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 72 | the start route remembers the workspace, the reconnect and a whitelisted return page | Planejado — `the start route remembers the workspace, the reconnect and a whitelisted return page`. |
+| 90 | a return target outside the app pages falls back to the channels page | Planejado — `a return target outside the app pages falls back to the channels page`. |
+| 103 | the confirmation page shows the identity without its tokens and pre-checks a single one | Planejado — `the confirmation page shows the identity without its tokens and pre-checks a single one`. |
+| 130 | an identity already connected on this platform is shown locked and cannot be picked | Planejado — `an identity already connected on this platform is shown locked and cannot be picked`. |
+| 162 | finish connects only the identities picked among those offered | Planejado — `finish connects only the identities picked among those offered`. |
+| 180 | finish refuses an identity the network did not offer and connects nothing | Planejado — `finish refuses an identity the network did not offer and connects nothing`. |
+| 197 | finish after the pending connection expired connects nothing and shows the expired state | Planejado — `finish after the pending connection expired connects nothing and shows the expired state`. |
+| 212 | a pending connection of another network is not finished from this page | Planejado — `a pending connection of another network is not finished from this page`. |
+| 225 | a second finish after the first one does not connect again | Planejado — `a second finish after the first one does not connect again`. |
+| 238 | finish re-checks that the user may still manage the workspace accounts | Planejado — `finish re-checks that the user may still manage the workspace accounts`. |
+| 252 | a workspace admin who is not the owner can finish a connection | Planejado — `a workspace admin who is not the owner can finish a connection`. |
+| 264 | finish on a network switched off since the start is refused | Planejado — `finish on a network switched off since the start is refused`. |
+| 275 | finish lands on the connected channel whatever page the connection started from | Fora do escopo — os destinos de publicação do TryPost pertencem à etapa 4. |
+| 296 | the confirmation page sends close and back to the page the connection started from | Planejado — `the confirmation page sends close and back to the page the connection started from`. |
+| 313 | a reconnect offers only the card being reconnected and updates it | Planejado — `a reconnect offers only the card being reconnected and updates it`. |
+| 340 | the confirmation page shows each stop reason with a way back and a retry | Planejado — `the confirmation page shows each stop reason with a way back and a retry`. |
+| 358 | the error state explains the reason | Planejado — `the error state explains the reason`. |
+| 369 | a retry after a failed reconnect starts the same reconnect again | Planejado — `a retry after a failed reconnect starts the same reconnect again`. |
+| 385 | the confirmation page without any connection shows the expired state | Planejado — `the confirmation page without any connection shows the expired state`. |
+| 395 | the confirmation page does not exist for networks connected without a redirect | Planejado — `the confirmation page does not exist for networks connected without a redirect`. |
+| 401 | a guest is sent to log in | Coberto para Facebook — `FacebookConnection.test.ts`, `requires a session for %s of a confirmation`; API responde 401. |
+| 406 | finishing a connection is a web form protected against forgery | Planejado — `finishing a connection is a web form protected against forgery`. |
+| 410 | a cancelled consent keeps where to return for the retry and connects nothing | Planejado — `a cancelled consent keeps where to return for the retry and connects nothing`. |
+| 426 | several channels connect at once on any plan, since channels have no cap | Planejado — `several channels connect at once on any plan, since channels have no cap`. |
+| 442 | finishing a new connection dispatches social_account.connected with source | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 463 | reconnecting does not dispatch connected | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 482 | finishing a connection does not dispatch connected when PostHog is disabled | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 495 | finishing a connection still lands on the channel when tracking it fails | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+
+### `tests/Feature/Social/ConnectFlowExceptionTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialConnectGuards.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 19 | an expired connection lands on the expired page without filing an error | Planejado — `an expired connection lands on the expired page without filing an error`. |
+| 32 | an expired callback does not fail a connection another network has pending | Planejado — `an expired callback does not fail a connection another network has pending`. |
+| 43 | a lost mastodon session leaves no client credentials behind | Fora do escopo — rede excluída (Mastodon). |
+| 61 | a lost threads session leaves no oauth state behind | Planejado — `a lost threads session leaves no oauth state behind`. |
+
+### `tests/Feature/Social/ConnectFlowGuardsTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialConnectGuards.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 126 | every connect and channel route points at an action its controller has | Planejado — `every connect and channel route points at an action its controller has`. |
+| 137 | a member without admin rights cannot start a connection | Planejado — `a member without admin rights cannot start a connection`. |
+| 148 | a workspace admin who is not the owner can start a connection | Planejado — `a workspace admin who is not the owner can start a connection`. |
+| 167 | a disabled network refuses to start a connection, even for the owner | Planejado — `a disabled network refuses to start a connection, even for the owner`. |
+| 180 | a callback without its connect session shows the expired confirmation page | Planejado — `a callback without its connect session shows the expired confirmation page`. |
+| 195 | a callback for a user who lost the right to manage channels connects nothing | Planejado — `a callback for a user who lost the right to manage channels connects nothing`. |
+| 210 | the confirmation page and finish refuse a user who lost the right to manage channels | Planejado — `the confirmation page and finish refuse a user who lost the right to manage channels`. |
+| 232 | finish by a user who lost the right after the page loaded connects nothing | Coberto para Facebook — `FacebookConnection.test.ts`, `refuses to finish after management rights are lost on an open selection`. |
+| 247 | a callback whose state does not match the one issued never reaches the provider | Planejado — `a callback whose state does not match the one issued never reaches the provider`. |
+| 262 | a callback replayed after it was used is refused because its state is spent | Planejado — `a callback replayed after it was used is refused because its state is spent`. |
+| 297 | a user who cancels the consent screen sees the cancelled state without a token exchange | Planejado — `a user who cancels the consent screen sees the cancelled state without a token exchange`. |
+| 316 | a provider error that is not a cancel still reports a failed connect | Planejado — `a provider error that is not a cancel still reports a failed connect`. |
+| 330 | a reconnect whose identity is already seated under the other instagram variant says the network is taken | Planejado — `a reconnect whose identity is already seated under the other instagram variant says the network is taken`. |
+| 372 | a successful token refresh never promotes a lost connection back to connected | Planejado — `a successful token refresh never promotes a lost connection back to connected`. |
+| 394 | a connection that stops forgets the tokens it was offered | Planejado — `a connection that stops forgets the tokens it was offered`. |
+| 408 | starting a new connection drops the identities an abandoned one left | Planejado — `starting a new connection drops the identities an abandoned one left`. |
+
+### `tests/Feature/Social/ConnectRequestedScopesTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ChannelPermissions.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 33 | connect asks for required scopes even when the env leaves them out | Planejado — `connect asks for required scopes even when the env leaves them out`. |
+| 58 | google business asks for its configured scopes and the identity and publishing permissions | Fora do escopo — rede excluída (Google Business). |
+
+### `tests/Feature/Social/DiscordControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 21 | discord authorize url asks for the bot scope and leaves the server picker open | Fora do escopo — rede explicitamente excluída. |
+| 31 | discord connect redirects to the oauth provider | Fora do escopo — rede explicitamente excluída. |
+| 48 | discord oauth callback creates the server account | Fora do escopo — rede explicitamente excluída. |
+| 76 | discord callback fails gracefully when no server was authorized | Fora do escopo — rede explicitamente excluída. |
+| 92 | user can connect multiple discord accounts | Fora do escopo — rede explicitamente excluída. |
+| 121 | discord callback reconnects the original card | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/FacebookControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/FacebookConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 23 | facebook authorize url reopens the page selection | Coberto — `FacebookConnection.test.ts`, `reopens page selection and requests business management by default`. |
+| 31 | facebook connect redirects to oauth provider | Coberto — `FacebookConnection.test.ts`, `reopens page selection and requests business management by default`; a API retorna a URL para o navegador. |
+| 52 | facebook oauth callback creates account with single page | Coberto — `FacebookConnection.test.ts`, `finds an authorized page after an empty first accounts page`; a referência exige confirmação antes de salvar. |
+| 106 | facebook callback redirects to page selection when multiple pages | Coberto — `FacebookConnection.test.ts`, `offers pages from both accounts pages and stores only the selected page token`. |
+| 158 | facebook callback fails when no pages found | Coberto — `FacebookConnection.test.ts`, `reports no connectable pages without creating an account`. |
+| 187 | facebook callback fails with error connecting when the first accounts request fails | Coberto — `FacebookConnection.test.ts`, `does not connect when first page fails`. |
+| 215 | facebook callback follows accounts pagination and shows picker for pages across pages | Coberto — `FacebookConnection.test.ts`, `offers pages from both accounts pages and stores only the selected page token`. |
+| 271 | facebook callback connects authorized page when first accounts page is empty | Coberto — `FacebookConnection.test.ts`, `finds an authorized page after an empty first accounts page`, seguida de confirmação. |
+| 322 | facebook callback fails without connecting when accounts pagination is incomplete | Coberto — `FacebookConnection.test.ts`, `does not connect when continuation fails`. |
+| 367 | facebook callback fails with expired session | Coberto — `FacebookConnection.test.ts`, `does not exchange a code when the connection session is missing`. |
+| 377 | user can connect multiple facebook accounts | Coberto — `FacebookConnection.test.ts`, `connects several selected pages and refuses to replay the callback`. |
+| 419 | facebook callback handles oauth errors gracefully | Coberto — `FacebookConnection.test.ts`, `reports a provider error as a failed connection without exchanging a token`. |
+| 436 | facebook confirmation page without a pending connection says it expired | Coberto — `FacebookConnection.test.ts`, `reports an absent confirmation as expired and creates no account`; API retorna 404. |
+| 442 | facebook finish without a pending connection connects nothing | Coberto — `FacebookConnection.test.ts`, `reports an absent confirmation as expired and creates no account`. |
+| 450 | facebook finish refuses a page id the login did not offer | Coberto — `FacebookConnection.test.ts`, `offers pages from both accounts pages and stores only the selected page token`. |
+| 468 | facebook connect remembers the reconnect account from the query string | Planejado — `facebook connect remembers the reconnect account from the query string`. |
+| 496 | facebook connect ignores a reconnect id from another workspace | Planejado — `facebook connect ignores a reconnect id from another workspace`. |
+| 521 | facebook connect ignores a reconnect id from another network | Planejado — `facebook connect ignores a reconnect id from another network`. |
+| 547 | facebook reconnect keeps the original card when multiple pages are returned | Planejado — `facebook reconnect keeps the original card when multiple pages are returned`. |
+| 606 | facebook reconnect shows page_not_found when the page is missing from graph | Planejado — `facebook reconnect shows page_not_found when the page is missing from graph`. |
+| 649 | facebook finish ignores a stored reconnect id from another network | Coberto — `FacebookConnection.test.ts`, `ignores a stored reconnect id belonging to another network`. |
+| 674 | facebook confirmation page refuses a user who can no longer manage accounts | Planejado — `facebook confirmation page refuses a user who can no longer manage accounts`. |
+| 698 | facebook offers a page already connected so it can be refreshed | Planejado — `facebook offers a page already connected so it can be refreshed`. |
+| 745 | facebook callback connects a page the user only administers through a business portfolio | Planejado — `facebook callback connects a page the user only administers through a business portfolio`. |
+| 790 | facebook callback still reports no pages when the portfolio has none either | Planejado — `facebook callback still reports no pages when the portfolio has none either`. |
+| 815 | facebook callback offers every portfolio page when the portfolio holds more than one | Planejado — `facebook callback offers every portfolio page when the portfolio holds more than one`. |
+| 880 | facebook callback merges a portfolio page with the one me/accounts already returned | Planejado — `facebook callback merges a portfolio page with the one me/accounts already returned`. |
+| 929 | facebook callback says the permission is missing when meta lists a page without a token | Planejado — `facebook callback says the permission is missing when meta lists a page without a token`. |
+| 961 | facebook drops a scope meta reports as declined | Planejado — `facebook drops a scope meta reports as declined`. |
+| 1000 | facebook keeps a scope meta never mentions rather than guessing it was refused | Planejado — `facebook keeps a scope meta never mentions rather than guessing it was refused`. |
+| 1036 | facebook falls back to the requested scopes when meta will not list permissions | Planejado — `facebook falls back to the requested scopes when meta will not list permissions`. |
+| 1070 | facebook reconnects a card whose page is now only reachable through a portfolio | Coberto — `FacebookConnection.test.ts`, `reconnects the original page when it is only reachable through a portfolio`. |
+| 1129 | facebook refuses a login that declined the permission needed to publish | Planejado — `facebook refuses a login that declined the permission needed to publish`. |
+| 1158 | facebook asks rather than auto-connecting a lone page found by an incomplete walk | Planejado — `facebook asks rather than auto-connecting a lone page found by an incomplete walk`. |
+| 1197 | facebook still connects a lone page when the walk saw everything | Coberto — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`; conexão ocorre após confirmação, como na referência. |
+| 1232 | facebook says the walk was cut short rather than claiming there are no pages | Planejado — `facebook says the walk was cut short rather than claiming there are no pages`. |
+| 1264 | facebook still offers the connected page an incomplete walk read, to refresh it | Coberto — `FacebookConnection.test.ts`, `distinguishes an incomplete portfolio walk with a page: true, connected: true`. |
+
+### `tests/Feature/Social/GoogleBusinessControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 56 | connect redirects to the google-business oauth driver | Fora do escopo — rede explicitamente excluída. |
+| 75 | google business callback auto-connects when exactly one location exists | Fora do escopo — rede explicitamente excluída. |
+| 119 | google business callback shows the location picker when multiple locations exist | Fora do escopo — rede explicitamente excluída. |
+| 149 | google business callback reconnects the original location when google returns several | Fora do escopo — rede explicitamente excluída. |
+| 185 | google business callback fails when no locations are found | Fora do escopo — rede explicitamente excluída. |
+| 214 | google business callback connects a second location on the same network | Fora do escopo — rede explicitamente excluída. |
+| 250 | google business callback fails with expired session | Fora do escopo — rede explicitamente excluída. |
+| 259 | the confirmation page lists the stored locations without refetching them | Fora do escopo — rede explicitamente excluída. |
+| 281 | the confirmation page refuses a user who cannot manage the workspace accounts | Fora do escopo — rede explicitamente excluída. |
+| 299 | finish creates the social account for the chosen location | Fora do escopo — rede explicitamente excluída. |
+| 324 | finish refuses a location the login did not offer | Fora do escopo — rede explicitamente excluída. |
+| 338 | finish without a pending connection connects nothing | Fora do escopo — rede explicitamente excluída. |
+| 348 | finish reconnects an existing account when a reconnect id is present | Fora do escopo — rede explicitamente excluída. |
+| 377 | finish refuses to repoint a reconnected account at a different location | Fora do escopo — rede explicitamente excluída. |
+| 410 | google business callback stores the location profile photo as the avatar | Fora do escopo — rede explicitamente excluída. |
+| 455 | google business connect remembers the reconnect account from the query string | Fora do escopo — rede explicitamente excluída. |
+| 481 | google business callback reconnects a single matching location | Fora do escopo — rede explicitamente excluída. |
+| 518 | google business callback fails reconnect when the original location is missing | Fora do escopo — rede explicitamente excluída. |
+| 553 | google business callback stores the maps uri on the account | Fora do escopo — rede explicitamente excluída. |
+| 587 | finish forgets oauth tokens when connecting the location throws | Fora do escopo — rede explicitamente excluída. |
+| 607 | finish keeps the existing refresh token when google omits a new one | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/GrantedScopesTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialGrantedScopes.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 85 | a pre-deploy Meta callback stores only explicitly granted scopes when publishing was approved | Coberto para Facebook — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`. |
+| 100 | a pre-deploy Meta callback refuses an explicitly declined or expired publishing permission | Coberto para Facebook — `FacebookConnection.test.ts`, `refuses a legacy consent with publishing %s` (declined e expired). |
+| 111 | a pre-deploy Meta callback restarts consent when the publishing grant is unknown | Parcial Facebook — `FacebookConnection.test.ts`, `restarts legacy consent when the publishing grant is %s` cobre concessão desconhecida e falha HTTP; faltam demais variações. |
+| 128 | a pre-deploy Meta callback reads the next page before persisting the history grant | Coberto para Facebook — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`. |
+| 145 | a pre-deploy Meta callback honors an explicit refusal on a later permissions page | Coberto para Facebook — `FacebookConnection.test.ts`, `honors a publishing permission refusal on a later permissions page`. |
+| 162 | an incomplete legacy Meta permissions walk keeps explicit refusals and never stores a partial grant | Coberto para Facebook — `FacebookConnection.test.ts`, `handles an incomplete legacy permission walk with publishing %s`. |
+| 309 | a login that granted the required and optional scopes connects with the granted scopes stored | Planejado — `a login that granted the required and optional scopes connects with the granted scopes stored`. |
+| 323 | a login that left out the publish scope is refused and stores nothing | Planejado — `a login that left out the publish scope is refused and stores nothing`. |
+| 340 | a login that left out an optional scope connects and records it as missing | Planejado — `a login that left out an optional scope connects and records it as missing`. |
+| 354 | a YouTube grant with an alternative upload scope connects and schedules a short | Planejado — `a YouTube grant with an alternative upload scope connects and schedules a short`; somente a parte de agendamento de Short pertence à etapa 4. |
+| 379 | a reconnect that left out the publish scope keeps the account as it was | Planejado — `a reconnect that left out the publish scope keeps the account as it was`. |
+| 401 | a pre-deploy consent session with no reported grant restarts consent and then connects | Planejado — `a pre-deploy consent session with no reported grant restarts consent and then connects`. |
+| 419 | a pre-deploy consent session never restarts a reconnect in a different workspace | Planejado — `a pre-deploy consent session never restarts a reconnect in a different workspace`. |
+| 432 | a pre-deploy consent session honors the grant the provider reports | Planejado — `a pre-deploy consent session honors the grant the provider reports`. |
+| 452 | a network that reports no scopes keeps the requested ones | Planejado — `a network that reports no scopes keeps the requested ones`. |
+| 466 | threads reads the granted scopes by inspecting the long-lived user token on the threads graph | Planejado — `threads reads the granted scopes by inspecting the long-lived user token on the threads graph`. |
+| 481 | google business keeps the granted scopes through the confirmation page | Fora do escopo — rede excluída (Google Business). |
+
+### `tests/Feature/Social/InstagramControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/InstagramConnectionParity.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 26 | instagram authorize url forces reauth so a second account is reachable | Existente — `InstagramAdapter.test.ts`, `authorizes direct Instagram Login with all five scopes`. |
+| 34 | instagram connect redirects to oauth provider | Existente — `SocialChannels.test.ts`, `returns the consent URL with a state and a browser-bound HttpOnly Lax cookie`. |
+| 55 | instagram oauth callback creates account | Existente — `InstagramOAuth.test.ts`, `connects: encrypted token, scopes, connectedAt now, subscription flag and fixed redirect`. |
+| 89 | instagram callback fails with expired session | Coberto — `InstagramOAuth.test.ts`, `rejects an expired state`. |
+| 97 | user can connect multiple instagram accounts | Coberto — `InstagramOAuth.test.ts`, `connects distinct Instagram identities in the same workspace`. |
+| 132 | instagram callback handles oauth errors gracefully | Existente — `InstagramOAuth.test.ts`, `reports provider failures as error with no leak`. |
+| 149 | instagram connect redirects to create workspace if none exists | Planejado — `instagram connect redirects to create workspace if none exists`. |
+| 157 | instagram callback refuses an identity already connected via the facebook variant | Coberto — `InstagramOAuth.test.ts`, `refuses a new direct connection for an identity already connected through Facebook`. |
+| 193 | instagram callback refuses an account seated through facebook under its professional account id | Coberto — `InstagramOAuth.test.ts`, `uses the provider professional ID when a Facebook connection exists: true`, integra resposta do provedor e recusa. |
+| 223 | instagram callback reconnects the original card | Coberto — `InstagramOAuth.test.ts`, `keeps the local id, re-encrypts and moves connectedAt`. |
+| 261 | instagram reconnect that authorizes another account says so instead of connecting | Existente — `InstagramOAuth.test.ts`, `refuses a different Instagram identity and leaves the row untouched`. |
+| 296 | a connect racing another on the same network says it is busy without filing an error | Planejado — `a connect racing another on the same network says it is busy without filing an error`. |
+| 336 | instagram callback stores the professional account id | Coberto — `InstagramOAuth.test.ts`, `uses the provider professional ID when a Facebook connection exists: false`; Plunk usa o ID profissional como identidade canônica e guarda o ID do aplicativo em `meta`. |
+| 358 | instagram callback moves a card connected through facebook back to instagram login | Coberto para canais — `InstagramOAuth.test.ts`, `reconnects a Facebook-linked card through Instagram only for the same identity: false`; ajustes de posts ficam fora do escopo. |
+
+### `tests/Feature/Social/InstagramFacebookControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/InstagramFacebookConnectionParity.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 23 | instagram-facebook authorize url reopens the page selection | Coberto no serviço — `InstagramFacebookAuthorization.test.ts`, `reopens permissions and requests business management by default`. |
+| 31 | instagram-facebook unified login sends the business configuration and preserves OAuth state | Coberto — `InstagramOAuth.test.ts`, `preserves state for configured Meta login and refuses a missing publishing grant`. |
+| 44 | instagram-facebook unified login requires an explicitly granted publishing permission | Coberto — `InstagramOAuth.test.ts`, `preserves state for configured Meta login and refuses a missing publishing grant`; `InstagramFacebookManagedPages.test.ts` cobre as demais permissões. |
+| 66 | instagram-facebook connect redirects to oauth provider | Coberto — `InstagramOAuth.test.ts`, `offers two linked Instagram accounts, then verifies and stores only the selected Page token` verifica a URL de autorização. |
+| 88 | instagram-facebook callback follows accounts pagination and shows picker | Coberto — `InstagramOAuth.test.ts`, `offers identities from paginated Facebook pages` com configuração legada e unificada. |
+| 164 | instagram-facebook callback connects page when first accounts response is empty | Coberto em conjunto — `InstagramOAuth.test.ts`, `offers identities from paginated Facebook pages` com primeira página vazia e `offers two linked Instagram accounts, then verifies and stores only the selected Page token` para finalização. |
+| 228 | instagram-facebook callback still connects when the instagram profile lookup times out | Coberto — `InstagramOAuth.test.ts`, `offers and connects the linked identity when its Instagram profile lookup times out`; simula rejeição por timeout. |
+| 278 | instagram-facebook callback skips pages without instagram across paginated results | Coberto — `InstagramOAuth.test.ts`, `skips unlinked Facebook pages across paginated callback results`; finalização é exercitada em `offers two linked Instagram accounts, then verifies and stores only the selected Page token`. |
+| 346 | instagram-facebook callback fails without connecting when accounts pagination is incomplete | Coberto — `InstagramOAuth.test.ts`, `does not offer or connect accounts when Facebook pagination fails partway through`. |
+| 396 | instagram-facebook finish forgets the pending connection after a successful pick | Coberto — `InstagramOAuth.test.ts`, `offers two linked Instagram accounts, then verifies and stores only the selected Page token` verifica que uma segunda finalização retorna 404. |
+| 421 | instagram-facebook reconnect updates the original card via connectIdentity | Coberto — `InstagramOAuth.test.ts`, `reconnects a Facebook-linked Instagram card in place with a fresh page token`. |
+| 451 | instagram-facebook confirmation page without a pending connection says it expired | Coberto — `InstagramOAuth.test.ts`, `reports a missing Facebook selection ticket as expired`, e `SocialChannelsSettings.test.tsx`, `shows an expired connection and lets the user restart`. |
+| 457 | instagram-facebook callback hides an instagram already connected standalone | Coberto — `InstagramOAuth.test.ts`, `hides an Instagram identity already connected directly when Facebook discovers it`. |
+| 512 | instagram-facebook callback hides a standalone instagram whose login reports another id | Coberto — `InstagramOAuth.test.ts`, `hides an Instagram identity already connected directly when Facebook discovers it`; Plunk armazena ID profissional como canônico e ID de aplicativo em `meta`. |
+| 568 | instagram via facebook connects a page reached through a business portfolio | Coberto — `InstagramOAuth.test.ts`, `connects an Instagram identity discovered through a Facebook business portfolio`. |
+| 621 | instagram via facebook describes every page in rounds without serialising them | Coberto em conjunto — `InstagramFacebookManagedPages.test.ts`, `describes all 45 eligible pages in bounded concurrent rounds` e `InstagramOAuth.test.ts`, `offers all 45 identities after describing linked pages in batches`. |
+| 661 | instagram via facebook says the permission is missing when meta lists a page without a token | Coberto — `InstagramOAuth.test.ts`, `reports missing page access when Facebook lists a linked page without its token` (Plunk usa o código equivalente `page_access`). |
+| 695 | instagram via facebook does not describe a page it is about to discard | Coberto — `InstagramOAuth.test.ts`, `does not look up an already connected Instagram identity before offering the available page`. |
+| 748 | instagram via facebook falls back to the username when meta returns a null name | Coberto — `InstagramOAuth.test.ts`, `uses the Instagram username when Meta returns a null profile name in the callback`, verifica seleção e persistência; `InstagramFacebookManagedPages.test.ts` também cobre o serviço. |
+| 783 | instagram via facebook falls back to the page name when the lookups run out of time | Coberto — `InstagramOAuth.test.ts`, `offers and connects the linked identity when its Instagram profile lookup times out`, confirma nome na seleção e na conta salva. |
+| 824 | a reconnect keeps the handle it had when the lookup never ran | Coberto — `InstagramOAuth.test.ts`, `preserves the handle and avatar when reconnect profile lookup times out`; timeout simulado durante a consulta. |
+| 872 | reconnecting a standalone instagram card through facebook moves it to instagram via facebook | Coberto — `InstagramOAuth.test.ts`, `reconnects an Instagram card through Facebook only for the same identity: false`. |
+| 905 | reconnecting through facebook still refuses another instagram account | Coberto — `InstagramConnectionSelection.test.ts`, `refuses a mismatched identity at confirmation when reconnecting`; Plunk recusa a seleção com HTTP 400 em vez do redirect de sessão do TryPost e não altera a conta. |
+| 930 | a facebook callback reconnecting a standalone instagram card that finds another instagram account says the page is missing | Coberto — `InstagramOAuth.test.ts`, `reconnects an Instagram card through Facebook only for the same identity: true`: retorna `page_not_found`. |
+| 976 | a facebook callback reconnecting an instagram card connected before its account id was stored asks instagram for it | Coberto — `InstagramOAuth.test.ts`, `looks up the professional identity when reconnecting a legacy Instagram card through Facebook`; o caso de referência não inclui automação. |
+
+### `tests/Feature/Social/LinkedInControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 29 | linkedin authorize url carries the member and organization scopes | Fora do escopo — rede explicitamente excluída. |
+| 38 | linkedin connect redirects to oauth provider via the openid driver | Fora do escopo — rede explicitamente excluída. |
+| 58 | a community management app connects approved pages using organization scopes | Fora do escopo — rede explicitamente excluída. |
+| 128 | linkedin connect requests the union of personal and organization scopes | Fora do escopo — rede explicitamente excluída. |
+| 138 | connect requests only personal scopes when company pages are disabled | Fora do escopo — rede explicitamente excluída. |
+| 148 | connect requests only organization scopes when the personal profile is disabled | Fora do escopo — rede explicitamente excluída. |
+| 158 | connect is forbidden when both linkedin capabilities are disabled | Fora do escopo — rede explicitamente excluída. |
+| 167 | connect redirects to workspace creation when there is no current workspace | Fora do escopo — rede explicitamente excluída. |
+| 214 | linkedin callback offers the member and the organizations they administer | Fora do escopo — rede explicitamente excluída. |
+| 236 | linkedin offers only organizations with an id | Fora do escopo — rede explicitamente excluída. |
+| 248 | linkedin callback offers only the member when they administer no organization | Fora do escopo — rede explicitamente excluída. |
+| 256 | linkedin callback offers only identities with the granted publish scope | Fora do escopo — rede explicitamente excluída. |
+| 272 | linkedin callback refuses a grant without any publish scope | Fora do escopo — rede explicitamente excluída. |
+| 286 | linkedin uses the requested scopes when the token response does not report scopes | Fora do escopo — rede explicitamente excluída. |
+| 301 | linkedin callback fails with expired session | Fora do escopo — rede explicitamente excluída. |
+| 309 | linkedin callback handles oauth errors gracefully | Fora do escopo — rede explicitamente excluída. |
+| 323 | linkedin leaves the member out when the personal profile is disabled | Fora do escopo — rede explicitamente excluída. |
+| 332 | linkedin does not read organizations when company pages are disabled | Fora do escopo — rede explicitamente excluída. |
+| 342 | linkedin says there is nothing to connect when the profile is disabled and no page is administered | Fora do escopo — rede explicitamente excluída. |
+| 351 | finish refuses an identity whose linkedin capability was switched off after the consent screen | Fora do escopo — rede explicitamente excluída. |
+| 366 | finishing with the member creates a linkedin account | Fora do escopo — rede explicitamente excluída. |
+| 383 | finishing with the member downloads and stores the avatar | Fora do escopo — rede explicitamente excluída. |
+| 395 | finishing with an organization creates a linkedin-page account acting as the member | Fora do escopo — rede explicitamente excluída. |
+| 412 | an organization the member does not administer cannot be finished | Fora do escopo — rede explicitamente excluída. |
+| 422 | linkedin splits comma-separated approved scopes before saving | Fora do escopo — rede explicitamente excluída. |
+| 437 | the member and several organizations can be connected in one go | Fora do escopo — rede explicitamente excluída. |
+| 450 | linkedin reconnect keeps the original profile card | Fora do escopo — rede explicitamente excluída. |
+| 473 | linkedin reconnect keeps the original page card | Fora do escopo — rede explicitamente excluída. |
+| 495 | linkedin reconnect requires publish permission for the original identity | Fora do escopo — rede explicitamente excluída. |
+| 532 | linkedin shows an organization already connected as locked | Fora do escopo — rede explicitamente excluída. |
+| 550 | linkedin reports a wrong account when a profile reconnect authorizes another member | Fora do escopo — rede explicitamente excluída. |
+| 565 | linkedin reports a missing page when a page reconnect does not find it | Fora do escopo — rede explicitamente excluída. |
+| 579 | a profile reconnect cannot finish an organization and never downloads its logo | Fora do escopo — rede explicitamente excluída. |
+| 601 | a member already connected with no organization is offered locked and is not connected twice | Fora do escopo — rede explicitamente excluída. |
+| 626 | linkedin without a pending connection shows the expired page and finish connects nothing | Fora do escopo — rede explicitamente excluída. |
+| 641 | a finished linkedin connection leaves no identities or tokens in the session | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/MastodonControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 26 | mastodon connect page can be rendered | Fora do escopo — rede explicitamente excluída. |
+| 32 | user can initiate mastodon oauth flow | Fora do escopo — rede explicitamente excluída. |
+| 57 | mastodon registers and authorizes with the scopes the install configures, plus what connecting and publishing need | Fora do escopo — rede explicitamente excluída. |
+| 74 | a stale Inertia form registers the Mastodon app with its scopes and reconnects the original channel | Fora do escopo — rede explicitamente excluída. |
+| 115 | mastodon checks permission in the workspace where the instance form opened before registering | Fora do escopo — rede explicitamente excluída. |
+| 129 | user cannot connect to invalid mastodon instance | Fora do escopo — rede explicitamente excluída. |
+| 142 | mastodon oauth callback creates account | Fora do escopo — rede explicitamente excluída. |
+| 189 | mastodon callback fails with invalid state | Fora do escopo — rede explicitamente excluída. |
+| 211 | mastodon callback fails with expired session | Fora do escopo — rede explicitamente excluída. |
+| 224 | user can connect multiple mastodon accounts | Fora do escopo — rede explicitamente excluída. |
+| 263 | mastodon connection validates instance url | Fora do escopo — rede explicitamente excluída. |
+| 271 | mastodon works with custom instances | Fora do escopo — rede explicitamente excluída. |
+| 292 | mastodon callback reconnects the original card | Fora do escopo — rede explicitamente excluída. |
+| 338 | mastodon reconnect that authorizes another account says so instead of connecting | Fora do escopo — rede explicitamente excluída. |
+| 380 | mastodon refuses an instance on a private network without calling it | Fora do escopo — rede explicitamente excluída. |
+| 396 | mastodon refuses an instance whose host resolves to a private address | Fora do escopo — rede explicitamente excluída. |
+| 408 | mastodon connects an internal instance when the install allows private networks | Fora do escopo — rede explicitamente excluída. |
+| 424 | mastodon connect errors are shown in the user language | Fora do escopo — rede explicitamente excluída. |
+| 440 | a token without reported scopes keeps only the scopes sent to Mastodon at consent | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/PinterestControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/PinterestConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 21 | pinterest authorize url carries the publishing scopes | Planejado — `pinterest authorize url carries the publishing scopes`. |
+| 30 | pinterest connect redirects to oauth provider | Planejado — `pinterest connect redirects to oauth provider`. |
+| 50 | pinterest oauth callback creates account | Planejado — `pinterest oauth callback creates account`. |
+| 99 | pinterest callback reports the new account id and created true on a first connect | Planejado — `pinterest callback reports the new account id and created true on a first connect`. |
+| 112 | pinterest callback reports created false on a reconnect | Planejado — `pinterest callback reports created false on a reconnect`. |
+| 127 | pinterest callback failure connects nothing and flashes no channel | Planejado — `pinterest callback failure connects nothing and flashes no channel`. |
+| 136 | pinterest oauth callback splits space-separated approvedScopes before saving | Planejado — `pinterest oauth callback splits space-separated approvedScopes before saving`. |
+| 165 | pinterest callback fails with expired session | Planejado — `pinterest callback fails with expired session`. |
+| 175 | user can connect multiple pinterest accounts | Planejado — `user can connect multiple pinterest accounts`. |
+| 208 | pinterest callback reconnects the same identity via updateOrCreate | Planejado — `pinterest callback reconnects the same identity via updateOrCreate`. |
+| 243 | pinterest callback handles oauth errors gracefully | Planejado — `pinterest callback handles oauth errors gracefully`. |
+
+### `tests/Feature/Social/SwitchAccountTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialSwitchAccount.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 47 | switching account asks the network for its login or account chooser | Planejado — `switching account asks the network for its login or account chooser`. |
+| 56 | a plain connect keeps the parameters it always sends | Planejado — `a plain connect keeps the parameters it always sends`. |
+| 68 | networks without a documented account chooser get no extra parameter | Planejado — `networks without a documented account chooser get no extra parameter`. |
+| 85 | any value other than the exact flag is ignored | Planejado — `any value other than the exact flag is ignored`. |
+| 100 | restarting from switch account discards the identities of the first login | Planejado — `restarting from switch account discards the identities of the first login`. |
+| 120 | switching account on a form network returns to its empty form step | Fora do escopo — Bluesky e Mastodon são redes excluídas. |
+| 135 | mastodon forces a new login on the instance only when switching account | Fora do escopo — rede excluída (Mastodon). |
+| 151 | the confirmation page links switch account to the start route with the same context | Planejado — `the confirmation page links switch account to the start route with the same context`. |
+| 164 | switch account is offered only while there is an account to confirm | Planejado — `switch account is offered only while there is an account to confirm`. |
+| 172 | google connects ask only for their own scopes, never the ones granted to other features of the same app | Planejado — `google connects ask only for their own scopes, never the ones granted to other features of the same app`. |
+
+### `tests/Feature/Social/TelegramConnectionTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/TelegramConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 55 | issues a signed connect code carrying the workspace | Planejado — `issues a signed connect code carrying the workspace`. |
+| 69 | links the channel when the webhook receives a matching /connect | Planejado — `links the channel when the webhook receives a matching /connect`. |
+| 90 | stores the channel photo as the account avatar on connect | Planejado — `stores the channel photo as the account avatar on connect`. |
+| 110 | links a private channel that has no username | Planejado — `links a private channel that has no username`. |
+| 125 | connects a second telegram channel alongside the first | Planejado — `connects a second telegram channel alongside the first`. |
+| 145 | reconnects an existing telegram channel | Planejado — `reconnects an existing telegram channel`. |
+| 165 | issues a connect code that carries the reconnect card | Planejado — `issues a connect code that carries the reconnect card`. |
+| 178 | keeps the reconnect card on its own chat when a different channel posts the code | Planejado — `keeps the reconnect card on its own chat when a different channel posts the code`. |
+| 203 | lets the user retry in the right chat with the same code | Planejado — `lets the user retry in the right chat with the same code`. |
+| 226 | reconnects the card when its own chat posts the code | Planejado — `reconnects the card when its own chat posts the code`. |
+| 246 | consumes the code once so it cannot be replayed for another chat | Planejado — `consumes the code once so it cannot be replayed for another chat`. |
+| 264 | stores reaction counts on the matching post from a reaction update | Fora do escopo — reações de posts e analytics, etapas 4–6. |
+| 290 | does not store reactions on a post from a different channel with the same message id | Fora do escopo — reações de posts e analytics, etapas 4–6. |
+| 316 | labels custom emoji reactions with a fallback | Fora do escopo — reações de posts e analytics, etapas 4–6. |
+| 339 | connects without an avatar when the channel has no photo | Planejado — `connects without an avatar when the channel has no photo`. |
+| 356 | rejects the webhook without the secret token | Planejado — `rejects the webhook without the secret token`. |
+| 363 | ignores the webhook for a tampered or expired code | Planejado — `ignores the webhook for a tampered or expired code`. |
+| 377 | broadcasts to the workspace with the nonce when a channel connects | Planejado — `broadcasts to the workspace with the nonce when a channel connects`. |
+| 397 | does not broadcast when the code is tampered or already used | Planejado — `does not broadcast when the code is tampered or already used`. |
+| 407 | verifies a connected telegram account via getChat | Planejado — `verifies a connected telegram account via getChat`. |
+| 419 | throws TokenExpiredException when getChat reports the chat is no longer reachable | Planejado — `throws TokenExpiredException when getChat reports the chat is no longer reachable`. |
+| 437 | throws PlatformUnavailableException when getChat fails transiently | Planejado — `throws PlatformUnavailableException when getChat fails transiently`. |
+| 450 | throws PlatformUnavailableException, not TokenExpiredException, when the shared bot token is rejected | Planejado — `throws PlatformUnavailableException, not TokenExpiredException, when the shared bot token is rejected`. |
+| 466 | registers the webhook via the artisan command | Planejado — `registers the webhook via the artisan command`. |
+| 480 | reports a busy connect instead of letting the webhook fail | Planejado — `reports a busy connect instead of letting the webhook fail`. |
+| 505 | telegram connection uses source telegram | Planejado — `telegram connection uses source telegram`. |
+| 527 | a telegram reconnect does not dispatch connected | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 546 | a telegram connection still succeeds when tracking it fails | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 563 | a telegram connection does not dispatch connected when PostHog is disabled | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+
+### `tests/Feature/Social/ThreadsControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ThreadsConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 24 | threads connect redirects to oauth | Planejado — `threads connect redirects to oauth`. |
+| 40 | threads oauth callback creates account | Planejado — `threads oauth callback creates account`. |
+| 83 | threads callback fails with invalid state | Planejado — `threads callback fails with invalid state`. |
+| 104 | threads callback fails with expired session | Planejado — `threads callback fails with expired session`. |
+| 117 | user can connect multiple threads accounts | Planejado — `user can connect multiple threads accounts`. |
+| 158 | threads callback handles token exchange failure | Planejado — `threads callback handles token exchange failure`. |
+| 183 | threads callback fails the connect when the long-lived token exchange fails | Planejado — `threads callback fails the connect when the long-lived token exchange fails`. |
+| 216 | threads callback records a 60-day expiry when the long-lived exchange omits expires_in | Planejado — `threads callback records a 60-day expiry when the long-lived exchange omits expires_in`. |
+| 255 | threads callback reconnects the original card | Planejado — `threads callback reconnects the original card`. |
+| 303 | threads reconnect that authorizes another account says so instead of connecting | Planejado — `threads reconnect that authorizes another account says so instead of connecting`. |
+| 348 | threads connect asks for the scopes the install configures | Planejado — `threads connect asks for the scopes the install configures`. |
+
+### `tests/Feature/Social/TikTokControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/TikTokConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 26 | tiktok authorize url disables auto auth | Planejado — `tiktok authorize url disables auto auth`. |
+| 34 | tiktok authorize url carries the default scopes | Planejado — `tiktok authorize url carries the default scopes`. |
+| 77 | tiktok connect requests scopes from config | Planejado — `tiktok connect requests scopes from config`. |
+| 87 | tiktok connect redirects to oauth provider | Planejado — `tiktok connect redirects to oauth provider`. |
+| 107 | tiktok oauth callback creates account | Planejado — `tiktok oauth callback creates account`. |
+| 143 | tiktok connects using only the profile fields allowed by the token | Planejado — `tiktok connects using only the profile fields allowed by the token`. |
+| 185 | tiktok callback fails with expired session | Planejado — `tiktok callback fails with expired session`. |
+| 195 | user can connect multiple tiktok accounts | Planejado — `user can connect multiple tiktok accounts`. |
+| 230 | tiktok callback handles oauth errors gracefully | Planejado — `tiktok callback handles oauth errors gracefully`. |
+| 248 | tiktok connect carries a reconnect id into the session | Planejado — `tiktok connect carries a reconnect id into the session`. |
+| 271 | tiktok callback reconnects the original card | Planejado — `tiktok callback reconnects the original card`. |
+| 311 | tiktok reconnect that authorizes another account says so instead of connecting | Planejado — `tiktok reconnect that authorizes another account says so instead of connecting`. |
+
+### `tests/Feature/Social/XControllerTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 31 | x authorize url uses the current host and pkce | Fora do escopo — rede explicitamente excluída. |
+| 40 | x connect redirects to oauth provider | Fora do escopo — rede explicitamente excluída. |
+| 60 | x oauth callback creates account | Fora do escopo — rede explicitamente excluída. |
+| 98 | x oauth callback stores the subscription tier | Fora do escopo — rede explicitamente excluída. |
+| 125 | x callback fails with expired session | Fora do escopo — rede explicitamente excluída. |
+| 139 | user can connect multiple x accounts | Fora do escopo — rede explicitamente excluída. |
+| 170 | x callback reconnects the original card | Fora do escopo — rede explicitamente excluída. |
+| 205 | x callback handles oauth errors gracefully | Fora do escopo — rede explicitamente excluída. |
+| 222 | x reconnect that authorizes another account says so | Fora do escopo — rede explicitamente excluída. |
+
+### `tests/Feature/Social/YouTubeControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/YouTubeConnection.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 22 | youtube authorize url offers the account chooser | Planejado — `youtube authorize url offers the account chooser`. |
+| 30 | youtube connect redirects to oauth provider | Planejado — `youtube connect redirects to oauth provider`. |
+| 53 | youtube oauth callback creates account with single channel | Planejado — `youtube oauth callback creates account with single channel`. |
+| 105 | youtube offers every channel google returns and connects the one picked | Planejado — `youtube offers every channel google returns and connects the one picked`. |
+| 156 | youtube callback fails when no channels found | Planejado — `youtube callback fails when no channels found`. |
+| 184 | youtube callback fails with expired session | Planejado — `youtube callback fails with expired session`. |
+| 194 | user can connect multiple youtube accounts | Planejado — `user can connect multiple youtube accounts`. |
+| 239 | youtube callback handles oauth errors gracefully | Planejado — `youtube callback handles oauth errors gracefully`. |
+| 256 | youtube reconnect keeps the original card for a single channel | Planejado — `youtube reconnect keeps the original card for a single channel`. |
+| 303 | youtube reconnect shows channel_not_found when the channel is missing | Planejado — `youtube reconnect shows channel_not_found when the channel is missing`. |
+| 344 | youtube reconnect narrows a multi channel response to its own card | Planejado — `youtube reconnect narrows a multi channel response to its own card`. |
+| 394 | youtube skips an already connected channel and takes the next one | Planejado — `youtube skips an already connected channel and takes the next one`. |
+
+### `tests/Feature/Channels/ChannelDefaultsTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ChannelSettings.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 12 | the posting schedule casts to and from JSON | Planejado — `the posting schedule casts to and from JSON`. |
+| 27 | a channel without a schedule reads null | Planejado — `a channel without a schedule reads null`. |
+| 48 | a new channel takes the connecting user time zone, goal 3 and a generated schedule | Planejado — `a new channel takes the connecting user time zone, goal 3 and a generated schedule`. |
+| 60 | without an authenticated user the workspace owner time zone is used | Planejado — `without an authenticated user the workspace owner time zone is used`. |
+| 66 | a new channel takes the canonical zone of a connecting user stored with a legacy alias | Planejado — `a new channel takes the canonical zone of a connecting user stored with a legacy alias`. |
+| 73 | reconnecting keeps a customized schedule, goal and time zone | Planejado — `reconnecting keeps a customized schedule, goal and time zone`. |
+| 89 | the telegram connected broadcast carries the account id and created flag | Planejado — `the telegram connected broadcast carries the account id and created flag`. |
+
+### `tests/Feature/Channels/ChannelGridTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 61 | the grid lists published feed posts and reels newest first, without stories | Fora do escopo — grade de posts publicados, etapa 4. |
+| 100 | a single feed video is shown as a reel and a post without media has no cover | Fora do escopo — grade de posts publicados, etapa 4. |
+| 114 | the grid only shows the requested channel | Fora do escopo — grade de posts publicados, etapa 4. |
+| 130 | instagram through facebook has a grid too | Fora do escopo — grade de posts publicados, etapa 4. |
+| 142 | channels of other networks have no grid | Fora do escopo — grade de posts publicados, etapa 4. |
+| 157 | a channel from another workspace is not found | Fora do escopo — grade de posts publicados, etapa 4. |
+| 165 | guests are sent to login | Fora do escopo — grade de posts publicados, etapa 4. |
+| 170 | members whose posts need approval can view the grid | Fora do escopo — grade de posts publicados, etapa 4. |
+| 176 | the grid page size comes from the pagination config | Fora do escopo — grade de posts publicados, etapa 4. |
+| 192 | the grid query count does not grow with the number of posts | Fora do escopo — grade de posts publicados, etapa 4. |
+
+### `tests/Feature/Channels/ChannelPauseRemovedTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialChannels.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 8 | the channel toggle routes no longer exist | Planejado — `the channel toggle routes no longer exist`. |
+| 13 | the MCP server no longer registers a toggle tool | Planejado — `the MCP server no longer registers a toggle tool`. |
+
+### `tests/Feature/Channels/ChannelPostingScheduleTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ChannelSettings.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 32 | the settings page renders the channel, schedule, time zones and other channels | Planejado — `the settings page renders the channel, schedule, time zones and other channels`. |
+| 52 | members cannot open channel settings | Planejado — `members cannot open channel settings`. |
+| 61 | updating saves time zone, goal and schedule | Planejado — `updating saves time zone, goal and schedule`. |
+| 74 | update rejects invalid input and saves nothing | Planejado — `update rejects invalid input and saves nothing`. |
+| 91 | generate from a goal saves the goal and a matching schedule | Planejado — `generate from a goal saves the goal and a matching schedule`. |
+| 100 | an owner without app access can still generate during onboarding | Planejado — `an owner without app access can still generate during onboarding`. |
+| 115 | an owner without app access cannot update or copy a schedule | Planejado — `an owner without app access cannot update or copy a schedule`. |
+| 133 | generate recommended without a goal uses three | Planejado — `generate recommended without a goal uses three`. |
+| 143 | copy takes the schedule but not the time zone | Planejado — `copy takes the schedule but not the time zone`. |
+| 159 | copying from a channel without a schedule is rejected and keeps the target | Planejado — `copying from a channel without a schedule is rejected and keeps the target`. |
+| 171 | another workspace channel is not found as target or copy source | Planejado — `another workspace channel is not found as target or copy source`. |
+| 185 | the same time on different days is accepted | Planejado — `the same time on different days is accepted`. |
+| 195 | a duplicate time within one day is rejected even when other days share it | Planejado — `a duplicate time within one day is rejected even when other days share it`. |
+| 207 | a busy queue fails the schedule update, saves nothing and keeps the queued times | Fora do escopo — efeito ou lock sobre a fila de posts, etapa 4. |
+| 231 | a busy queue fails generate and copy without touching the schedule | Fora do escopo — efeito ou lock sobre a fila de posts, etapa 4. |
+| 258 | a time zone change saves the zone and moves queued posts together | Fora do escopo — efeito ou lock sobre a fila de posts, etapa 4. |
+| 280 | members without admin rights cannot change, generate or copy a schedule | Planejado — `members without admin rights cannot change, generate or copy a schedule`. |
+| 302 | a time zone change keeps the instant of a post with a custom time | Fora do escopo — efeito ou lock sobre a fila de posts, etapa 4. |
+
+### `tests/Feature/Channels/ChannelRoutesTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialChannels.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 19 | admins see the channel list of the current workspace only | Planejado — `admins see the channel list of the current workspace only`. |
+| 33 | members cannot open the channel list | Planejado — `members cannot open the channel list`. |
+| 43 | channel pages render publish and insights for the current workspace | Fora do escopo — rotas de publicação e analytics, etapas 4–6. |
+| 62 | channel pages of another workspace are not found | Fora do escopo — rotas de publicação e analytics, etapas 4–6. Isolamento das configurações é coberto em ChannelPostingScheduleTest. |
+| 70 | disconnect refuses another workspace channel | Planejado — `disconnect refuses another workspace channel`. |
+
+### `tests/Feature/Channels/DisconnectChannelPostsTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/SocialChannels.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 61 | disconnecting deletes every post of the channel, whatever its status or origin, with its media | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 96 | disconnecting deletes a post waiting for a network limit, so no retry runs for it | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 111 | disconnecting leaves other channels and other workspaces alone | Planejado — `disconnecting leaves other channels and other workspaces alone`. |
+| 128 | disconnecting prunes the google business image of a post still waiting for review | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 143 | reconnecting the same identity imports its posts again without duplicates | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 176 | a disconnect that fails to delete the channel keeps its posts, media and images | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 194 | a disconnect waits for the channel queue lock and changes nothing while a save holds it | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 213 | disconnecting tracks social_account.disconnected with reason removed | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+| 242 | disconnecting tracks nothing when PostHog is disabled | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 253 | disconnecting still succeeds when tracking it fails | Fora do escopo — telemetria de produto específica do TryPost, escopo de analytics. |
+| 263 | a disconnect refused by a busy queue tracks nothing and shows the error | Fora do escopo — remoção/reimportação de posts ou lock da fila, etapas 4–6. |
+
+### `tests/Feature/Channels/ReorderChannelsTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/ChannelReorder.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 57 | reorder persists the new order and both the sidebar and settings list follow it | Planejado — `reorder persists the new order and both the sidebar and settings list follow it`. |
+| 80 | reorder rejects a stale id list and changes nothing | Planejado — `reorder rejects a stale id list and changes nothing`. |
+| 101 | reorder requires a list of ids | Planejado — `reorder requires a list of ids`. |
+| 115 | only members who manage channels can reorder them | Planejado — `only members who manage channels can reorder them`. |
+| 125 | a new channel is appended after the workspace channels | Planejado — `a new channel is appended after the workspace channels`. |
+| 139 | reconnecting a channel keeps its position | Planejado — `reconnecting a channel keeps its position`. |
+| 154 | the global scope orders every list by position, then created_at and id | Planejado — `the global scope orders every list by position, then created_at and id`. |
+| 167 | the global scope does not break aggregates, grouping, distinct or relation sub-queries | Planejado — `the global scope does not break aggregates, grouping, distinct or relation sub-queries`. |
+
+### `tests/Feature/SocialAccount/NetworkUniquenessTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/SocialNetworkUniqueness.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 34 | allows a second account of the same network | Planejado — `allows a second account of the same network`. |
+| 51 | allows both variants of a network side by side | Planejado — `allows both variants of a network side by side`. |
+| 68 | allows different networks in the same workspace | Planejado — `allows different networks in the same workspace`. |
+| 84 | allows the same network in different workspaces | Existente — `social-schema.test.ts`, `allows the same identity in two workspaces`. |
+| 102 | reconnecting the same account via updateOrCreate is allowed | Planejado — `reconnecting the same account via updateOrCreate is allowed`. |
+| 119 | the same workspace platform identity cannot be stored twice | Existente — `social-schema.test.ts`, `rejects the same identity twice in one workspace`. |
+| 134 | connectIdentity refuses to repoint the reconnect target at another identity | Planejado — `connectIdentity refuses to repoint the reconnect target at another identity`. |
+| 156 | connectIdentity keeps posts on the card when a stray identity is authorized | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 182 | connectIdentity still reconnects the same identity across a network variant | Planejado — `connectIdentity still reconnects the same identity across a network variant`. |
+| 204 | connectIdentity reconnect throws when the new identity is already taken | Planejado — `connectIdentity reconnect throws when the new identity is already taken`. |
+| 227 | connectIdentity ignores a reconnect target from another network | Planejado — `connectIdentity ignores a reconnect target from another network`. |
+| 252 | the observer leaves a missing platform to the database instead of a type error | Planejado — `the observer leaves a missing platform to the database instead of a type error`. |
+| 269 | connectIdentity serializes connects on the same network | Planejado — `connectIdentity serializes connects on the same network`. |
+| 294 | connectIdentity does not serialize connects on different networks | Planejado — `connectIdentity does not serialize connects on different networks`. |
+| 313 | connectIdentity releases the lock so the next connect proceeds | Planejado — `connectIdentity releases the lock so the next connect proceeds`. |
+| 332 | reconnecting through the other variant moves pending posts onto the new platform | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 363 | a variant move leaves a published post on the platform it really published to | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 386 | a variant move resets a content type the new platform cannot publish | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 411 | reconnecting the same variant leaves pending posts untouched | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 439 | a variant move carries a retrying post, which still has a publish ahead of it | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 467 | a variant move leaves a failed post on the platform it failed against | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 490 | reconnecting across a network variant moves only the posts still waiting to publish | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 516 | an instagram login account without a stored account id is not matched across variants and asks instagram nothing | Planejado — `an instagram login account without a stored account id is not matched across variants and asks instagram nothing`. |
+| 525 | reconnecting through facebook carries the card analytics over to the new identity | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+| 570 | a card moved onto an identity it was connected as before takes that sync history back | Fora do escopo — efeito sobre posts, métricas ou importação, etapas 4–6. A identidade é coberta pelos demais casos. |
+
+### `tests/Unit/Socialite/InstagramProviderTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/InstagramAdapter.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 13 | instagram provider has correct scopes | Existente — `InstagramAdapter.test.ts`, `authorizes direct Instagram Login with all five scopes`. |
+| 25 | instagram provider has correct token url | Existente — `InstagramAdapter.test.ts`, `exchanges the code and returns the professional identity and granted scopes`. |
+| 36 | instagram provider generates correct token fields | Existente — mesmo teste, verifica todos os campos do formulário. |
+| 53 | instagram provider maps user to object correctly | Existente — mesmo teste, verifica usuário, nome, avatar e ambos os IDs; o ID profissional é a identidade canônica do Plunk. |
+| 74 | instagram provider maps user without name uses username | Traduzido — `InstagramAdapter.test.ts`, `uses the username as the display name when the Instagram profile has no name`. |
+| 90 | instagram provider reports the permissions the login granted as its scopes | Existente — `exchanges the code and returns the professional identity and granted scopes`, com os formatos plano e documentado. |
+| 107 | instagram provider asks for the professional account id with the profile | Existente — mesmo teste, verifica endpoint, token, campos e os dois IDs. |
+
+### `tests/Unit/Social/Meta/GraphPaginatorTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/MetaGraphPaginator.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 12 | graph paginator returns a single page when there is no paging.next | Parcial — `InstagramFacebookPagination.test.ts`, `returns the only page when there is no continuation`; falta fluxo Facebook. |
+| 36 | graph paginator follows paging.next until exhausted | Parcial — `InstagramFacebookPagination.test.ts`, `follows continuations even when the first page is empty`; falta fluxo Facebook. |
+| 80 | graph paginator collects authorized page when first response is empty | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
+| 108 | graph paginator throws when a later request fails after earlier pages succeeded | Parcial — `InstagramFacebookPagination.test.ts`, `rejects an HTTP failure on the first or later page`; falta fluxo Facebook. |
+| 137 | graph paginator throws when the first request fails | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
+| 151 | graph paginator throws when the first request cannot connect | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a connection failure on the first or later page`; falta fluxo Facebook. |
+| 164 | graph paginator throws when a later request cannot connect | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
+| 196 | graph paginator keeps the token out of the logged connection error | Coberto no fluxo Instagram — mesmo teste verifica erro público sem token; registro de erro no paginador não se aplica, pois ele não registra a exceção de conexão. Fluxo Facebook pertence à etapa 2. |
+| 214 | graph paginator stops when paging.next is not a usable string | Parcial — `InstagramFacebookPagination.test.ts`, `stops when paging.next is not a usable string`; passou na suíte direcionada; falta fluxo Facebook. |
+| 236 | graph paginator throws when paging.next repeats after pages were fetched | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a repeated cursor instead of returning an incomplete list`; falta fluxo Facebook. |
+| 271 | graph paginator throws when paging.next points to another host | Parcial — `InstagramFacebookPagination.test.ts`, `rejects an off-host continuation without sending it credentials`; falta fluxo Facebook. |
+| 294 | graph paginator throws when the safety page ceiling is reached | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a walk that exceeds the continuation limit`; falta fluxo Facebook. |
+
+### `tests/Unit/Social/Meta/ManagedPagesTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/MetaManagedPages.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 34 | business portfolio pages are found when me/accounts is empty | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `finds pages in a business portfolio when me/accounts is empty`; falta o contrato comum para Facebook. |
+| 52 | a page listed in both me/accounts and a portfolio is returned once, keeping its user token | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `keeps the direct page token when the same page appears in a portfolio`; falta o contrato comum para Facebook. |
+| 70 | a page reached with a token wins over the same page reached without one | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `prefers a portfolio token over a direct page without one`; falta o contrato comum para Facebook. |
+| 89 | every page meta lists is returned, token or not | Coberto — `MetaManagedPageList.test.ts`, `returns every listed page, including pages without a token`. |
+| 107 | only the pages carrying a token are publishable | Coberto — `MetaManagedPageList.test.ts`, `only offers pages carrying a nonempty token for publishing`; o fluxo Instagram também testa a seleção. |
+| 117 | a login meta reports as refusing business_management never touches the portfolio edges | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `does not request portfolio edges without business_management`; falta o contrato comum para Facebook. |
+| 133 | a refused portfolio index says nothing about the pages behind it | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `reports an incomplete walk when the portfolio index rejects with code 200`; falta contrato comum Facebook. |
+| 149 | a throttled portfolio index leaves the walk unable to vouch for itself | Coberto no fluxo Instagram — mesmo teste com código 4; falta contrato comum Facebook. |
+| 165 | the walk gives up on time rather than outliving the request | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `stops the portfolio walk at the deadline while retaining the direct page`; falta contrato comum Facebook. |
+| 183 | a refused single edge is an answer about that edge, and leaves the walk complete | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `treats a refused portfolio edge as complete when no matching page remains`; falta contrato comum Facebook. |
+| 201 | a continuation cut short keeps the pages it already read | Coberto no fluxo Instagram — `retains pages already read from a portfolio edge when its continuation fails` e `reports an incomplete walk when a continuation fails after a retained page is filtered out`; contrato Facebook pertence à etapa 2. |
+| 225 | the cursor budget counts requests, not edges | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`; falta contrato comum Facebook. |
+| 245 | a throttled portfolio edge keeps the pages it has and admits it is incomplete | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete`; falta contrato comum Facebook. |
+| 263 | an upstream failure listing portfolios keeps the me/accounts pages | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks an upstream portfolio index failure incomplete`; falta contrato comum Facebook. |
+| 277 | a failing me/accounts still aborts instead of reporting no pages | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `aborts when the direct page list fails`; falta o contrato comum para Facebook. |
+| 285 | pages spread across several portfolios are all collected | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`; falta o contrato comum para Facebook. |
+| 307 | a paginated portfolio edge is followed to the end | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `follows a paginated portfolio edge and keeps every page`; falta contrato comum para Facebook. |
+| 328 | a cursor that fails after the first page keeps that page and admits it is incomplete | Coberto no fluxo Instagram — teste de retenção e `reports an incomplete walk when a continuation fails after a retained page is filtered out`; contrato Facebook pertence à etapa 2. |
+| 347 | a portfolio entry without an id is skipped | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `skips portfolio entries without a valid id`; falta o contrato comum para Facebook. |
+| 363 | more portfolios than the walk reads is an incomplete walk, not a failed one | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `marks a portfolio index with another page incomplete while retaining pages read`; falta contrato comum Facebook. |
+| 381 | the portfolio list is read in one request, never paginated | Parcial — `InstagramFacebookManagedPages.test.ts`, `reads the portfolio index only once even when Meta supplies a continuation`; falta contrato compartilhado e Facebook. |
+| 398 | portfolio edges are read concurrently rather than one after another | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `reads portfolio edges concurrently in rounds of at most twenty`; falta contrato comum Facebook. |
+| 411 | pages from every round survive the merge, not just the first | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`; falta o contrato comum para Facebook. |
+| 434 | a portfolio edge paging off-host never gets the token | Parcial — `InstagramFacebookManagedPages.test.ts`, `stops an off-host portfolio cursor and keeps the page already read`; falta contrato compartilhado Facebook. |
+| 450 | an off-host cursor stops the edge instead of re-reading it | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `marks an off-host portfolio continuation incomplete while keeping earlier pages`; falta contrato comum Facebook. |
+| 472 | the cursor budget stops a walk that would never end | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`. |
+| 491 | the deadline stops me/accounts from paginating forever | Coberto — `InstagramFacebookPagination.test.ts`, `stops the direct page walk at its deadline before requesting a continuation`. |
+| 504 | a pages-api throttle on a user token is a throttle, not an answer | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete` com código 32; falta contrato comum Facebook. |
+
+### `tests/Feature/Parity/ChannelPermissionsParityTest.php`
+
+Destino planejado `apps/api/src/__tests__/integration/SocialChannelsParity.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 35 | a channel without the publish scope cannot schedule on the web, api and mcp, and the refusal names the network | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 51 | a channel without the publish scope still saves a draft on the web, api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 63 | publishing a stored post on a channel without the publish scope is refused before anything goes out | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 73 | scheduling to several channels refuses only the one that lacks the publish scope, naming its destination | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 90 | a channel missing only analytics scopes still schedules on the web, api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 106 | the web composer refuses only the channel that lacks the publish scope, on its own destination | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 122 | a thread on a channel without the replies scope is refused on its replies on the web, api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 140 | a member who cannot reconnect the channel is told an admin needs to, on the web and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 158 | publishing now or rescheduling a post on a channel without the publish scope is refused and leaves it as it was | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 175 | a member creating a post on a channel without the publish scope is told an admin needs to reconnect it | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 187 | adding a post on a channel without the publish scope to the queue is refused and leaves it a draft | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 201 | a member whose posts need approval is told an admin needs to reconnect the channel, and no request goes to approval | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 215 | publishing a reel with a cover now on the web, on a channel without the cover scopes, is refused and leaves it a draft | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 225 | reordering a queue holding a reel with a cover, on a channel without the cover scopes, is refused and moves nothing | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 279 | a reel with a cover on a channel without the cover scopes is refused on its media on the web, api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 292 | a reel with a cover on a channel without the cover scopes still saves a draft | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 309 | publishing a stored reel with a cover on a channel without the cover scopes is refused before anything goes out | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 319 | a member who cannot reconnect the channel is told an admin needs to when publishing a stored reel with a cover | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 329 | approving a reel with a cover on a channel without the cover scopes is refused on its media on the web, api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 351 | attaching media to a scheduled reel with a cover on a channel without the cover scopes is refused on the api and mcp | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 367 | a scheduled reel with a cover on a channel without the cover scopes cannot change | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 375 | with the reel cover turned off, a reel with a cover schedules on the web, api and mcp and saves without its cover | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 390 | a reel with a cover on a channel granted the cover scopes schedules on the web, api and mcp and keeps its cover | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 405 | rescheduling a reel with a cover on a channel without the cover scopes is refused and leaves it as it was | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 419 | adding a reel with a cover on a channel without the cover scopes to the queue is refused and leaves it a draft | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+| 433 | an approver who cannot reconnect the channel is told an admin needs to when approving a reel with a cover | Fora do escopo — publicação, fila, aprovação ou composer nas etapas 4–6. A disponibilidade dos escopos entra nas suítes de permissões e lista. |
+
+### `tests/Feature/Parity/ChannelsParityTest.php`
+
+Destino planejado `apps/api/src/__tests__/integration/SocialChannelsParity.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 29 | listing channels returns the same accounts on the api and mcp, including timezone and posting_goal | Planejado — `listing channels returns the same accounts on the api and mcp, including timezone and posting_goal`. |
+| 47 | the api and mcp list what a channel cannot do until it is reconnected | Planejado — `the api and mcp list what a channel cannot do until it is reconnected`. |
+| 61 | the api exposes exactly the channel list, boards, instagram audio, discord channels, insights, posting schedule and queue routes | Fora do escopo — rede excluída (Discord). |
+| 74 | pinterest boards refuse a non pinterest account differently on the web, api and mcp | Planejado — `pinterest boards refuse a non pinterest account differently on the web, api and mcp`. |
+| 83 | pinterest boards of another workspace are refused on the api and mcp | Planejado — `pinterest boards of another workspace are refused on the api and mcp`. |
+| 91 | discord channels degrade to an empty list on the web but fail on the api and mcp when discord is unavailable | Fora do escopo — rede excluída (Discord). |
+| 104 | discord channels return the same list on the web, api and mcp | Fora do escopo — rede excluída (Discord). |
+| 116 | discord mentions are a web-only route with no api counterpart | Fora do escopo — rede excluída (Discord). |
+| 121 | creating a pinterest board works the same on the web, api and mcp and refreshes the cached boards | Planejado — `creating a pinterest board works the same on the web, api and mcp and refreshes the cached boards`. |
+| 149 | pinterest board creation failures get the web message on the api and mcp | Planejado — `pinterest board creation failures get the web message on the api and mcp`. |
+| 166 | pinterest board creation refuses the same names and accounts on the web, api and mcp without calling pinterest | Planejado — `pinterest board creation refuses the same names and accounts on the web, api and mcp without calling pinterest`. |
+| 190 | instagram audio search and details return the same tracks on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 209 | instagram audio asks an account connected without facebook to link it on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 223 | instagram audio says the lookup failed when instagram does not answer on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 238 | instagram audio says the lookup failed for a removed track on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 250 | instagram audio refuses an account of another network on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 267 | instagram audio lookups of another workspace are refused on the api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 278 | instagram audio refuses lookups past the workspace allowance on the api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+| 298 | instagram audio refuses an id that is not a number and a search that is too long on the web, api and mcp | Fora do escopo — recurso do composer, etapa 4–6. |
+
+### `tests/Browser/ChannelGridTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 54 | an instagram channel offers the grid view and the grid lays posts out in three columns | Fora do escopo — grade de posts publicados, etapa 4. |
+| 102 | the grid sits under the shared channel header, which stays put while the grid scrolls | Fora do escopo — grade de posts publicados, etapa 4. |
+| 139 | the grid keeps the schedule view switch and the new post button | Fora do escopo — grade de posts publicados, etapa 4. |
+| 169 | clicking a carousel tile opens its media in the lightbox | Fora do escopo — grade de posts publicados, etapa 4. |
+| 188 | the grid tooltip shows the sent time in the user zone, not the browser zone | Fora do escopo — grade de posts publicados, etapa 4. |
+| 205 | the grid links to the channel board | Fora do escopo — grade de posts publicados, etapa 4. |
+| 219 | a reel with an uploaded cover shows that cover on the grid, and one with a picked frame shows the frame | Fora do escopo — grade de posts publicados, etapa 4. |
+
+### `tests/Browser/ChannelInsightsTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 96 | a range preset reloads the page with that range and keeps the table state | Fora do escopo — tela de analytics, etapas 4–6. |
+| 109 | finishing the import refreshes the available metrics and the publication table | Fora do escopo — tela de analytics, etapas 4–6. |
+| 139 | the channel header exports this channel and rows open the post details or the network post | Fora do escopo — tela de analytics, etapas 4–6. |
+| 163 | a publication with a TryPost post opens the post details on the insights page | Fora do escopo — tela de analytics, etapas 4–6. |
+| 184 | the post details opened from insights copy the link of the sent post | Fora do escopo — tela de analytics, etapas 4–6. |
+| 208 | the post details opened from insights share the link of the sent post in a new post | Fora do escopo — tela de analytics, etapas 4–6. |
+| 230 | the post details of a sent post without a link offer no share or copy link | Fora do escopo — tela de analytics, etapas 4–6. |
+| 251 | on a phone the channel insights range presets collapse into a dropdown | Fora do escopo — tela de analytics, etapas 4–6. |
+| 270 | the channel insights header sticks under the channel header with a divider like the workspace insights | Fora do escopo — tela de analytics, etapas 4–6. |
+| 285 | the per post table shows ten posts per page with numbered pages kept in the url | Fora do escopo — tela de analytics, etapas 4–6. |
+| 325 | reels, stories and videos show the content type badge with its icon, other types show none | Fora do escopo — tela de analytics, etapas 4–6. |
+| 350 | the per post table shows the post media from our bucket, a video by its cover frame | Fora do escopo — tela de analytics, etapas 4–6. |
+| 369 | a channel without the insights permission is told above its report how to grant it | Fora do escopo — tela de analytics, etapas 4–6. |
+| 380 | a channel with every permission shows no permission notice | Fora do escopo — tela de analytics, etapas 4–6. |
+| 387 | a member is told an admin needs to grant the insights permission, with no link | Fora do escopo — tela de analytics, etapas 4–6. |
+| 399 | a channel missing only the publish scope shows no insights notice | Fora do escopo — tela de analytics, etapas 4–6. |
+
+### `tests/Browser/ChannelInsightsFiltersTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 73 | the post type filter lists this platform types and narrows the URL and the totals | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 100 | history navigation re-syncs the label filter with the page | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 122 | on a phone both filters show only their icon and chevron | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 135 | the post type filter search matches each word typed in any order and ignores case | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 148 | a YouTube channel shows no post type filter and no type tag | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 163 | a channel without the post type filter keeps the type tag | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 181 | a TikTok channel keeps the post type filter but shows no type tag | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 193 | the post type filter leaves a gap between the search and the first type | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 203 | a type already in the URL keeps the post type filter on a network without it so it can be cleared | Fora do escopo — filtros de analytics, etapas 4–6. |
+
+### `tests/Browser/ChannelMediaIssueTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 16 | an Instagram media warning links to the network limits | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 59 | Instagram feed has no global aspect control and asks to adjust unsupported images | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 78 | Facebook has no aspect ratio selector and accepts an image of any ratio | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 93 | saving an Instagram post stores no global aspect ratio | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 117 | Instagram original preview falls back to square when image dimensions are unavailable | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 128 | supported Instagram original image keeps its own aspect and can publish | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 141 | Instagram image adjustment offers supported crop presets and clears the original warning | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 163 | Instagram image editor saves alt text on the selected slide | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 190 | appearance filter saves a new image without cropping its original dimensions | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 228 | a media ratio warning names the destination with the same message the server returns | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 255 | an Instagram feed post without media shows the inline warning once, under the post type | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 304 | a thread reply says why its media is refused | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 326 | a warning about the post's media as a whole shows once, above the editor | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 344 | every network says why its media is refused inside its card | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+| 380 | a post type that takes no media says so once, above the editor | Fora do escopo — validação de mídia no composer, etapas 4–6. |
+
+### `tests/Browser/ChannelMetricsCardTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 93 | the metrics card loads after the page and opens on content impact | Fora do escopo — métricas de canal, etapas 4–6. |
+| 134 | the card shows a skeleton while the series reloads for a new range | Fora do escopo — métricas de canal, etapas 4–6. |
+| 156 | the metric menu lists the channel metrics and switches the chart to one metric | Fora do escopo — métricas de canal, etapas 4–6. |
+| 185 | the follower growth rate preset draws the last twelve months and ignores the filters | Fora do escopo — métricas de canal, etapas 4–6. |
+| 207 | presets swap the chart series and the selected preset and period survive a filter change | Fora do escopo — métricas de canal, etapas 4–6. |
+| 237 | a one-day range still draws the posts of that day | Fora do escopo — métricas de canal, etapas 4–6. |
+| 248 | the mode toggle shows the comparison period and both periods | Fora do escopo — métricas de canal, etapas 4–6. |
+| 270 | the insight banner reads the selected chart against the previous period | Fora do escopo — métricas de canal, etapas 4–6. |
+| 300 | on a phone the presets wrap and the mode toggle sits under the legend | Fora do escopo — métricas de canal, etapas 4–6. |
+| 322 | the column chooser hides and adds columns and remembers the choice | Fora do escopo — métricas de canal, etapas 4–6. |
+| 349 | columns kept in a shape the table cannot read fall back to the default ones | Fora do escopo — métricas de canal, etapas 4–6. |
+| 362 | a chart whose metrics have nothing in the previous period offers no comparison | Fora do escopo — métricas de canal, etapas 4–6. |
+| 386 | the axis prints each tick exactly, with the decimals a half step needs | Fora do escopo — métricas de canal, etapas 4–6. |
+| 404 | net new followers change by a count, never a percentage | Fora do escopo — métricas de canal, etapas 4–6. |
+| 416 | a metric shows no change when the previous period had none of it | Fora do escopo — métricas de canal, etapas 4–6. |
+| 436 | the channel chart shares the period the view shows: the previous one in Comparison, both in Both | Fora do escopo — métricas de canal, etapas 4–6. |
+| 455 | a wide legend in the Both view shrinks on the share card to leave the channel’s name its room | Fora do escopo — métricas de canal, etapas 4–6. |
+
+### `tests/Browser/ChannelPostingGoalTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelPostingGoal.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 155 | a newly created channel opens the goal flow and saves the chosen goal | Planejado — `a newly created channel opens the goal flow and saves the chosen goal`. |
+| 173 | a custom goal uses the stepper | Planejado — `a custom goal uses the stepper`. |
+| 188 | customize goes to the channel settings page | Planejado — `customize goes to the channel settings page`. |
+| 202 | the goal step matches the wide card layout with right-side radios | Planejado — `the goal step matches the wide card layout with right-side radios`. |
+| 228 | on a phone the goal step shows a full-width Next above the help | Planejado — `on a phone the goal step shows a full-width Next above the help`. |
+| 255 | on a phone the recommended step stacks Done, Customize and Change goal in full width | Planejado — `on a phone the recommended step stacks Done, Customize and Change goal in full width`. |
+| 281 | the recommended-time help opens above its trigger and links to the docs | Planejado — `the recommended-time help opens above its trigger and links to the docs`. |
+| 307 | the recommended step bolds the times, orders its footer and shows no success toast | Planejado — `the recommended step bolds the times, orders its footer and shows no success toast`. |
+| 332 | connecting a channel fires a confetti burst that cleans up after itself | Planejado — `connecting a channel fires a confetti burst that cleans up after itself`. |
+| 347 | confetti stays off when the user prefers reduced motion | Planejado — `confetti stays off when the user prefers reduced motion`. |
+
+### `tests/Browser/ChannelReorderTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelNavigation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 49 | the channels settings page lists channels without reordering them | Planejado — `the channels settings page lists channels without reordering them`. |
+| 63 | a sidebar channel can be moved with the keyboard | Planejado — `a sidebar channel can be moved with the keyboard`. |
+| 79 | a stale reorder is rolled back and reported | Planejado — `a stale reorder is rolled back and reported`. |
+
+### `tests/Browser/ChannelSettingsPageTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelSettings.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 54 | adding a weekday time, removing one and toggling a day persist | Planejado — `adding a weekday time, removing one and toggling a day persist`. |
+| 82 | the time zone and goal save from the page | Planejado — `the time zone and goal save from the page`. |
+| 101 | clear all, generate from goal and copy from another channel | Planejado — `clear all, generate from goal and copy from another channel`. |
+| 136 | the copy from channel search filters the list and a pick asks to confirm | Planejado — `the copy from channel search filters the list and a pick asks to confirm`. |
+| 169 | a fifth time on a day is blocked | Planejado — `a fifth time on a day is blocked`. |
+| 185 | a channel without a schedule shows the empty state | Planejado — `a channel without a schedule shows the empty state`. |
+| 196 | two rapid removes on different days both persist | Planejado — `two rapid removes on different days both persist`. |
+| 214 | meet my posting goal is disabled with a hint once the goal is met | Planejado — `meet my posting goal is disabled with a hint once the goal is met`. |
+| 241 | the schedule grid follows the week start and the 12-hour clock | Planejado — `the schedule grid follows the week start and the 12-hour clock`. |
+| 255 | the channel time zone picker suggests the browser time zone first | Planejado — `the channel time zone picker suggests the browser time zone first`. |
+| 267 | changing the time zone asks first and cancel and escape keep the old zone | Planejado — `changing the time zone asks first and cancel and escape keep the old zone`. |
+| 294 | confirming the time zone saves it and reflows the queue into the new zone slots | Planejado — `confirming the time zone saves it and reflows the queue into the new zone slots`; somente o reflow da fila pertence à etapa 4. |
+| 319 | on a phone the schedule stacks one day per row in week-start order without horizontal scroll | Planejado — `on a phone the schedule stacks one day per row in week-start order without horizontal scroll`. |
+| 343 | on a phone toggling a day, adding and removing a time persist | Planejado — `on a phone toggling a day, adding and removing a time persist`. |
+
+### `tests/Browser/ChannelsSettingsTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialChannelsSettings.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 24 | channels are listed one per row with settings and actions | Planejado — `channels are listed one per row with settings and actions`. |
+| 42 | disconnecting a channel asks for the translated disconnect keyword, not the handle | Planejado — `disconnecting a channel asks for the translated disconnect keyword, not the handle`. |
+| 73 | an empty workspace shows only the centered illustration with a connect button | Planejado — `an empty workspace shows only the centered illustration with a connect button`. |
+| 99 | a channel with a lost connection shows the disconnected dot in the list and the channel header | Planejado — `a channel with a lost connection shows the disconnected dot in the list and the channel header`. |
+| 124 | refresh connection in the disconnect dialog closes it instead of disconnecting | Planejado — `refresh connection in the disconnect dialog closes it instead of disconnecting`. |
+| 145 | the disconnect dialog shows the keyword with a copy button, like the other confirmations | Planejado — `the disconnect dialog shows the keyword with a copy button, like the other confirmations`. |
+| 173 | an instagram login channel offers to link a facebook page, which reconnects that card through facebook | Planejado — `an instagram login channel offers to link a facebook page, which reconnects that card through facebook`. |
+| 206 | each channel row shows its weekly posting goal without a popover, or a link to set one | Planejado — `each channel row shows its weekly posting goal without a popover, or a link to set one`. |
+| 228 | each channel row shows its time zone and posting times, and the list is searched and filtered by network | Planejado — `each channel row shows its time zone and posting times, and the list is searched and filtered by network`. |
+| 280 | the channels list loads its next page without repeating a channel | Planejado — `the channels list loads its next page without repeating a channel`. |
+| 299 | the settings cog and the actions menu of a channel row show a tooltip, and the menu still opens | Planejado — `the settings cog and the actions menu of a channel row show a tooltip, and the menu still opens`. |
+| 323 | a channel that lacks a permission a feature needs says so and offers to reconnect | Planejado — `a channel that lacks a permission a feature needs says so and offers to reconnect`. |
+| 345 | a channel that lost its connection says so instead of asking for new permissions | Planejado — `a channel that lost its connection says so instead of asking for new permissions`. |
+| 362 | on a phone a channel that needs new permissions offers its reconnect button under the row | Planejado — `on a phone a channel that needs new permissions offers its reconnect button under the row`. |
+
+### `tests/Browser/CommandPaletteTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelNavigation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 37 | the shortcut opens the palette and escape closes it | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 54 | the palette lists quick actions, navigation and channels | Planejado — `the palette lists quick actions, navigation and channels`. |
+| 92 | typing filters the list and exposes settings and insights pages | Planejado — `typing filters the list and exposes settings and insights pages`. |
+| 122 | an unmatched query shows the empty state | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 136 | selecting a channel opens its publish page and it shows up under recent | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 165 | invite and connect open their dialogs for admins | Planejado — `invite and connect open their dialogs for admins`. |
+| 187 | members can create but not invite or connect | Planejado — `members can create but not invite or connect`. |
+| 200 | the shortcut does not open the palette over the post composer | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 215 | when the workspace changes while the page stays mounted, a channel picked in the palette is kept under the new workspace | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+
+### `tests/Browser/ComposerChannelSettingsTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/PinterestBoards.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 79 | every network with settings renders them as label and control rows under the editor | Fora do escopo — composer, etapa 4–6. |
+| 136 | the instagram channel card picks its content type from a radio row above the editor | Fora do escopo — composer, etapa 4–6. |
+| 166 | a pinterest pin takes its type from the media | Fora do escopo — composer, etapa 4–6. |
+| 184 | the pinterest board picker searches, refreshes and creates boards | Planejado — `the pinterest board picker searches, refreshes and creates boards`; somente a escolha para o Pin pertence ao composer. |
+| 233 | the google business card picks its type in the header and lists the fields in the reference order | Fora do escopo — composer, etapa 4–6. |
+| 293 | the google business panel shows a server validation error under its field | Fora do escopo — composer, etapa 4–6. |
+| 315 | the google business event shows start and end time fields beside the dates when add time is on | Fora do escopo — composer, etapa 4–6. |
+| 356 | the youtube card saves its fields in the reference order with the AI label last | Fora do escopo — composer, etapa 4–6. |
+| 412 | the tiktok AI label is the last row and saves is_aigc | Fora do escopo — composer, etapa 4–6. |
+| 434 | google business seeds event dates in the user time zone and an offer drops the event times | Fora do escopo — composer, etapa 4–6. |
+| 472 | the instagram card shows share to feed on reels, the AI label last and on every type | Fora do escopo — composer, etapa 4–6. |
+| 518 | the instagram reel card adds collaborators and a checked trial reel, and asks to link Facebook for music | Fora do escopo — composer, etapa 4–6. |
+| 564 | save and link keeps a scheduled reel scheduled and opens the Facebook requirements to reconnect the account | Fora do escopo — composer, etapa 4–6. |
+| 595 | save and link never publishes a scheduled reel switched to share now | Fora do escopo — composer, etapa 4–6. |
+| 619 | save and link explains why a scheduled reel that cannot be saved stays open | Fora do escopo — composer, etapa 4–6. |
+| 639 | save and link keeps a pending reel pending for a member who needs approval | Fora do escopo — composer, etapa 4–6. |
+| 658 | save and link asks an approver to decide on a pending reel first | Fora do escopo — composer, etapa 4–6. |
+| 677 | save and link saves a draft reel as a draft before linking Facebook | Fora do escopo — composer, etapa 4–6. |
+| 693 | the collaborators notice shows once in this browser | Fora do escopo — composer, etapa 4–6. |
+| 717 | an invalid collaborator in any position shows its error | Fora do escopo — composer, etapa 4–6. |
+| 739 | a picked track whose cover link expired gets a fresh cover from instagram | Fora do escopo — composer, etapa 4–6. |
+| 764 | a picked track whose cover cannot be refreshed shows the music icon instead | Fora do escopo — composer, etapa 4–6. |
+| 783 | the instagram reel card picks music for an account connected through Facebook | Fora do escopo — composer, etapa 4–6. |
+| 842 | the instagram card counts hashtags down to five and warns past the limit | Fora do escopo — composer, etapa 4–6. |
+| 876 | the mastodon content warning counts against the post | Fora do escopo — composer, etapa 4–6. |
+| 895 | the threads card offers a topic and a ghost post drops the topic and the media tray | Fora do escopo — composer, etapa 4–6. |
+| 925 | a threads card with a link card can switch to a ghost post, which keeps the link and drops the card | Fora do escopo — composer, etapa 4–6. |
+| 951 | a bluesky thread starts from the toolbar and stacks its replies under the post | Fora do escopo — composer, etapa 4–6. |
+| 983 | a threads ghost post offers no thread | Fora do escopo — composer, etapa 4–6. |
+| 999 | a threads thread switched to a ghost post is held back with a warning until it is a thread again | Fora do escopo — composer, etapa 4–6. |
+| 1022 | a threads thread on an account connected before the replies permission asks to reconnect and stays a draft | Fora do escopo — composer, etapa 4–6. |
+| 1045 | a member who cannot manage channels is told an admin needs to reconnect, with no button | Fora do escopo — composer, etapa 4–6. |
+| 1065 | a thread reply of invisible characters is empty like on the server | Fora do escopo — composer, etapa 4–6. |
+| 1080 | a server error on a thread reply shows under that reply | Fora do escopo — composer, etapa 4–6. |
+| 1105 | a Mastodon reply keeps its media inside the preview, in line with its text | Fora do escopo — composer, etapa 4–6. |
+| 1132 | a thread reply shows its own media under it and keeps it on save | Fora do escopo — composer, etapa 4–6. |
+| 1170 | the mastodon preview hides the post behind its content warning on every post of the thread | Fora do escopo — composer, etapa 4–6. |
+| 1186 | an x thread starts from the toolbar and counts each reply against the account limit | Fora do escopo — composer, etapa 4–6. |
+| 1211 | the x card offers the ai-generated switch with its explanation and saves it | Fora do escopo — composer, etapa 4–6. |
+| 1227 | a story with a stored thread can be saved to the schedule after removing its replies | Fora do escopo — composer, etapa 4–6. |
+| 1270 | shift enter opens the next post of an x thread and backspace on an empty post folds it back | Fora do escopo — composer, etapa 4–6. |
+| 1302 | arrow keys move between the posts of a thread from the end and the start of each one | Fora do escopo — composer, etapa 4–6. |
+| 1337 | the preview scrolls to the thread post being edited | Fora do escopo — composer, etapa 4–6. |
+| 1357 | editing a scheduled post offers to move it back to drafts | Fora do escopo — composer, etapa 4–6. |
+| 1373 | the google business preview shows no verified badge | Fora do escopo — composer, etapa 4–6. |
+| 1384 | a youtube video with neither text nor a title warns in its card until a title is set | Fora do escopo — composer, etapa 4–6. |
+| 1402 | the tiktok interactions read as full sentences and the compliance text lines up with the fields | Fora do escopo — composer, etapa 4–6. |
+| 1427 | tiktok has no post type choice: photos make a photo post and a video a video post | Fora do escopo — composer, etapa 4–6. |
+| 1451 | tiktok takes photos or a single video, never both, and says so in its card | Fora do escopo — composer, etapa 4–6. |
+| 1469 | every action on a media tile shows its name in a tooltip | Fora do escopo — composer, etapa 4–6. |
+| 1497 | the tiktok preview shows a photo on black, with no blurred fill around it | Fora do escopo — composer, etapa 4–6. |
+| 1510 | the google business event times follow the user clock and pick from a list | Fora do escopo — composer, etapa 4–6. |
+| 1544 | the facebook preview lays several photos out as the feed collage, not stacked | Fora do escopo — composer, etapa 4–6. |
+| 1571 | every character counter in the composer shares one design | Fora do escopo — composer, etapa 4–6. |
+| 1614 | a failed instagram music search says so and lets the picker close | Fora do escopo — composer, etapa 4–6. |
+| 1632 | searching instagram music asks instagram once the typing stops | Fora do escopo — composer, etapa 4–6. |
+| 1658 | the picked track plays and pauses from its card and can be removed | Fora do escopo — composer, etapa 4–6. |
+| 1689 | a trial reel shows its explanation under the options and its badge on the preview | Fora do escopo — composer, etapa 4–6. |
+| 1702 | collaborators added on the instagram card are saved with the post | Fora do escopo — composer, etapa 4–6. |
+| 1723 | a collaborator typed without pressing Enter is added when the field loses focus and saved with the post | Fora do escopo — composer, etapa 4–6. |
+| 1737 | playing the reel preview video plays the picked track at the chosen music volume and pausing it stops the track | Fora do escopo — composer, etapa 4–6. |
+| 1788 | playing the picked track from its card plays the music only and leaves the reel preview video still | Fora do escopo — composer, etapa 4–6. |
+| 1822 | a collaborator link shows the link cursor of a link that opens a new tab | Fora do escopo — composer, etapa 4–6. |
+| 1835 | shift enter in an earlier post of an x thread opens the new post right below it | Fora do escopo — composer, etapa 4–6. |
+
+### `tests/Browser/ComposerSingleChannelTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 31 | one channel opens its own editor directly and a second channel returns to the shared step | Fora do escopo — composer de canal, etapas 4–6. |
+| 80 | saving a single channel draft keeps its network fields on the post | Fora do escopo — composer de canal, etapas 4–6. |
+| 103 | the youtube title follows the caption until the title is edited | Fora do escopo — composer de canal, etapas 4–6. |
+| 134 | scheduling a single channel saves its post with the chosen format | Fora do escopo — composer de canal, etapas 4–6. |
+| 173 | editing a single channel post opens its own editor | Fora do escopo — composer de canal, etapas 4–6. |
+| 194 | a channel that needs media keeps the shared step and shows the requirement | Fora do escopo — composer de canal, etapas 4–6. |
+
+### `tests/Browser/ConnectChannelDialogTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectDialog.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 53 | the connect button opens the network grid | Planejado — `the connect button opens the network grid`. |
+| 66 | instagram shows its method step inside the same dialog and can go back | Planejado — `instagram shows its method step inside the same dialog and can go back`. |
+| 85 | an oauth network leaves for its consent screen in the same tab | Planejado — `an oauth network leaves for its consent screen in the same tab`. |
+| 99 | the connect dialog is a fixed 840 by 700 frame with the grid scrolling inside | Planejado — `the connect dialog is a fixed 840 by 700 frame with the grid scrolling inside`. |
+| 131 | the info button opens the network details and back returns to the grid | Planejado — `the info button opens the network details and back returns to the grid`. |
+| 155 | connecting from the details view starts the same flow as the card | Planejado — `connecting from the details view starts the same flow as the card`. |
+| 172 | instagram details connect opens the method step in the dialog | Planejado — `instagram details connect opens the method step in the dialog`. |
+| 202 | the instagram step offers the instagram login and facebook cards side by side, links its help and asks before closing | Planejado — `the instagram step offers the instagram login and facebook cards side by side, links its help and asks before closing`. |
+| 289 | on a phone the instagram step stacks the facebook card under the instagram login card | Planejado — `on a phone the instagram step stacks the facebook card under the instagram login card`. |
+| 312 | connect to instagram leaves for the instagram login | Existente — `SocialChannelsSettings.test.tsx`, `shows loading before the empty state and starts consent for an owner`. |
+| 323 | connect through facebook on the instagram step leaves for the facebook login | Planejado — `connect through facebook on the instagram step leaves for the facebook login`. |
+| 358 | the telegram step shows its instructions, copies and regenerates the command, links the help and asks before closing | Planejado — `the telegram step shows its instructions, copies and regenerates the command, links the help and asks before closing`. |
+| 451 | closing the network list does not ask for confirmation | Planejado — `closing the network list does not ask for confirmation`. |
+
+### `tests/Browser/ConnectConfirmationTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectConfirmation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 109 | several pages: pick some, select all, and finish on the first connected channel | Planejado — `several pages: pick some, select all, and finish on the first connected channel`. |
+| 146 | pages already connected stay in place, locked, uncounted and skipped by select all | Planejado — `pages already connected stay in place, locked, uncounted and skipped by select all`. |
+| 193 | when every page is already connected the list is locked and says so | Planejado — `when every page is already connected the list is locked and says so`. |
+| 227 | a cancelled consent shows the cancelled state with try again and back | Planejado — `a cancelled consent shows the cancelled state with try again and back`. |
+| 250 | the close button leaves without connecting, back to where the connection started | Planejado — `the close button leaves without connecting, back to where the connection started`. |
+| 265 | need help opens the connection guide, the docs and what to do when an account is missing | Planejado — `need help opens the connection guide, the docs and what to do when an account is missing`. |
+| 290 | on a phone the cards fill the width and the footer stays in view | Planejado — `on a phone the cards fill the width and the footer stays in view`. |
+| 320 | the bluesky and mastodon steps use the same page with the TryPost mark next to the network logo | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
+| 347 | bluesky shows the email confirmation requirement instead of allowing connection | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
+| 375 | a bluesky connection started without a return page finishes on its channel page | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
+| 407 | the fragment a network appends to its redirect is cleared from the address bar | Planejado — `the fragment a network appends to its redirect is cleared from the address bar`. |
+| 417 | the bluesky and mastodon forms use the standard field layout with hints under the inputs | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
+| 436 | the fragment a network appends to the callback is gone once the confirmation page shows | Planejado — `the fragment a network appends to the callback is gone once the confirmation page shows`. |
+| 448 | finish shows its loading state and stays disabled while the connection is saved | Planejado — `finish shows its loading state and stays disabled while the connection is saved`. |
+
+### `tests/Browser/ConnectSwitchAccountTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectConfirmation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 87 | switch account shows how to use another account and back returns to the selection | Parcial — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`; falta fluxo Facebook próprio. |
+| 119 | connect restarts the login with the switch flag, the account chooser and the same return page | Parcial — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`, e `InstagramFacebookAuthorization.test.ts`, `asks Meta to reauthenticate when switching accounts`; falta verificar contexto de retorno e fluxo Facebook. |
+| 146 | switch account on bluesky returns to its form with empty fields | Fora do escopo — rede excluída (Bluesky). |
+| 185 | on a phone switch account shows a short label next to the logos | Planejado — `on a phone switch account shows a short label next to the logos`. |
+
+### `tests/Browser/DarkModeSurfacesTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectDialog.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 19 | in dark mode a dialog is a raised surface, lighter than the page behind it | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 46 | in dark mode the new menu icons stand out from their tiles | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 77 | in dark mode the new button hovers one step lighter, not to the palest violet | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 112 | in dark mode the idea board columns and cards step up from the page | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 145 | in dark mode each insights section is one card outlined against the page panel | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 196 | in dark mode the connect channel dialog keeps its 8px frame around the inner panel, like light | Planejado — `in dark mode the connect channel dialog keeps its 8px frame around the inner panel, like light`. |
+
+### `tests/Browser/DialogFullScreenMobileTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectDialog.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 56 | on a phone a dialog fills the screen with the close button and the footer in view | Planejado — `on a phone a dialog fills the screen with the close button and the footer in view`. |
+| 106 | on a phone an alert dialog fills the screen with its footer in view | Planejado — `on a phone an alert dialog fills the screen with its footer in view`. |
+| 129 | on a phone a delete confirmation stays a centered card instead of filling the screen | Planejado — `on a phone a delete confirmation stays a centered card instead of filling the screen`. |
+
+### `tests/Browser/InsightsChannelFilterTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 71 | the channel filter scopes the dashboard and keeps the channel in the url | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 96 | the follower bar tooltip shows the verified mark of an X channel | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 111 | the followers chart prints each channel’s number next to its bar or at the end of its line | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 144 | the follower bar tooltip lists where the channel started and the toolbar fits a 390px viewport | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 175 | a channel without data shows the filtered empty state and history navigation re-syncs the selection | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 210 | a channel that lost followers reads as a loss in the tooltip, the Growth view and the headline | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 233 | the posts card heads with every channel’s posts and lists the channels only when stacked | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 252 | on a phone the channel, label and post type filters open as sheets | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 281 | the followers line axis never prints two ticks alike when the counts are close | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 301 | a channel without a follower reading in the period gets no label at the end of the lines | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 315 | on a touch screen a tap on a line’s label, which never leaves it, fades no other line | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 343 | a follower change of a thousand or more reads short and signed, the same in every language | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 359 | picking a label narrows the post metrics and keeps the label in the url | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 379 | picking untagged counts only the posts without a label and clearing the filter brings every post back | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 425 | a picked label stays through a range change and goes into the export links | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 445 | history back re-syncs the label filter of the workspace insights with the page | Fora do escopo — filtros de analytics, etapas 4–6. |
+| 466 | a deleted label in the url keeps the workspace insights open and matches no post | Fora do escopo — filtros de analytics, etapas 4–6. |
+
+### `tests/Browser/PublishHeaderSettingsTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelSettings.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 27 | the all channels header links to the channels settings with a tooltip | Fora do escopo — cabeçalho da publicação, etapa 4. |
+| 46 | the channel header settings cog shows a tooltip | Fora do escopo — cabeçalho da publicação, etapa 4. |
+| 62 | members do not see the channels settings cog in the header | Fora do escopo — cabeçalho da publicação, etapa 4. |
+
+### `tests/Browser/RepurposeAccountHealthTest.php`
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 14 | a repurpose whose source was deleted explains itself instead of rendering a hole | Fora do escopo — fluxos de republicação, etapas 4–6. |
+
+### `tests/Browser/SettingsSidebarTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelNavigation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 65 | settings pages swap the app sidebar for the settings sidebar | Planejado — `settings pages swap the app sidebar for the settings sidebar`. |
+| 99 | members only see the settings they may use | Planejado — `members only see the settings they may use`. |
+| 116 | the back link returns to the app | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+| 127 | with the sidebar collapsed the settings nav stays as icons and the footer toggle expands it | Fora do escopo — estrutura global do TryPost, fora da área de conexão. |
+
+### `tests/Browser/SidebarChannelReorderTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelNavigation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 121 | the second channel can be dragged to the top twice in a row | Planejado — `the second channel can be dragged to the top twice in a row`. |
+| 145 | a placeholder opens where the channel would land and the drop uses it | Planejado — `a placeholder opens where the channel would land and the drop uses it`. |
+| 193 | escape cancels a drag and restores the order | Planejado — `escape cancels a drag and restores the order`. |
+| 221 | an expanded channel submenu does not shift the drop position | Planejado — `an expanded channel submenu does not shift the drop position`. |
+| 257 | the list scrolls while a channel is dragged near its bottom edge | Planejado — `the list scrolls while a channel is dragged near its bottom edge`. |
+
+### `tests/Browser/SidebarChannelsTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/ChannelNavigation.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 31 | admins see channels with settings and connect controls | Planejado — `admins see channels with settings and connect controls`. |
+| 47 | a channel publish link leads to that channel publish page | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 63 | members see channels without admin controls | Planejado — `members see channels without admin controls`. |
+| 77 | a lost connection is flagged on the channel | Planejado — `a lost connection is flagged on the channel`. |
+| 90 | a lost connection shows one dot on the avatar for members who cannot reconnect | Planejado — `a lost connection shows one dot on the avatar for members who cannot reconnect`. |
+| 103 | an empty workspace offers to connect a channel | Planejado — `an empty workspace offers to connect a channel`. |
+| 141 | the channel new-post shortcut opens the composer with that channel selected | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 157 | the chevron expands and collapses a channel submenu with an animated grid row | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 187 | the sidebar cannot be collapsed | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 208 | an expanded channel shows its scheduled count on the Publish item | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 236 | keyboard focus reveals the channels header actions | Planejado — `keyboard focus reveals the channels header actions`. |
+| 254 | hovering anywhere on the sidebar reveals the channels header actions | Planejado — `hovering anywhere on the sidebar reveals the channels header actions`. |
+| 277 | the repurposes item has no beta badge | Fora do escopo — navegação de publicação/composer, republicação ou controle global da sidebar. |
+| 288 | the channels search button shows its shortcut and opens the command palette | Planejado — `the channels search button shows its shortcut and opens the command palette`. |
+| 317 | the channels settings and connect actions show a tooltip above them | Planejado — `the channels settings and connect actions show a tooltip above them`. |
+| 341 | only the channel list scrolls while the main nav and the footer stay fixed | Planejado — `only the channel list scrolls while the main nav and the footer stay fixed`. |
+| 380 | the collapsed sidebar shows every channel network badge without clipping it | Planejado — `the collapsed sidebar shows every channel network badge without clipping it`. |
+| 419 | a long channel name stops before its post count and ends in an ellipsis | Planejado — `a long channel name stops before its post count and ends in an ellipsis`. |
+
+### `tests/Feature/Services/Social/ConnectionVerifierTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/SocialConnectionHealth.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 23 | verifies account without refresh when token is not expired | Planejado — `verifies account without refresh when token is not expired`. |
+| 41 | refreshes linkedin token before verifying when expired | Fora do escopo — rede excluída. |
+| 65 | refreshing one linkedin row leaves a sibling linkedin-page row untouched | Fora do escopo — rede excluída. |
+| 83 | refreshes x token before verifying when expired | Fora do escopo — rede excluída. |
+| 107 | refreshes bluesky token before verifying when expired | Fora do escopo — rede excluída. |
+| 133 | bluesky refresh and reauthentication accept typed sessions without requiring a confirmed email | Fora do escopo — rede excluída. |
+| 164 | bluesky preserves stored tokens when a renewed session is malformed or belongs to another account | Fora do escopo — rede excluída. |
+| 200 | refreshes youtube token before verifying when expired | Planejado — `refreshes youtube token before verifying when expired`. |
+| 222 | refreshes tiktok token before verifying when expired | Planejado — `refreshes tiktok token before verifying when expired`. |
+| 245 | a tiktok refresh answered with a dead refresh token error expires the account, whatever the status | Planejado — `a tiktok refresh answered with a dead refresh token error expires the account, whatever the status`. |
+| 269 | a tiktok refresh answered with a json scalar stays transient | Planejado — `a tiktok refresh answered with a json scalar stays transient`. |
+| 286 | a tiktok refresh answered with any error but invalid_grant stays transient, whatever the status | Planejado — `a tiktok refresh answered with any error but invalid_grant stays transient, whatever the status`. |
+| 307 | a tiktok refresh error body with non-string fields never breaks the classification | Planejado — `a tiktok refresh error body with non-string fields never breaks the classification`. |
+| 326 | tiktok refresh answered with 200 and neither a token nor an error stays transient | Planejado — `tiktok refresh answered with 200 and neither a token nor an error stays transient`. |
+| 343 | refreshes pinterest token before verifying when expired | Planejado — `refreshes pinterest token before verifying when expired`. |
+| 366 | refreshes threads token before verifying when expired | Planejado — `refreshes threads token before verifying when expired`. |
+| 387 | throws exception when linkedin refresh fails | Fora do escopo — rede excluída. |
+| 403 | throws exception when x refresh fails | Fora do escopo — rede excluída. |
+| 419 | a refresh failure without a usable error_description falls back to the next message | Planejado — `a refresh failure without a usable error_description falls back to the next message`. |
+| 438 | does not refresh facebook token as it uses long-lived tokens | Planejado — `does not refresh facebook token as it uses long-lived tokens`. |
+| 457 | refreshes instagram token when expired | Planejado — `refreshes instagram token when expired`. |
+| 484 | threads refresh records a 60-day expiry when the response omits expires_in | Planejado — `threads refresh records a 60-day expiry when the response omits expires_in`. |
+| 502 | instagram refresh records a 60-day expiry when the response omits expires_in | Planejado — `instagram refresh records a 60-day expiry when the response omits expires_in`. |
+| 520 | does NOT refresh proactively when token still works (lazy refresh) | Planejado — `does NOT refresh proactively when token still works (lazy refresh)`. |
+| 540 | refreshes lazily on 401 then retries verify | Planejado — `refreshes lazily on 401 then retries verify`. |
+| 565 | throws when verify returns 401 AND refresh also fails | Planejado — `throws when verify returns 401 AND refresh also fails`. |
+| 581 | forces refresh when token is hard-expired | Planejado — `forces refresh when token is hard-expired`. |
+| 603 | throws when refresh fails AND token is hard-expired | Planejado — `throws when refresh fails AND token is hard-expired`. |
+| 618 | 5xx during refresh raises PlatformUnavailableException, not TokenExpiredException | Planejado — `5xx during refresh raises PlatformUnavailableException, not TokenExpiredException`. |
+| 636 | connection failure during refresh raises PlatformUnavailableException | Planejado — `connection failure during refresh raises PlatformUnavailableException`. |
+| 651 | does not disconnect when a concurrent refresh already rotated the token (lost-rotation race) | Planejado — `does not disconnect when a concurrent refresh already rotated the token (lost-rotation race)`. |
+| 681 | does not disconnect when the verify after a refresh 401s once but a fresh token is available | Planejado — `does not disconnect when the verify after a refresh 401s once but a fresh token is available`. |
+| 708 | 4xx during refresh keeps raising TokenExpiredException | Planejado — `4xx during refresh keeps raising TokenExpiredException`. |
+| 723 | 429 during refresh raises PlatformUnavailableException (rate limit is transient) | Planejado — `429 during refresh raises PlatformUnavailableException (rate limit is transient)`. |
+| 738 | bluesky 5xx during refresh raises PlatformUnavailable even when password fallback is stored | Fora do escopo — rede excluída. |
+| 761 | verifies discord by checking the bot is still in the guild | Fora do escopo — rede excluída. |
+| 775 | throws TokenExpiredException when the discord bot was removed from the guild | Fora do escopo — rede excluída. |
+| 795 | throws TokenExpiredException when the discord bot is no longer in the guild (403) | Fora do escopo — rede excluída. |
+| 812 | throws PlatformUnavailableException, not TokenExpiredException, when the shared discord bot token is rejected | Fora do escopo — rede excluída. |
+| 830 | instagram refresh treats a Meta rate-limit (400 OAuthException code 4) as transient, not a dead token | Planejado — `instagram refresh treats a Meta rate-limit (400 OAuthException code 4) as transient, not a dead token`. |
+| 845 | threads refresh treats a Meta rate-limit (400 OAuthException code 17) as transient, not a dead token | Planejado — `threads refresh treats a Meta rate-limit (400 OAuthException code 17) as transient, not a dead token`. |
+| 860 | instagram refresh treats code 190 as a genuinely expired token | Planejado — `instagram refresh treats code 190 as a genuinely expired token`. |
+| 875 | instagram verify treats a Meta rate-limit (OAuthException code 4) as transient, not a disconnect | Planejado — `instagram verify treats a Meta rate-limit (OAuthException code 4) as transient, not a disconnect`. |
+| 894 | threads verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `threads verify treats a dead token reported under a non-190 code as genuinely expired`. |
+| 916 | threads verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `threads verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 929 | facebook verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `facebook verify treats a dead token reported under a non-190 code as genuinely expired`. |
+| 948 | facebook verify treats a Meta rate-limit as transient, not a disconnect | Planejado — `facebook verify treats a Meta rate-limit as transient, not a disconnect`. |
+| 963 | facebook verify treats a Business Use Case rate-limit (Page token, code 80001) as transient, not a disconnect | Planejado — `facebook verify treats a Business Use Case rate-limit (Page token, code 80001) as transient, not a disconnect`. |
+| 981 | instagram verify treats a Business Use Case rate-limit (code 80002) as transient, not a disconnect | Planejado — `instagram verify treats a Business Use Case rate-limit (code 80002) as transient, not a disconnect`. |
+| 996 | facebook verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `facebook verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 1009 | facebook verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Planejado — `facebook verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token`. |
+| 1022 | instagram verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `instagram verify treats a dead token reported under a non-190 code as genuinely expired`. |
+| 1040 | instagram verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `instagram verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 1053 | threads refresh treats a dead token reported under a non-190 code as genuinely expired | Planejado — `threads refresh treats a dead token reported under a non-190 code as genuinely expired`. |
+| 1068 | threads verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Planejado — `threads verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token`. |
+| 1084 | threads verify treats a failed response with a valid but unrecognized JSON shape as a confirmed rejection | Planejado — `threads verify treats a failed response with a valid but unrecognized JSON shape as a confirmed rejection`. |
+| 1105 | threads refresh treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Planejado — `threads refresh treats a non-JSON failure body as platform unavailable, not a confirmed dead token`. |
+| 1118 | instagram refresh treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Parcial — `InstagramAdapter.test.ts`, `treats an unparseable refresh failure as unavailable instead of a dead token`; falta testar o verificador de saúde. |
+| 1131 | throws PlatformUnavailableException when the discord guild lookup fails transiently | Fora do escopo — rede excluída. |
+| 1146 | linkedin verify treats a 5xx as platform unavailable, not a disconnect | Fora do escopo — rede excluída. |
+| 1157 | linkedin verify throws TokenExpiredException on a bare 401 | Fora do escopo — rede excluída. |
+| 1169 | linkedin page verify treats a 5xx as platform unavailable, not a disconnect | Fora do escopo — rede excluída. |
+| 1180 | linkedin page verify throws TokenExpiredException on a bare 401 | Fora do escopo — rede excluída. |
+| 1192 | x verify treats a 5xx as platform unavailable, not a disconnect | Fora do escopo — rede excluída. |
+| 1203 | x verify throws TokenExpiredException on a bare 401 | Fora do escopo — rede excluída. |
+| 1215 | x verify throws TokenExpiredException on an unsupported-authentication error type | Fora do escopo — rede excluída. |
+| 1230 | youtube verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `youtube verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 1241 | youtube verify throws TokenExpiredException on a bare 401 | Planejado — `youtube verify throws TokenExpiredException on a bare 401`. |
+| 1253 | pinterest verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `pinterest verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 1264 | pinterest verify throws TokenExpiredException on a bare 401 | Planejado — `pinterest verify throws TokenExpiredException on a bare 401`. |
+| 1276 | tiktok verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `tiktok verify treats a 5xx as platform unavailable, not a disconnect`. |
+| 1287 | tiktok verify throws TokenExpiredException on a bare 401 from user/info | Planejado — `tiktok verify throws TokenExpiredException on a bare 401 from user/info`. |
+| 1308 | tiktok verify throws TokenExpiredException on a bare 401 with no recognized error code | Planejado — `tiktok verify throws TokenExpiredException on a bare 401 with no recognized error code`. |
+| 1336 | bluesky verify treats a 5xx as platform unavailable, not a disconnect | Fora do escopo — rede excluída. |
+| 1347 | bluesky verify throws TokenExpiredException when getProfile reports ExpiredToken | Fora do escopo — rede excluída. |
+| 1362 | mastodon verify treats a 5xx as platform unavailable, not a disconnect | Fora do escopo — rede excluída. |
+| 1374 | mastodon verify throws TokenExpiredException on a bare 401, with no refresh attempt (mastodon tokens do not expire) | Fora do escopo — rede excluída. |
+| 1390 | mastodon verify throws TokenExpiredException on a bare 403 from verify_credentials | Fora do escopo — rede excluída. |
+| 1410 | verify calls the business information api with the short location name | Planejado — `verify calls the business information api with the short location name`. |
+| 1424 | verify throws an actionable exception when the google business location name is missing | Fora do escopo — rede excluída. |
+| 1438 | verify throws platform unavailable for a google business 5xx | Fora do escopo — rede excluída. |
+| 1449 | verify throws token expired for a dead google business token | Fora do escopo — rede excluída. |
+| 1460 | refreshToken exchanges the refresh token for a new access token | Planejado — `refreshToken exchanges the refresh token for a new access token`. |
+| 1478 | refreshToken keeps a usable expiry when google omits expires_in | Planejado — `refreshToken keeps a usable expiry when google omits expires_in`. |
+| 1497 | refreshToken persists a rotated google business refresh token | Fora do escopo — rede excluída. |
+| 1515 | a refresh that loses the race reuses the token the winner stored instead of replaying a used refresh token | Planejado — `a refresh that loses the race reuses the token the winner stored instead of replaying a used refresh token`. |
+| 1537 | instagram login verify remembers the professional account id of an account connected before it was stored | Planejado — `instagram login verify remembers the professional account id of an account connected before it was stored`. |
+| 1552 | instagram via facebook verify asks for no user_id, which a page token does not have | Planejado — `instagram via facebook verify asks for no user_id, which a page token does not have`. |
+| 1568 | remembering the instagram account id keeps meta saved meanwhile by a reconnect | Planejado — `remembering the instagram account id keeps meta saved meanwhile by a reconnect`. |
+| 1583 | remembering the instagram account id works on an account with empty meta | Planejado — `remembering the instagram account id works on an account with empty meta`. |
+| 1596 | instagram login verify leaves meta alone when the profile has no professional account id | Planejado — `instagram login verify leaves meta alone when the profile has no professional account id`. |
+| 1609 | instagram login verify writes nothing when the professional account id is already stored | Planejado — `instagram login verify writes nothing when the professional account id is already stored`. |
+
+### `tests/Feature/Services/Social/ConnectionVerifierEndpointsTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/SocialConnectionHealth.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 55 | the daily check calls the documented endpoint of each network and nothing else | Planejado — `the daily check calls the documented endpoint of each network and nothing else`. |
+
+### `tests/Feature/VerifyWorkspaceConnectionsTest.php`
+
+Destino planejado `apps/api/src/jobs/__tests__/SocialConnectionHealth.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 23 | job does nothing when workspace has no connected accounts | Planejado — `job does nothing when workspace has no connected accounts`. |
+| 33 | job does not send email when all connections are valid | Planejado — `job does not send email when all connections are valid`. |
+| 50 | job marks account as token expired on first failure and disconnected on second | Planejado — `job marks account as token expired on first failure and disconnected on second`. |
+| 79 | job sends single email with all failed accounts | Planejado — `job sends single email with all failed accounts`. |
+| 105 | job only includes failed accounts in email | Planejado — `job only includes failed accounts in email`. |
+| 133 | job does NOT disconnect or email when platform is unavailable | Planejado — `job does NOT disconnect or email when platform is unavailable`. |
+| 152 | job skips already disconnected accounts | Planejado — `job skips already disconnected accounts`. |
+| 168 | daily sweep skips verifying a connected account a recent refresh already proved valid | Planejado — `daily sweep skips verifying a connected account a recent refresh already proved valid`. |
+| 189 | daily sweep still verifies a connected account whose last_verified_at is stale | Planejado — `daily sweep still verifies a connected account whose last_verified_at is stale`. |
+| 207 | daily sweep still verifies a TokenExpired account despite a fresh last_verified_at | Planejado — `daily sweep still verifies a TokenExpired account despite a fresh last_verified_at`. |
+| 227 | daily sweep records its own successful verification | Planejado — `daily sweep records its own successful verification`. |
+| 247 | an unreachable platform does not revive an account nobody verified | Planejado — `an unreachable platform does not revive an account nobody verified`. |
+
+### `tests/Feature/Pinterest/PinterestBoardControllerTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/PinterestBoards.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 27 | creates a board through the pinterest api and returns it | Planejado — `creates a board through the pinterest api and returns it`. |
+| 52 | validates the board name | Planejado — `validates the board name`. |
+| 68 | asks to reconnect when pinterest refuses the board write | Planejado — `asks to reconnect when pinterest refuses the board write`. |
+| 79 | asks to reconnect when the pinterest token is dead | Planejado — `asks to reconnect when the pinterest token is dead`. |
+| 90 | reports a pinterest rate limit and other failures | Planejado — `reports a pinterest rate limit and other failures`. |
+| 105 | hides an account from another workspace | Planejado — `hides an account from another workspace`. |
+| 120 | rejects a social account that is not pinterest | Planejado — `rejects a social account that is not pinterest`. |
+| 131 | forbids a user outside the workspace from managing boards | Planejado — `forbids a user outside the workspace from managing boards`. |
+| 146 | a member can create boards | Planejado — `a member can create boards`. |
+| 159 | refreshes the board list with covers | Planejado — `refreshes the board list with covers`. |
+| 181 | reports a failed refresh on the boards field | Planejado — `reports a failed refresh on the boards field`. |
+
+### `tests/Feature/Api/PinterestBoardsApiTest.php`
+
+Destino planejado `apps/api/src/controllers/__tests__/PinterestBoards.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 17 | lists pinterest boards for a connected account | Planejado — `lists pinterest boards for a connected account`. |
+| 46 | returns an empty boards list when pinterest has none | Planejado — `returns an empty boards list when pinterest has none`. |
+| 65 | returns unauthorized when the pinterest token is expired | Planejado — `returns unauthorized when the pinterest token is expired`. |
+| 84 | returns bad gateway when pinterest is unavailable | Planejado — `returns bad gateway when pinterest is unavailable`. |
+| 103 | rejects boards listing for non-pinterest accounts | Planejado — `rejects boards listing for non-pinterest accounts`. |
+| 117 | cannot list boards for an account from another workspace | Planejado — `cannot list boards for an account from another workspace`. |
+| 130 | requires authentication to list boards | Planejado — `requires authentication to list boards`. |
+
+### `tests/Feature/Mcp/ListPinterestBoardsToolTest.php`
+
+Destino planejado `apps/mcp/src/__tests__/PinterestBoards.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 21 | lists pinterest boards as id and name | Planejado — `lists pinterest boards as id and name`. |
+| 50 | returns an actionable error when pinterest token is expired | Planejado — `returns an actionable error when pinterest token is expired`. |
+| 68 | rejects non-pinterest accounts | Planejado — `rejects non-pinterest accounts`. |
+| 80 | cannot list boards for another workspace account | Planejado — `cannot list boards for another workspace account`. |
+| 92 | validates account_id is required | Planejado — `validates account_id is required`. |
+
+### `tests/Unit/Services/Social/TelegramApiTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/TelegramApi.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 14 | builds a method endpoint from the token and host | Planejado — `builds a method endpoint from the token and host`. |
+| 19 | builds a file download url | Planejado — `builds a file download url`. |
+| 24 | builds the endpoint from a host configured with a trailing slash | Planejado — `builds the endpoint from a host configured with a trailing slash`. |
+| 31 | links to the bot from the deep link host and the bot username | Planejado — `links to the bot from the deep link host and the bot username`. |
+| 37 | has no bot link while no bot username is configured | Planejado — `has no bot link while no bot username is configured`. |
+
+### `tests/Unit/Services/Social/Meta/GraphErrorTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/MetaGraphError.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 10 | rate-limit and transient codes are transient | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 18 | Business Use Case (BUC) rate-limit codes are transient | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 32 | code 190 and other confirmed rejections are not transient | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 42 | a body with no error is not transient, but a null (unparseable) body is | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 56 | isTransientFailure treats 5xx and 429 as transient regardless of body | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 64 | isTransientFailure classifies a confirmed 4xx rejection as not transient | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
+| 69 | classifyVerifyFailure returns PlatformUnavailableException for a transient failure | Coberto no fluxo Instagram — `InstagramAdapter.test.ts`, `keeps a page token valid on transient Graph code %s`, retorna erro transitório equivalente. |
+| 76 | classifyVerifyFailure returns TokenExpiredException for a confirmed rejection | Coberto para Instagram via Facebook — `InstagramAdapter.test.ts`, `treats a confirmed page verification rejection as an expired token`; falta contrato compartilhado para Facebook. |
+
+### `tests/Unit/Actions/GeneratePostingScheduleTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/ChannelPostingSchedule.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 19 | the goal decides how many times are generated | Planejado — `the goal decides how many times are generated`. |
+| 25 | up to seven posts land on distinct days | Planejado — `up to seven posts land on distinct days`. |
+| 31 | times follow the best windows with the random minute | Planejado — `times follow the best windows with the random minute`. |
+| 40 | goals outside 1..28 are clamped | Planejado — `goals outside 1..28 are clamped`. |
+
+### `tests/Unit/Support/PostingScheduleTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/ChannelPostingSchedule.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 7 | empty has seven enabled days without times | Planejado — `empty has seven enabled days without times`. |
+| 16 | fromArray sorts and dedupes times and orders days | Planejado — `fromArray sorts and dedupes times and orders days`. |
+| 26 | fromArray rejects malformed input | Planejado — `fromArray rejects malformed input`. |
+| 35 | withTime adds sorted, ignores duplicates and enforces the daily limit | Planejado — `withTime adds sorted, ignores duplicates and enforces the daily limit`. |
+| 48 | withoutTime, withDayEnabled, cleared and slotCount | Planejado — `withoutTime, withDayEnabled, cleared and slotCount`. |
+| 62 | operations never mutate the original | Planejado — `operations never mutate the original`. |
+
+### `tests/Unit/ChannelPermissionsTest.php`
+
+Destino planejado `apps/api/src/services/social/__tests__/ChannelPermissions.test.ts`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 29 | a channel without the scope a feature needs is held back from it and told so | Planejado — `a channel without the scope a feature needs is held back from it and told so`. |
+| 43 | a post that does not use the feature is never held back by its scope | Planejado — `a post that does not use the feature is never held back by its scope`. |
+| 50 | a channel lacking the publish scope is refused on the channel, with the network named | Planejado — `a channel lacking the publish scope is refused on the channel, with the network named`. |
+| 60 | without its own copy a thread refusal names the network, and publishing comes before replies | Planejado — `without its own copy a thread refusal names the network, and publishing comes before replies`. |
+| 72 | a member who cannot reconnect the channel is told who can | Planejado — `a member who cannot reconnect the channel is told who can`. |
+| 77 | a requirement of several scopes is lacking when any one is, and an alternative satisfies its requirement | Planejado — `a requirement of several scopes is lacking when any one is, and an alternative satisfies its requirement`. |
+| 84 | every analytics feature a channel lacks is listed with the insights copy | Planejado — `every analytics feature a channel lacks is listed with the insights copy`. |
+| 92 | unknown scopes, an unknown channel and a network that gates nothing hold nothing back | Planejado — `unknown scopes, an unknown channel and a network that gates nothing hold nothing back`. |
+| 102 | a login reporting no scopes lacks every publish scope, while a stored grant that is unknown lacks none | Planejado — `a login reporting no scopes lacks every publish scope, while a stored grant that is unknown lacks none`. |
+| 110 | a channel is never told to reconnect for an optional read or a scope TryPost no longer asks for | Planejado — `a channel is never told to reconnect for an optional read or a scope TryPost no longer asks for`. |
+| 124 | a channel missing only analytics scopes is never held back from a post | Planejado — `a channel missing only analytics scopes is never held back from a post`. |
+| 128 | a publisher refuses a feature its channel lacks as a permission, before anything goes out | Planejado — `a publisher refuses a feature its channel lacks as a permission, before anything goes out`. |
+| 143 | a publisher applies the standalone rule to a legacy post with no stored content type | Planejado — `a publisher applies the standalone rule to a legacy post with no stored content type`. |
+| 158 | every locale names the network wherever english does | Planejado — `every locale names the network wherever english does`. |
+| 172 | a post type that stands alone lists no thread replies | Planejado — `a post type that stands alone lists no thread replies`. |
+| 179 | publishing is always asked for, even when the env list leaves its scope out | Planejado — `publishing is always asked for, even when the env list leaves its scope out`. |
+| 188 | a publish requirement met by any of its alternatives adds nothing to the request | Planejado — `a publish requirement met by any of its alternatives adds nothing to the request`. |
+| 194 | a feature whose scopes the connect does not ask for is off: no warning and nothing to reconnect for | Planejado — `a feature whose scopes the connect does not ask for is off: no warning and nothing to reconnect for`. |
+| 204 | replies are off on a network whose connect does not ask for their scope | Planejado — `replies are off on a network whose connect does not ask for their scope`. |
+| 217 | the facebook reel cover is on by default | Planejado — `the facebook reel cover is on by default`. |
+| 222 | the facebook reel cover is off when the connect does not ask for its scopes | Planejado — `the facebook reel cover is off when the connect does not ask for its scopes`. |
+| 232 | a facebook reel with a cover needs the reel cover scopes, and nothing else does | Planejado — `a facebook reel with a cover needs the reel cover scopes, and nothing else does`. |
+
+### `tests/Unit/ConnectUrlTest.php`
+
+Destino planejado `apps/web/src/components/__tests__/SocialConnectDialog.test.tsx`.
+
+| Linha | Caso TryPost | Teste Plunk ou motivo |
+| --- | --- | --- |
+| 9 | the composer reconnects every network through its connect route, a linkedin page through linkedin | Planejado — `the composer reconnects every network through its connect route, a linkedin page through linkedin`. |

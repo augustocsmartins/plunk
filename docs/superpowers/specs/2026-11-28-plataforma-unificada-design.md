@@ -202,3 +202,6 @@ Nomes internos, formato do contrato do adaptador em TypeScript, divisão das mig
 ## 12. Em aberto
 
 Cadastro de perfis sociais, com a ligação a um contato de e-mail quando a pessoa o informa. Nenhum dos dois projetos tem isso, então ficou de fora. Sem ele não há o fluxo "comentou no Reel e passou a receber e-mail".
+
+### Decisão (30/11/2026) sobre perfil social e contato de e-mail
+O perfil social existe sozinho, sem depender de e-mail. Quando uma automação pedir o e-mail por DM e a pessoa responder, os dois podem ser associados (perfil social ↔ `Contact`). Por isso nenhuma tabela, execução ou fluxo pode exigir essa ligação agora; ela é opcional e entra depois.
