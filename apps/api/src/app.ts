@@ -62,6 +62,7 @@ import {
 } from './services/QueueService.js';
 import * as S3Service from './services/S3Service.js';
 import {verifyConfigurationSets} from './services/SESService.js';
+import {mountMetaWebhookParser, registerAccessLogTokens, socialControllers} from './app/socialRouting.js';
 import {requestIdMiddleware} from './middleware/requestId.js';
 import {databaseRequestLogger} from './middleware/requestLogger.js';
 import {logger, requestLogger} from './utils/logger.js';
@@ -75,6 +76,9 @@ const server = new (class extends Server {
 
     // Specify that we need raw json for the webhook
     this.app.use('/webhooks/incoming/stripe', raw({type: 'application/json'}));
+
+    // Meta signs the exact bytes it sends, so its route needs a limited raw Buffer too
+    mountMetaWebhookParser(this.app);
 
     // Set the content-type to JSON for any request coming from AWS SNS
     this.app.use(function (req, res, next) {
@@ -154,6 +158,8 @@ const server = new (class extends Server {
       })(req, res, next);
     });
 
+    // Morgan prints the query string; strip it where it holds OAuth codes or the webhook verify token
+    registerAccessLogTokens();
     this.app.use(morgan(NODE_ENV === 'development' ? 'dev' : 'short'));
 
     this.addControllers([
@@ -180,6 +186,7 @@ const server = new (class extends Server {
       new Workflows(),
       new Events(),
       new Config(),
+      ...socialControllers(),
     ]);
 
     this.app.get('/health', (req, res) => {

@@ -18,7 +18,7 @@ description: Configuration reference
 
 ## URLs & Domains
 
-Set your subdomains here. The application automatically derives all internal and client-side URLs from these at container startup — you don't need to set `*_URI` or `NEXT_PUBLIC_*` variables manually.
+Set your subdomains here. The container derives the application URLs from these domains by default. Set `API_URI` and `DASHBOARD_URI` explicitly for deployments that serve the API under a path on the dashboard domain.
 
 | Variable           | Required | Description                                                                                                          | Example               |
 | ------------------ | -------- | -------------------------------------------------------------------------------------------------------------------- | --------------------- |
@@ -217,6 +217,24 @@ Transactional WhatsApp messages through an [Evolution API](https://doc.evolution
 | `EVOLUTION_ADMIN_TOKEN`          | No       | Evolution global API key, used to create one instance per workspace and register its webhook.                          | —         |
 | `WHATSAPP_WEBHOOK_BASE_URL`      | No       | Public base URL Evolution calls back for delivery status (`/webhooks/whatsapp/:secret`). Set it when `API_URI` is not reachable from the Evolution server. | `API_URI` |
 | `WHATSAPP_RATE_LIMIT_PER_MINUTE` | No       | Messages sent per minute across all workspaces, to keep numbers below WhatsApp's spam heuristics.                      | `20`      |
+
+## Instagram
+
+Enable professional Instagram accounts via Instagram Login. Set the app credentials, webhook token, and encryption key before enabling the integration.
+
+| Variable                         | Required     | Description                                                                                   | Default |
+| -------------------------------- | ------------ | --------------------------------------------------------------------------------------------- | ------- |
+| `INSTAGRAM_ENABLED`              | No           | Enables Instagram when the other settings are valid.                                          | `false` |
+| `INSTAGRAM_APP_ID`               | When enabled | App ID from the Instagram product's API setup with Instagram Login.                            | —       |
+| `INSTAGRAM_APP_SECRET`           | When enabled | App secret from the same Instagram product setup. It can also verify webhook signatures.        | —       |
+| `FACEBOOK_APP_SECRET`            | When enabled | Secret of the same app in **App Settings → Basic**, also accepted for webhook signatures.        | —       |
+| `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` | When enabled | Random value shared with the webhook configuration in Meta.                                     | —       |
+| `SOCIAL_TOKEN_ENCRYPTION_KEY`    | When enabled | 32 bytes in hexadecimal. Generate with `openssl rand -hex 32` and keep it across deploys.        | —       |
+| `INSTAGRAM_GRAPH_API_VERSION`    | No           | Graph API version for Instagram profile and account subscriptions.                            | `v25.0` |
+
+Plunk appends `/instagram/callback` and `/webhooks/incoming/meta` to the public `API_URI`. For local testing, use a public callback URL that can reach the API. Set `DASHBOARD_URI` to the public dashboard URL.
+
+On Forge, use `API_URI=https://forge-2.versaware.com.br/api`, `DASHBOARD_URI=https://forge-2.versaware.com.br`, `DASHBOARD_DOMAIN=forge-2.versaware.com.br`, `API_DOMAIN=api.invalid`, and `USE_HTTPS=true`. Configure the TLS proxy to preserve the public Host header. Omit query strings and Referer headers from the TLS proxy's access and error logs for `/api/instagram/callback` and `/api/webhooks/incoming/meta`. The bundled Nginx handles these routes with a log format that omits those fields.
 
 ## Phishing Detection
 

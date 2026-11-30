@@ -16,6 +16,7 @@ export interface ConfigResponse {
     email: {trackingToggleEnabled: boolean};
     sponsor: {enabled: boolean};
     whatsapp: {enabled: boolean};
+    socialChannels?: {enabled: boolean};
     smtp: {
       enabled: boolean;
       domain: string | null;

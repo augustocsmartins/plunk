@@ -1,0 +1,71 @@
+import type {Request, Response} from 'express';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+import {Config} from '../../controllers/Config.js';
+import {loadInstagramConfig} from '../instagramConfig.js';
+
+vi.mock('../../services/UserService.js', () => ({
+  UserService: {signupsAllowed: vi.fn().mockResolvedValue(true)},
+}));
+
+const env = {
+  INSTAGRAM_ENABLED: 'true',
+  INSTAGRAM_APP_ID: '123456789',
+  INSTAGRAM_APP_SECRET: 'instagram-secret',
+  FACEBOOK_APP_SECRET: 'facebook-secret',
+  INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'verify-token',
+  SOCIAL_TOKEN_ENCRYPTION_KEY: 'a1'.repeat(32),
+  API_URI: 'https://forge-2.versaware.com.br/api///',
+  DASHBOARD_URI: 'https://forge-2.versaware.com.br/',
+};
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('Instagram configuration', () => {
+  it('defaults to disabled and tolerates incomplete or invalid settings', () => {
+    expect(loadInstagramConfig({})).toBeNull();
+    expect(loadInstagramConfig({...env, INSTAGRAM_ENABLED: 'false'})).toBeNull();
+    expect(loadInstagramConfig({INSTAGRAM_ENABLED: 'true'})).toBeNull();
+    expect(loadInstagramConfig({...env, INSTAGRAM_APP_SECRET: ' '})).toBeNull();
+    expect(loadInstagramConfig({...env, FACEBOOK_APP_SECRET: ''})).toBeNull();
+    expect(loadInstagramConfig({...env, SOCIAL_TOKEN_ENCRYPTION_KEY: 'z'.repeat(64)})).toBeNull();
+    expect(loadInstagramConfig({...env, INSTAGRAM_GRAPH_API_VERSION: '25'})).toBeNull();
+    expect(loadInstagramConfig({...env, API_URI: 'ftp://example.com/api'})).toBeNull();
+    expect(loadInstagramConfig({...env, API_URI: 'https://example.com/api?query=1'})).toBeNull();
+    expect(loadInstagramConfig({...env, DASHBOARD_URI: 'invalid'})).toBeNull();
+  });
+
+  it('keeps the API path prefix and normalizes trailing slashes', () => {
+    expect(loadInstagramConfig(env)).toMatchObject({
+      graphApiVersion: 'v25.0',
+      redirectUri: 'https://forge-2.versaware.com.br/api/instagram/callback',
+      webhookUri: 'https://forge-2.versaware.com.br/api/webhooks/incoming/meta',
+      dashboardSettingsUrl: 'https://forge-2.versaware.com.br/settings?tab=social',
+    });
+    expect(loadInstagramConfig({...env, INSTAGRAM_GRAPH_API_VERSION: 'v26.1'})?.graphApiVersion).toBe('v26.1');
+  });
+
+  it.each([true, false])('exposes only the social channels enabled flag (%s) in /config', async enabled => {
+    for (const [key, value] of Object.entries(env)) {
+      vi.stubEnv(key, value);
+    }
+    vi.stubEnv('INSTAGRAM_GRAPH_API_VERSION', '');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', enabled ? env.SOCIAL_TOKEN_ENCRYPTION_KEY : 'invalid');
+
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({json});
+    await new Config().getConfig({} as Request, {status} as unknown as Response);
+
+    expect(status).toHaveBeenCalledWith(200);
+    const body = json.mock.calls[0]?.[0];
+    expect(body.features.socialChannels).toEqual({enabled});
+    for (const secret of [
+      env.INSTAGRAM_APP_SECRET,
+      env.FACEBOOK_APP_SECRET,
+      env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN,
+      env.SOCIAL_TOKEN_ENCRYPTION_KEY,
+    ]) {
+      expect(JSON.stringify(body)).not.toContain(secret);
+    }
+  });
+});

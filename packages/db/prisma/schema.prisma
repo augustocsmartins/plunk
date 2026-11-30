@@ -23,7 +23,7 @@ model User {
   emailVerified Boolean    @default(false)
 
   // Relations
-  memberships Membership[]
+  memberships     Membership[]
   invitationsSent WorkspaceInvitation[]
 
   // Timestamps
@@ -44,7 +44,7 @@ model Workspace {
   secret String @unique
 
   // Admin
-  disabled       Boolean                @default(false)
+  disabled       Boolean                  @default(false)
   disabledReason WorkspaceDisabledReason?
 
   // Billing
@@ -54,13 +54,13 @@ model Workspace {
   // Card verification: Checkout saves the card while the customer is present, which proves
   // nothing about whether it accepts the merchant-initiated renewal a month later. A single
   // off-session charge at activation tests that directly. See CardVerificationService.
-  cardVerification       CardVerificationStatus?
-  cardVerificationIntent String? // PaymentIntent of the last attempt, for support/debugging
-  cardVerificationAt     DateTime? // When the current status was set; drives the reconciliation sweep
-  cardVerificationSession String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
+  cardVerification              CardVerificationStatus?
+  cardVerificationIntent        String? // PaymentIntent of the last attempt, for support/debugging
+  cardVerificationAt            DateTime? // When the current status was set; drives the reconciliation sweep
+  cardVerificationSession       String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
   cardVerificationPaymentMethod String? // Card the current attempt tests; dedupes the webhooks a single card change fires
-  cardVerificationFingerprint String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
-  cardVerificationAttempts Int @default(0) // Sweep retries spent; bounds them and marks escalation
+  cardVerificationFingerprint   String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
+  cardVerificationAttempts      Int                     @default(0) // Sweep retries spent; bounds them and marks escalation
 
   // Billing Limits (per calendar month, null = unlimited)
   billingLimitWorkflows     Int? // Max workflow emails per month
@@ -75,17 +75,19 @@ model Workspace {
   language String @default("en") // Language code for customer-facing content (ISO 639-1)
 
   // Relations
-  members     Membership[]
-  invitations WorkspaceInvitation[]
-  contacts    Contact[]
-  templates   Template[]
-  segments    Segment[]
-  workflows   Workflow[]
-  campaigns   Campaign[]
-  emails      Email[]
-  events      Event[]
-  domains     Domain[]
-  apiRequests ApiRequest[]
+  members        Membership[]
+  invitations    WorkspaceInvitation[]
+  socialAccounts SocialAccount[]
+  webhookEvents  WebhookEvent[]
+  contacts       Contact[]
+  templates      Template[]
+  segments       Segment[]
+  workflows      Workflow[]
+  campaigns      Campaign[]
+  emails         Email[]
+  events         Event[]
+  domains        Domain[]
+  apiRequests    ApiRequest[]
 
   idempotencyKeys IdempotencyKey[]
   throttleClaims  ThrottleClaim[]
@@ -102,8 +104,8 @@ model Workspace {
 }
 
 model Membership {
-  user      User    @relation(fields: [userId], references: [id])
-  userId    String
+  user        User      @relation(fields: [userId], references: [id])
+  userId      String
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId String
 
@@ -152,6 +154,97 @@ model WorkspaceInvitation {
   @@index([email])
   @@index([workspaceId, status, createdAt, id]) // pending list, keyset-paginated
   @@map("workspace_invitations")
+}
+
+enum SocialAccountStatus {
+  CONNECTED
+  TOKEN_EXPIRED
+  DISCONNECTED
+}
+
+enum MetaLogin {
+  INSTAGRAM
+  UNIFIED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum WebhookEventKind {
+  INGRESS
+  DELIVERY
+}
+
+/// A connected social profile (Instagram first). Tokens are ciphertext; NULL after disconnect.
+/// `platformUserId` is the professional user_id; the app-scoped id lives in `meta.appScopedId`.
+model SocialAccount {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  platform       String
+  platformUserId String
+  username       String?
+  displayName    String?
+  avatarUrl      String?
+
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  scopes         Json?
+  meta           Json?
+
+  status         SocialAccountStatus @default(CONNECTED)
+  errorMessage   String?
+  disconnectedAt DateTime?
+  lastUsedAt     DateTime?
+  lastVerifiedAt DateTime?
+
+  timezone        String @default("UTC")
+  postingGoal     Int?   @db.SmallInt
+  postingSchedule Json?
+  position        Int    @default(0)
+
+  metaLogin         MetaLogin @default(INSTAGRAM)
+  webhookSubscribed Boolean   @default(false)
+  connectedAt       DateTime  @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, platform, platformUserId])
+  @@index([workspaceId, position])
+  @@index([platform, platformUserId, status]) // webhook fan-out
+  @@index([status, tokenExpiresAt]) // token renewal
+  @@index([status, lastVerifiedAt]) // health checks
+  @@map("social_accounts")
+}
+
+/// Received webhooks (INGRESS, workspaceId NULL) and their per-workspace fan-out (DELIVERY).
+/// `deliveryKey` deduplicates both.
+model WebhookEvent {
+  id String @id @default(uuid())
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String?
+
+  kind         WebhookEventKind   @default(INGRESS)
+  deliveryKey  String             @unique
+  object       String?
+  payload      Json
+  status       WebhookEventStatus @default(PENDING)
+  errorMessage String?
+
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([kind, status, createdAt, id])
+  @@index([workspaceId, createdAt])
+  @@map("webhook_events")
 }
 
 model Domain {
@@ -381,24 +474,24 @@ model Campaign {
   scheduledFor DateTime?
 
   // Stats (computed)
-  totalRecipients Int @default(0)
-  sentCount       Int @default(0)
-  deliveredCount  Int @default(0)
-  openedCount     Int @default(0)
-  clickedCount    Int @default(0)
-  bouncedCount    Int @default(0)
+  totalRecipients   Int   @default(0)
+  sentCount         Int   @default(0)
+  deliveredCount    Int   @default(0)
+  openedCount       Int   @default(0)
+  clickedCount      Int   @default(0)
+  bouncedCount      Int   @default(0)
   // Recipients who reported this campaign as spam. Traced to the exact email by
   // the SES complaint webhook, which stamps Email.complainedAt.
-  complainedCount Int @default(0)
+  complainedCount   Int   @default(0)
   // Recipients who opted out from this campaign's mail. Counts deliberate
   // unsubscribes only; bounce- and complaint-driven suppression is reported by
   // bouncedCount and complainedCount, and would otherwise be counted twice.
-  unsubscribedCount Int @default(0)
+  unsubscribedCount Int   @default(0)
   // Recipients the send never reached: emails that ended FAILED without SES accepting them
   // (sentAt null), e.g. once the account's daily sending quota ran out mid-send. Emails the
   // user stopped by cancelling are not counted. Written at finalization and by
   // CampaignService.reconcileStats alongside the engagement counters.
-  failedCount       Int @default(0)
+  failedCount       Int   @default(0)
   // The most common errors behind failedCount, as [{error, count}], most common first.
   // Computed once when the send finalizes -- failed rows cannot change after that -- so
   // the stats endpoint never has to aggregate them. Null when nothing failed.
@@ -945,8 +1038,8 @@ model ApiRequest {
   // Authentication context
   workspaceId String? // Workspace that made the request (if authenticated)
   workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
-  userId    String? // User that made the request (if JWT auth)
-  authType  String? // "apiKey" or "jwt"
+  userId      String? // User that made the request (if JWT auth)
+  authType    String? // "apiKey" or "jwt"
 
   // Request details
   ip        String? // Client IP address
@@ -1024,7 +1117,7 @@ model WhatsAppConnection {
   id String @id @default(uuid())
 
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  workspaceId String  @unique
+  workspaceId String    @unique
 
   instanceName   String  @unique // Evolution instance name
   tokenEncrypted String? // Per-instance apikey, AES-256-GCM encrypted with a key derived from JWT_SECRET

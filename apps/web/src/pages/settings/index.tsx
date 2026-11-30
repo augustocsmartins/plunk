@@ -37,6 +37,7 @@ import {
   CreditCard,
   Database,
   Globe,
+  Instagram,
   KeyRound,
   Mail,
   MessageCircle,
@@ -59,6 +60,7 @@ import {DataManagementSettings} from '../../components/DataManagementSettings';
 import {TeamSettings} from '../../components/TeamSettings';
 import {SecuritySettings} from '../../components/SecuritySettings';
 import {WhatsAppSettings} from '../../components/WhatsAppSettings';
+import {SocialChannelsSettings} from '../../components/SocialChannelsSettings';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {network} from '../../lib/network';
 import {useWorkspaces} from '../../lib/hooks/useWorkspace';
@@ -68,7 +70,7 @@ import {useWorkspaceSecurity} from '../../lib/hooks/useWorkspaceSecurity';
 import useSWR from 'swr';
 import {t} from '../../lib/i18n';
 
-type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'data' | 'team' | 'security';
+type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'social' | 'data' | 'team' | 'security';
 
 interface Tab {
   id: TabId;
@@ -87,8 +89,13 @@ const BILLING_PAUSE_COPY: Record<string, string> = {
     t('Your bank didn’t approve the charge we use to confirm your card supports monthly billing. Add your card again, or a different one, and we’ll verify it straight away.'),
 };
 
-const buildTabs = (options: {billingEnabled: boolean; smtpEnabled: boolean; whatsappEnabled: boolean}): Tab[] => {
-  const {billingEnabled, smtpEnabled, whatsappEnabled} = options;
+const buildTabs = (options: {
+  billingEnabled: boolean;
+  smtpEnabled: boolean;
+  whatsappEnabled: boolean;
+  socialChannelsEnabled: boolean;
+}): Tab[] => {
+  const {billingEnabled, smtpEnabled, whatsappEnabled, socialChannelsEnabled} = options;
   const allTabs: Tab[] = [
     {id: 'general', label: t('General'), icon: SettingsIcon},
     {id: 'team', label: t('Team'), icon: Users},
@@ -97,6 +104,7 @@ const buildTabs = (options: {billingEnabled: boolean; smtpEnabled: boolean; what
     {id: 'domains', label: t('Domains'), icon: Globe},
     {id: 'smtp', label: 'SMTP', icon: Mail, condition: smtpEnabled},
     {id: 'whatsapp', label: t('WhatsApp'), icon: MessageCircle, condition: whatsappEnabled},
+    {id: 'social', label: t('Social channels'), icon: Instagram, condition: socialChannelsEnabled},
     {id: 'data', label: t('Data'), icon: Database},
   ];
   return allTabs.filter(tab => tab.condition !== false);
@@ -132,6 +140,7 @@ export default function Settings() {
   const billingPause = activeWorkspace?.disabled ? BILLING_PAUSE_COPY[activeWorkspace.disabledReason ?? ''] : undefined;
   const smtpEnabled = config?.features.smtp.enabled ?? false;
   const whatsappEnabled = config?.features.whatsapp?.enabled ?? false;
+  const socialChannelsEnabled = config?.features.socialChannels?.enabled ?? false;
   const trackingToggleEnabled = config?.features.email.trackingToggleEnabled ?? false;
   const smtpConfig = smtpEnabled
     ? {
@@ -395,8 +404,8 @@ export default function Settings() {
 
           {/* Tabs */}
           <Tabs value={currentTab} onValueChange={handleTabChange} className="max-w-4xl">
-            <TabsList>
-              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled}).map(tab => {
+            <TabsList className="max-w-full overflow-x-auto">
+              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled, socialChannelsEnabled}).map(tab => {
                 const Icon = tab.icon;
                 return (
                   <TabsTrigger key={tab.id} value={tab.id} className="flex items-center gap-2" title={tab.label}>
@@ -837,6 +846,16 @@ export default function Settings() {
             <TabsContent value="whatsapp">
               <WhatsAppSettings canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'} />
             </TabsContent>
+
+            {socialChannelsEnabled && (
+              <TabsContent value="social">
+                <SocialChannelsSettings
+                  key={activeWorkspace.id}
+                  workspaceId={activeWorkspace.id}
+                  canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}
+                />
+              </TabsContent>
+            )}
 
             {/* Data Management Tab */}
             <TabsContent value="data">

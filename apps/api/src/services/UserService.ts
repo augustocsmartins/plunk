@@ -1,4 +1,5 @@
 import type {WorkspaceWithRole} from '@plunk/types';
+import type {Response} from 'express';
 import dayjs from 'dayjs';
 import {getDomain} from 'tldts';
 
@@ -18,12 +19,31 @@ import {Keys} from './keys.js';
  * e.g., "http://api.localhost" -> no domain (host-only cookie)
  * e.g., "http://app.plunk.local" -> ".plunk.local"
  * e.g., "http://localhost" or an IP address -> no domain
+ * When the dashboard shares the API hostname, the cookie is host-only (no domain) instead.
  */
 function getCookieDomain(): string | undefined {
   if (NODE_ENV === 'development') {
     return undefined;
   }
 
+  // Dashboard and API on one host: a host-only cookie reaches both, and no sibling subdomain receives it
+  if (sharesHostname()) {
+    return undefined;
+  }
+
+  return getRegistrableCookieDomain();
+}
+
+function sharesHostname(): boolean {
+  try {
+    return new URL(API_URI).hostname === new URL(DASHBOARD_URI).hostname;
+  } catch {
+    return false;
+  }
+}
+
+/** The ".registrable.domain" a domain-wide cookie would use for API_URI, if any. */
+function getRegistrableCookieDomain(): string | undefined {
   try {
     const {hostname} = new URL(API_URI);
 
@@ -130,6 +150,21 @@ export class UserService {
     });
 
     return memberships ? memberships.map(({workspace, role}) => ({...workspace, role})) : [];
+  }
+
+  /**
+   * Browsers that logged in before the cookie became host-only still hold a domain-wide `next_token`, and send
+   * it alongside the new one (the older cookie first, so it wins). Expire it under its old domain. A no-op
+   * when the session cookie is itself domain-wide, or when no domain-wide cookie could ever have existed.
+   */
+  public static expireLegacyCookie(res: Pick<Response, 'cookie'>) {
+    const legacyDomain = NODE_ENV === 'development' ? undefined : getRegistrableCookieDomain();
+
+    if (!legacyDomain || legacyDomain === getCookieDomain()) {
+      return;
+    }
+
+    res.cookie(UserService.COOKIE_NAME, '', {...UserService.cookieOptions(new Date(0)), domain: legacyDomain});
   }
 
   /**

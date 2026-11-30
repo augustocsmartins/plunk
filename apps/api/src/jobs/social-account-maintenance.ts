@@ -1,0 +1,218 @@
+import {createHash, randomUUID} from 'node:crypto';
+
+import type {Prisma, SocialAccount} from '@plunk/db';
+import signale from 'signale';
+
+import {type InstagramConfig, loadInstagramConfig} from '../app/instagramConfig.js';
+import {prisma} from '../database/prisma.js';
+import {redis} from '../database/redis.js';
+import {InstagramAdapter, InstagramAdapterError} from '../services/social/InstagramAdapter.js';
+import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
+
+export const SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS = 15 * 60_000;
+
+const DAY_MS = 24 * 60 * 60_000;
+const BATCH_SIZE = 50;
+// The adapter times out each of the three possible Graph requests after 10 seconds.
+const LOCK_MS = 120_000;
+const BACKOFF_MS = 2 * SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS;
+
+const RELEASE_LOCK = `
+  if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+  end
+  return 0
+`;
+
+function dueAccounts(now: number): Prisma.SocialAccountWhereInput {
+  const dayAgo = new Date(now - DAY_MS);
+  return {
+    platform: {equals: 'INSTAGRAM', mode: 'insensitive'},
+    metaLogin: 'INSTAGRAM',
+    status: 'CONNECTED',
+    OR: [
+      {tokenExpiresAt: {lte: new Date(now)}},
+      {
+        accessToken: {not: null},
+        OR: [
+          {tokenExpiresAt: {lte: new Date(now + DAY_MS)}, connectedAt: {lte: dayAgo}},
+          {lastVerifiedAt: {lte: dayAgo}},
+          {lastVerifiedAt: null},
+          {webhookSubscribed: false},
+        ],
+      },
+    ],
+  };
+}
+
+async function updateCurrent(account: SocialAccount, data: Prisma.SocialAccountUpdateManyMutationInput) {
+  const {count} = await prisma.socialAccount.updateMany({
+    where: {
+      id: account.id,
+      status: 'CONNECTED',
+      metaLogin: account.metaLogin,
+      connectedAt: account.connectedAt,
+      accessToken: account.accessToken,
+      refreshToken: account.refreshToken,
+      tokenExpiresAt: account.tokenExpiresAt,
+    },
+    data,
+  });
+  return count === 1;
+}
+
+async function expire(account: SocialAccount, code: 'TOKEN_EXPIRED' | 'TOKEN_REJECTED') {
+  await updateCurrent(account, {status: 'TOKEN_EXPIRED', errorMessage: code, webhookSubscribed: false});
+}
+
+function accountMeta(account: SocialAccount): Prisma.JsonObject {
+  const {meta} = account;
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+}
+
+function tokenIssuedAt(account: SocialAccount): number {
+  const storedRefresh = accountMeta(account).tokenRefreshedAt;
+  const refreshTime = typeof storedRefresh === 'string' ? Date.parse(storedRefresh) : NaN;
+  // OAuth records connectedAt for the new token. Health checks also change updatedAt.
+  return Math.max(account.connectedAt.getTime(), Number.isFinite(refreshTime) ? refreshTime : 0);
+}
+
+/** Continue after temporary failures. Stop when the credential is rejected or the row has changed. */
+async function attempt<T>(
+  account: SocialAccount,
+  operation: 'refresh' | 'verify' | 'subscribe',
+  request: () => Promise<T>,
+  save: (result: T) => Promise<boolean>,
+): Promise<boolean> {
+  const credential = createHash('sha256').update(account.accessToken ?? '').digest('hex');
+  const key = `social-account-maintenance:retry:${account.id}:${credential}:${operation}`;
+  if (Number(await redis.get(key)) > Date.now()) return true;
+
+  let result: T;
+  try {
+    result = await request();
+  } catch (error) {
+    const code = error instanceof InstagramAdapterError ? error.code : 'UNKNOWN_ERROR';
+    if (code === 'TOKEN_REJECTED') {
+      await expire(account, code);
+      return false;
+    }
+
+    signale.warn('[SOCIAL ACCOUNT MAINTENANCE]', operation, account.id, code);
+    await redis.psetex(key, BACKOFF_MS, String(Date.now() + BACKOFF_MS));
+    return true;
+  }
+
+  return save(result);
+}
+
+async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter, encryptionKey: string) {
+  const now = Date.now();
+  const expiresAt = account.tokenExpiresAt?.getTime() ?? Infinity;
+  if (expiresAt <= now) {
+    await expire(account, 'TOKEN_EXPIRED');
+    return;
+  }
+  if (!account.accessToken) return;
+
+  let accessToken: string;
+  try {
+    accessToken = decryptSocialToken(account.accessToken, encryptionKey);
+  } catch {
+    signale.warn('[SOCIAL ACCOUNT MAINTENANCE]', account.id, 'TOKEN_DECRYPTION_FAILED');
+    return;
+  }
+
+  if (expiresAt <= now + DAY_MS && tokenIssuedAt(account) <= now - DAY_MS) {
+    const proceed = await attempt(
+      account,
+      'refresh',
+      async () => {
+        const replacement = await adapter.refreshToken(accessToken);
+        const newExpiry = replacement.tokenExpiresAt?.getTime() ?? NaN;
+        if (
+          !replacement.accessToken?.trim() ||
+          !Number.isFinite(newExpiry) ||
+          newExpiry <= Math.max(expiresAt, Date.now())
+        ) {
+          throw new InstagramAdapterError('INVALID_RESPONSE');
+        }
+        return replacement;
+      },
+      async replacement => {
+        const data = {
+          accessToken: encryptSocialToken(replacement.accessToken, encryptionKey),
+          refreshToken: null,
+          tokenExpiresAt: replacement.tokenExpiresAt,
+          meta: {...accountMeta(account), tokenRefreshedAt: new Date().toISOString()},
+        };
+        if (!(await updateCurrent(account, data))) return false;
+        account = {...account, ...data};
+        accessToken = replacement.accessToken;
+        return true;
+      },
+    );
+    if (!proceed) return;
+  }
+
+  if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() <= Date.now()) {
+    await expire(account, 'TOKEN_EXPIRED');
+    return;
+  }
+
+  if (!account.lastVerifiedAt || account.lastVerifiedAt.getTime() <= Date.now() - DAY_MS) {
+    const proceed = await attempt(
+      account,
+      'verify',
+      async () => {
+        const identity = await adapter.verifyConnection(accessToken);
+        if (identity.platformUserId !== account.platformUserId) throw new InstagramAdapterError('INVALID_RESPONSE');
+      },
+      () => updateCurrent(account, {lastVerifiedAt: new Date()}),
+    );
+    if (!proceed) return;
+  }
+
+  if (!account.webhookSubscribed) {
+    await attempt(
+      account,
+      'subscribe',
+      () => adapter.subscribeWebhooks(account.platformUserId, accessToken),
+      () => updateCurrent(account, {webhookSubscribed: true}),
+    );
+  }
+}
+
+/** Sweep due Instagram Login accounts. The worker schedules this independently of OAuth and webhooks. */
+export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
+  if (!config) return;
+
+  const adapter = new InstagramAdapter(config);
+  const due = dueAccounts(Date.now());
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.socialAccount.findMany({
+      where: {...due, ...(after ? {id: {gt: after}} : {})},
+      select: {id: true},
+      orderBy: {id: 'asc'},
+      take: BATCH_SIZE,
+    });
+
+    for (const {id} of batch) {
+      after = id;
+      const lock = `social-account-maintenance:lock:${id}`;
+      const owner = randomUUID();
+      if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
+
+      try {
+        // A prior sweep may have already refreshed, verified or subscribed this account.
+        const account = await prisma.socialAccount.findFirst({where: {...dueAccounts(Date.now()), id}});
+        if (account) await maintainAccount(account, adapter, config.tokenEncryptionKey);
+      } finally {
+        await redis.eval(RELEASE_LOCK, 1, lock, owner);
+      }
+    }
+
+    if (batch.length < BATCH_SIZE) return;
+  }
+}

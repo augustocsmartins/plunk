@@ -18,6 +18,8 @@ const TRUNCATE_TABLES = [
   'segments',
   'contacts',
   'domains',
+  'social_accounts',
+  'webhook_events',
   'memberships',
   'workspaces',
   'users',

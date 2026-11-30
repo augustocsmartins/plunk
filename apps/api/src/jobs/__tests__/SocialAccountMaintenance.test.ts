@@ -1,0 +1,245 @@
+import type {Prisma} from '@plunk/db';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {factories, getPrismaClient} from '../../../../../test/helpers';
+import type {InstagramConfig} from '../../app/instagramConfig.js';
+import {InstagramAdapter, InstagramAdapterError} from '../../services/social/InstagramAdapter.js';
+import {decryptSocialToken, encryptSocialToken} from '../../services/social/socialTokenCrypto.js';
+import {runSocialAccountMaintenance, SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS} from '../social-account-maintenance.js';
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.parse('2026-11-29T12:00:00Z');
+const config: InstagramConfig = {
+  appId: '123',
+  appSecret: 'test',
+  facebookAppSecret: 'test',
+  webhookVerifyToken: 'test',
+  tokenEncryptionKey: 'ab'.repeat(32),
+  graphApiVersion: 'v25.0',
+  redirectUri: 'https://dashboard.example/api/instagram/callback',
+  webhookUri: 'https://dashboard.example/api/webhooks/incoming/meta',
+  dashboardSettingsUrl: 'https://dashboard.example/settings?tab=social',
+};
+
+const prisma = getPrismaClient();
+const encrypt = (value: string) => encryptSocialToken(value, config.tokenEncryptionKey);
+const maintenance = () => runSocialAccountMaintenance(config);
+const renewed = (expiresAt = NOW + 60 * DAY) => ({
+  accessToken: 'new-token',
+  refreshToken: null,
+  tokenExpiresAt: new Date(expiresAt),
+});
+
+let workspaceId: string;
+let professionalId = 100;
+
+function createAccount(overrides: Partial<Prisma.SocialAccountUncheckedCreateInput> = {}) {
+  const platformUserId = String(professionalId++);
+  return prisma.socialAccount.create({
+    data: {
+      workspaceId,
+      platform: 'instagram',
+      platformUserId,
+      accessToken: encrypt(`token-${platformUserId}`),
+      tokenExpiresAt: new Date(NOW + DAY),
+      connectedAt: new Date(NOW - DAY),
+      lastVerifiedAt: new Date(NOW),
+      webhookSubscribed: true,
+      meta: {appScopedId: '666'},
+      ...overrides,
+    },
+  });
+}
+
+function getAccount(id: string) {
+  return prisma.socialAccount.findUniqueOrThrow({where: {id}});
+}
+
+beforeEach(async () => {
+  const {workspace} = await factories.createUserWithWorkspace();
+  workspaceId = workspace.id;
+  vi.useFakeTimers({toFake: ['Date']});
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe('social account maintenance', () => {
+  it('honors both refresh boundaries and persists only an encrypted replacement', async () => {
+    const due = await createAccount();
+    const tooEarly = await createAccount({tokenExpiresAt: new Date(NOW + DAY + 1)});
+    const tooYoung = await createAccount({connectedAt: new Date(NOW - DAY + 1)});
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken').mockResolvedValue(renewed());
+
+    await maintenance();
+
+    expect(refresh).toHaveBeenCalledExactlyOnceWith(`token-${due.platformUserId}`);
+    const updated = await getAccount(due.id);
+    expect(updated.accessToken).not.toBe('new-token');
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('new-token');
+    expect(updated.refreshToken).toBeNull();
+    expect(updated.tokenExpiresAt).toEqual(renewed().tokenExpiresAt);
+    expect(updated.connectedAt).toEqual(due.connectedAt);
+    expect(updated.meta).toMatchObject({appScopedId: '666'});
+    expect((await getAccount(tooEarly.id)).accessToken).toBe(tooEarly.accessToken);
+    expect((await getAccount(tooYoung.id)).accessToken).toBe(tooYoung.accessToken);
+  });
+
+  it('measures token age from the most recent refresh even when Meta returns a short TTL', async () => {
+    const row = await createAccount();
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken')
+      .mockResolvedValueOnce(renewed(NOW + 2 * DAY - 1))
+      .mockResolvedValueOnce(renewed());
+    vi.spyOn(InstagramAdapter.prototype, 'verifyConnection').mockResolvedValue({
+      platformUserId: row.platformUserId,
+      displayName: null,
+      username: null,
+      avatarUrl: null,
+      meta: {appScopedId: '666'},
+    });
+
+    await maintenance();
+    vi.setSystemTime(NOW + DAY - 1);
+    await maintenance();
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(NOW + DAY);
+    await maintenance();
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('verifies unverified and day-old accounts through /me and leaves recent checks alone', async () => {
+    const due = await createAccount({tokenExpiresAt: null, lastVerifiedAt: new Date(NOW - DAY)});
+    const unchecked = await createAccount({tokenExpiresAt: null, lastVerifiedAt: null});
+    const recent = await createAccount({tokenExpiresAt: null, lastVerifiedAt: new Date(NOW - DAY + 1)});
+    const verify = vi.spyOn(InstagramAdapter.prototype, 'verifyConnection').mockImplementation(async token => ({
+      platformUserId: token.slice('token-'.length),
+      displayName: null,
+      username: null,
+      avatarUrl: null,
+      meta: {appScopedId: '666'},
+    }));
+
+    await maintenance();
+
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect((await getAccount(due.id)).lastVerifiedAt).toEqual(new Date(NOW));
+    expect((await getAccount(unchecked.id)).lastVerifiedAt).toEqual(new Date(NOW));
+    expect((await getAccount(recent.id)).lastVerifiedAt).toEqual(recent.lastVerifiedAt);
+  });
+
+  it('expires a token at its exact deadline without attempting a refresh or changing disconnected accounts', async () => {
+    const expired = await createAccount({tokenExpiresAt: new Date(NOW), lastVerifiedAt: null});
+    const disconnected = await createAccount({status: 'DISCONNECTED', accessToken: null, tokenExpiresAt: null});
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken');
+    const verify = vi.spyOn(InstagramAdapter.prototype, 'verifyConnection');
+
+    await maintenance();
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(verify).not.toHaveBeenCalled();
+    expect(await getAccount(expired.id)).toMatchObject({status: 'TOKEN_EXPIRED', webhookSubscribed: false});
+    expect(await getAccount(disconnected.id)).toEqual(disconnected);
+  });
+
+  it('marks confirmed revocation during either refresh or verification as expired', async () => {
+    const refreshDue = await createAccount();
+    const checkDue = await createAccount({tokenExpiresAt: null, lastVerifiedAt: null});
+    const rejection = new InstagramAdapterError('TOKEN_REJECTED');
+    vi.spyOn(InstagramAdapter.prototype, 'refreshToken').mockRejectedValue(rejection);
+    vi.spyOn(InstagramAdapter.prototype, 'verifyConnection').mockRejectedValue(rejection);
+
+    await maintenance();
+
+    for (const {id} of [refreshDue, checkDue]) {
+      expect(await getAccount(id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+    }
+  });
+
+  it.each(['TIMEOUT', 'NETWORK_ERROR', 'RATE_LIMITED', 'UPSTREAM_UNAVAILABLE'] as const)(
+    'preserves the state and backs off after %s',
+    async code => {
+      const row = await createAccount();
+      const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken')
+        .mockRejectedValue(new InstagramAdapterError(code));
+
+      await maintenance();
+      vi.setSystemTime(NOW + SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS);
+      await maintenance();
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(await getAccount(row.id)).toEqual(row);
+
+      vi.setSystemTime(NOW + 2 * SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS);
+      refresh.mockResolvedValue(renewed());
+      await maintenance();
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect((await getAccount(row.id)).tokenExpiresAt).toEqual(renewed().tokenExpiresAt);
+    },
+  );
+
+  it('keeps the existing credential after an incomplete refresh response', async () => {
+    const row = await createAccount();
+    vi.spyOn(InstagramAdapter.prototype, 'refreshToken').mockResolvedValue({...renewed(), accessToken: ''});
+
+    await maintenance();
+
+    expect(await getAccount(row.id)).toEqual(row);
+  });
+
+  it('retries a pending webhook subscription independently of refresh and verification', async () => {
+    const row = await createAccount({tokenExpiresAt: null, webhookSubscribed: false});
+    const subscribe = vi
+      .spyOn(InstagramAdapter.prototype, 'subscribeWebhooks')
+      .mockRejectedValueOnce(new InstagramAdapterError('UPSTREAM_UNAVAILABLE'))
+      .mockResolvedValue(undefined);
+
+    await maintenance();
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
+
+    vi.setSystemTime(NOW + 2 * SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS);
+    await maintenance();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenLastCalledWith(row.platformUserId, `token-${row.platformUserId}`);
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(true);
+  });
+
+  it('excludes a second job while the first has a refresh in flight', async () => {
+    const row = await createAccount();
+    let finish!: (value: ReturnType<typeof renewed>) => void;
+    const response = new Promise<ReturnType<typeof renewed>>(resolve => {
+      finish = resolve;
+    });
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken').mockReturnValue(response);
+
+    const first = maintenance();
+    try {
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      await maintenance();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      finish(renewed());
+      await first;
+    }
+    expect((await getAccount(row.id)).tokenExpiresAt).toEqual(renewed().tokenExpiresAt);
+  });
+
+  it.each(['reconnection', 'disconnection'] as const)('discards refresh results after %s', async change => {
+    const row = await createAccount();
+    const newCredential = encrypt('reconnected-token');
+    const newExpiry = new Date(NOW + 50 * DAY);
+    const replacement = change === 'reconnection'
+      ? {accessToken: newCredential, tokenExpiresAt: newExpiry, connectedAt: new Date(NOW)}
+      : {status: 'DISCONNECTED' as const, accessToken: null, tokenExpiresAt: null, webhookSubscribed: false};
+    vi.spyOn(InstagramAdapter.prototype, 'refreshToken').mockImplementation(async () => {
+      await prisma.socialAccount.update({where: {id: row.id}, data: replacement});
+      return renewed();
+    });
+
+    await maintenance();
+
+    expect(await getAccount(row.id)).toMatchObject(replacement);
+  });
+});

@@ -125,6 +125,8 @@ export class Auth {
     const token = jwt.sign(user.id);
     const cookie = UserService.cookieOptions();
 
+    UserService.expireLegacyCookie(res);
+
     return res
       .cookie(UserService.COOKIE_NAME, token, cookie)
       .json({success: true, data: {id: user.id, email: user.email}});
@@ -257,6 +259,8 @@ export class Auth {
     const token = jwt.sign(created_user.id);
     const cookie = UserService.cookieOptions();
 
+    UserService.expireLegacyCookie(res);
+
     return res.cookie(UserService.COOKIE_NAME, token, cookie).json({
       success: true,
       data: {id: created_user.id, email: created_user.email},
@@ -269,6 +273,7 @@ export class Auth {
     // Logout reads no session, so it bypasses parseJwt; check the origin here so other sites cannot sign users out
     assertTrustedOrigin(req);
 
+    UserService.expireLegacyCookie(res);
     res.cookie(UserService.COOKIE_NAME, '', UserService.cookieOptions(new Date()));
     return res.json(true);
   }

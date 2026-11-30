@@ -21,6 +21,7 @@ import {
   WHATSAPP_ENABLED,
   WIKI_URI,
 } from '../app/constants.js';
+import {loadInstagramConfig} from '../app/instagramConfig.js';
 import {UserService} from '../services/UserService.js';
 
 @Controller('config')
@@ -63,6 +64,9 @@ export class Config {
         },
         whatsapp: {
           enabled: WHATSAPP_ENABLED,
+        },
+        socialChannels: {
+          enabled: loadInstagramConfig() !== null,
         },
         smtp: {
           enabled: SMTP_ENABLED,

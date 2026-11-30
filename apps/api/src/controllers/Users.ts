@@ -170,6 +170,8 @@ export class Users {
 
     await NtfyService.notifyUserDeleted(user.email, user.id);
 
+    UserService.expireLegacyCookie(res);
+
     return res
       .status(200)
       .cookie(UserService.COOKIE_NAME, '', UserService.cookieOptions(new Date()))
