@@ -546,7 +546,7 @@ export default function WorkflowsPage() {
                     // none — offer a one-click recovery.
                     <NoResultsState icon={WorkflowIcon} itemNoun="workflows" onClear={clearFilters} />
                   ) : (
-                    // Genuinely empty project — first-run state.
+                    // Genuinely empty workspace — first-run state.
                     <EmptyState
                       icon={WorkflowIcon}
                       title={t('No workflows yet')}

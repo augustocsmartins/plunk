@@ -30,16 +30,19 @@ import type {z} from 'zod';
 
 import {API_URI} from '../../lib/constants';
 import {useConfig} from '../../lib/hooks/useConfig';
-import {useProjects} from '../../lib/hooks/useProject';
 import {useUser} from '../../lib/hooks/useUser';
-import {network} from '../../lib/network';
+import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {t} from '../../lib/i18n';
-
+import {getOAuthInvitation, invitationHref, setOAuthInvitation, useInvitationFragment} from '../../lib/invitationLink';
+import {network} from '../../lib/network';
 
 export default function Login() {
   const {mutate: userMutate} = useUser();
-  const {mutate: projectsMutate} = useProjects();
+  const {mutate: workspacesMutate} = useWorkspaces();
   const router = useRouter();
+  const invite = useInvitationFragment();
+  const inviteToken =
+    router.isReady && invite.ready ? invite.token ?? (router.query.message ? getOAuthInvitation() : undefined) : undefined;
 
   const form = useForm<z.infer<typeof AuthenticationSchemas.login>>({
     resolver: zodResolver(AuthenticationSchemas.login),
@@ -70,26 +73,37 @@ export default function Login() {
     try {
       const response = await network.fetch<
         {
-          success: boolean;
+          success: boolean | 'redirect';
           data: {id: string; email: string};
         },
         typeof AuthenticationSchemas.login
       >('POST', '/auth/login', values);
 
-      if (!response.success) {
+      if (!response.success || (inviteToken && response.success === 'redirect')) {
         setErrorMessage('Email or password is incorrect');
       } else {
         setErrorMessage(null);
         localStorage.setItem('plunk_last_auth_method', 'email');
+        setOAuthInvitation(undefined);
+
+        if (inviteToken) {
+          await router.replace(invitationHref(inviteToken));
+        }
 
         await userMutate();
-        await projectsMutate();
+        await workspacesMutate();
 
-        await router.push('/');
+        if (!inviteToken) await router.push('/');
       }
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Something went wrong');
     }
+  }
+
+  function startOAuth(provider: 'google' | 'github') {
+    localStorage.setItem('plunk_last_auth_method', provider);
+    setOAuthInvitation(inviteToken);
+    window.location.href = `${API_URI}/oauth/${provider}/outbound`;
   }
 
   async function handleResetPassword(e: React.FormEvent) {
@@ -161,10 +175,7 @@ export default function Login() {
                                 type="button"
                                 variant="outline"
                                 className="w-full"
-                                onClick={() => {
-                                  localStorage.setItem('plunk_last_auth_method', 'google');
-                                  window.location.href = `${API_URI}/oauth/google/outbound`;
-                                }}
+                                onClick={() => startOAuth('google')}
                               >
                                 <svg className="h-4 w-4" viewBox="0 0 24 24">
                                   <path
@@ -199,10 +210,7 @@ export default function Login() {
                                 type="button"
                                 variant="outline"
                                 className="w-full"
-                                onClick={() => {
-                                  localStorage.setItem('plunk_last_auth_method', 'github');
-                                  window.location.href = `${API_URI}/oauth/github/outbound`;
-                                }}
+                                onClick={() => startOAuth('github')}
                               >
                                 <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
                                   <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
@@ -297,10 +305,13 @@ export default function Login() {
                       )}
                     </Button>
 
-                    {!signupsDisabled && (
+                    {(!signupsDisabled || inviteToken) && (
                       <p className="text-center text-sm text-neutral-500">
                         {t('Don\'t have an account?')}{' '}
-                        <Link href="/auth/signup" className="text-neutral-900 underline underline-offset-4 hover:text-neutral-600 transition-colors">
+                        <Link
+                          href={inviteToken ? invitationHref(inviteToken) : '/auth/signup'}
+                          className="text-neutral-900 underline underline-offset-4 hover:text-neutral-600 transition-colors"
+                        >
                           {t('Sign up')}
                         </Link>
                       </p>

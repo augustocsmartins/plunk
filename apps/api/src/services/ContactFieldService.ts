@@ -7,7 +7,7 @@ import {Keys} from './keys.js';
 import {contactFieldsQueue} from './QueueService.js';
 
 /**
- * Add keys to a project's field registry, scored by when Redis first saw them.
+ * Add keys to a workspace's field registry, scored by when Redis first saw them.
  * Returns how many were new. Redis' clock rather than the caller's, so the scan's prune
  * below compares timestamps from a single source.
  */
@@ -79,33 +79,33 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z?)?$/;
 /** Coverage drifts slowly, so a read re-measures it at most this often. */
 const STALE_AFTER_MS = 60 * 60 * 1000;
 
-/** Minimum gap between two scans of one project, however many new keys arrive. */
+/** Minimum gap between two scans of one workspace, however many new keys arrive. */
 export const MIN_SCAN_INTERVAL_MS = 5 * 60 * 1000;
 
 /** Lets a burst of writes that introduce keys (an import) collapse onto one scan. */
 const WRITE_DEBOUNCE_MS = 10 * 1000;
 
-/** Projects nobody looks at drop out of Redis; the next read rescans. */
+/** Workspaces nobody looks at drop out of Redis; the next read rescans. */
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 
 /**
- * The fields a project's contacts can be filtered and personalised on.
+ * The fields a workspace's contacts can be filtered and personalised on.
  *
- * Discovering the keys inside `Contact.data` needs a full scan of the project's contacts,
+ * Discovering the keys inside `Contact.data` needs a full scan of the workspace's contacts,
  * which takes seconds at millions of rows. So the key list is kept up to date on write, and
  * coverage and type are measured by a background job and read from Redis. The endpoint never
  * touches the contacts table.
  */
 export class ContactFieldService {
-  public static async list(projectId: string): Promise<ContactFieldsResponse> {
+  public static async list(workspaceId: string): Promise<ContactFieldsResponse> {
     const [keys, rawStats] = await Promise.all([
-      redis.zrange(Keys.Contact.fieldKeys(projectId), 0, -1),
-      redis.get(Keys.Contact.fieldStats(projectId)),
+      redis.zrange(Keys.Contact.fieldKeys(workspaceId), 0, -1),
+      redis.get(Keys.Contact.fieldStats(workspaceId)),
     ]);
     const stats = this.parseStats(rawStats);
 
     if (!stats || Date.now() - stats.scannedAt > STALE_AFTER_MS || keys.some(key => !stats.fields[key])) {
-      await this.scheduleScan(projectId, 0);
+      await this.scheduleScan(workspaceId, 0);
     }
 
     const customFields: ContactField[] = keys.map(key => ({
@@ -125,19 +125,19 @@ export class ContactFieldService {
    * Never throws: a Redis blip must not fail a contact write, and the next scan picks up
    * whatever was missed.
    */
-  public static async recordKeys(projectId: string, dataKeys: string[]): Promise<void> {
+  public static async recordKeys(workspaceId: string, dataKeys: string[]): Promise<void> {
     if (dataKeys.length === 0) {
       return;
     }
 
     try {
-      const added = await client.contactFieldsRecord(Keys.Contact.fieldKeys(projectId), ...dataKeys);
+      const added = await client.contactFieldsRecord(Keys.Contact.fieldKeys(workspaceId), ...dataKeys);
 
       if (added > 0) {
-        await this.scheduleScan(projectId, WRITE_DEBOUNCE_MS);
+        await this.scheduleScan(workspaceId, WRITE_DEBOUNCE_MS);
       }
     } catch (error) {
-      signale.warn(`[CONTACT-FIELDS] Could not record fields for project ${projectId}:`, error);
+      signale.warn(`[CONTACT-FIELDS] Could not record fields for workspace ${workspaceId}:`, error);
     }
   }
 
@@ -147,25 +147,25 @@ export class ContactFieldService {
   }
 
   /** Stop offering a key that was removed from every contact. */
-  public static async forget(projectId: string, key: string): Promise<void> {
-    await redis.zrem(Keys.Contact.fieldKeys(projectId), key);
+  public static async forget(workspaceId: string, key: string): Promise<void> {
+    await redis.zrem(Keys.Contact.fieldKeys(workspaceId), key);
   }
 
-  /** When the project was last scanned, or null if never. */
-  public static async lastScannedAt(projectId: string): Promise<number | null> {
-    return this.parseStats(await redis.get(Keys.Contact.fieldStats(projectId)))?.scannedAt ?? null;
+  /** When the workspace was last scanned, or null if never. */
+  public static async lastScannedAt(workspaceId: string): Promise<number | null> {
+    return this.parseStats(await redis.get(Keys.Contact.fieldStats(workspaceId)))?.scannedAt ?? null;
   }
 
   /**
-   * Measure every `Contact.data` key of the project in one pass over its contacts, and store
+   * Measure every `Contact.data` key of the workspace in one pass over its contacts, and store
    * the result. Run by the contact-fields worker only.
    */
-  public static async scan(projectId: string): Promise<void> {
+  public static async scan(workspaceId: string): Promise<void> {
     const [seconds, micros] = await redis.time();
     const scanStart = Number(seconds) * 1000 + Math.floor(Number(micros) / 1000);
 
     const [total, rows] = await Promise.all([
-      prisma.contact.count({where: {projectId}}),
+      prisma.contact.count({where: {workspaceId}}),
       prisma.$queryRaw<
         Array<{
           key: string;
@@ -185,7 +185,7 @@ export class ContactFieldService {
           max(kv.value #>> '{}') FILTER (WHERE jsonb_typeof(kv.value) = 'string') AS sample_max
         FROM contacts c
         CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(c.data) = 'object' THEN c.data ELSE '{}'::jsonb END) kv
-        WHERE c."projectId" = ${projectId}
+        WHERE c."workspaceId" = ${workspaceId}
         GROUP BY kv.key
       `,
     ]);
@@ -200,8 +200,8 @@ export class ContactFieldService {
     }
 
     await client.contactFieldsStoreScan(
-      Keys.Contact.fieldKeys(projectId),
-      Keys.Contact.fieldStats(projectId),
+      Keys.Contact.fieldKeys(workspaceId),
+      Keys.Contact.fieldStats(workspaceId),
       scanStart,
       JSON.stringify(stats),
       TTL_SECONDS,
@@ -234,12 +234,12 @@ export class ContactFieldService {
     return 'string';
   }
 
-  /** Queue a scan, collapsing onto one already queued for the project. Never throws. */
-  private static async scheduleScan(projectId: string, delay: number): Promise<void> {
+  /** Queue a scan, collapsing onto one already queued for the workspace. Never throws. */
+  private static async scheduleScan(workspaceId: string, delay: number): Promise<void> {
     try {
-      await contactFieldsQueue.add('scan', {projectId}, {jobId: `contact-fields-${projectId}`, delay});
+      await contactFieldsQueue.add('scan', {workspaceId}, {jobId: `contact-fields-${workspaceId}`, delay});
     } catch (error) {
-      signale.warn(`[CONTACT-FIELDS] Could not queue a field scan for project ${projectId}:`, error);
+      signale.warn(`[CONTACT-FIELDS] Could not queue a field scan for workspace ${workspaceId}:`, error);
     }
   }
 

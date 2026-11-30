@@ -9,10 +9,10 @@ Plunk can send **transactional** WhatsApp messages through an [Evolution API](ht
 ## Setup
 
 1. Set `EVOLUTION_BASE_URL` and `EVOLUTION_ADMIN_TOKEN` on the server (see [environment variables](/self-hosting/environment-variables#whatsapp)).
-2. Open **Settings → WhatsApp** in the dashboard. Plunk creates an Evolution instance for the project and shows a QR code.
+2. Open **Settings → WhatsApp** in the dashboard. Plunk creates an Evolution instance for the workspace and shows a QR code.
 3. On the phone, open WhatsApp → **Settings → Linked devices → Link a device** and scan the code.
 
-Each project connects its own number. Disconnecting logs the number out; messages fail until a number is connected again.
+Each workspace connects its own number. Disconnecting logs the number out; messages fail until a number is connected again.
 
 ## Send from the API
 
@@ -27,7 +27,7 @@ curl -X POST https://api.example.com/v1/whatsapp/send \
 | ------- | -------- | --------------------------------------------------------------------------------------------- |
 | `to`    | Yes      | Phone number. Use `+<country code><number>`; numbers without `+` and with 10-11 digits are treated as Brazilian. |
 | `body`  | Yes      | Message text, up to 4096 characters. WhatsApp formatting (`*bold*`, `_italic_`) works.        |
-| `email` | No       | Links the message to the project's contact with this email.                                   |
+| `email` | No       | Links the message to the workspace's contact with this email.                                   |
 
 The response returns the message `id` and `status` (`QUEUED`). Messages are delivered in the background and move through `SENT`, `DELIVERED` and `READ`, or `FAILED`. The `Idempotency-Key` header is supported.
 

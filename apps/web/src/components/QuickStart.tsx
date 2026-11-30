@@ -3,7 +3,7 @@ import {BookOpen, CheckCircle2, Mail, Shield, Users, Zap} from 'lucide-react';
 import Link from 'next/link';
 import {useMemo} from 'react';
 import {WIKI_URI} from '../lib/constants';
-import type {ProjectSetupState} from '../lib/hooks/useProjectSetupState';
+import type {WorkspaceSetupState} from '../lib/hooks/useWorkspaceSetupState';
 import {useConfig} from '../lib/hooks/useConfig';
 import {t} from '../lib/i18n';
 
@@ -18,7 +18,7 @@ interface QuickStartStep {
 }
 
 interface QuickStartProps {
-  setupState: ProjectSetupState | undefined;
+  setupState: WorkspaceSetupState | undefined;
   isLoading: boolean;
 }
 

@@ -32,15 +32,15 @@ export class network {
   ): Promise<T> {
     const url = path.startsWith('http') ? path : API_URI + path;
 
-    // Get active project ID from localStorage
-    const activeProjectId = typeof window !== 'undefined' ? localStorage.getItem('activeProjectId') : null;
+    // Get active workspace ID from localStorage
+    const activeWorkspaceId = typeof window !== 'undefined' ? localStorage.getItem('activeWorkspaceId') : null;
 
     const headers: Record<string, string> = {};
     if (body) {
       headers['Content-Type'] = 'application/json';
     }
-    if (activeProjectId) {
-      headers['X-Project-Id'] = activeProjectId;
+    if (activeWorkspaceId) {
+      headers['X-Workspace-Id'] = activeWorkspaceId;
     }
 
     const response = await fetch(url, {
@@ -82,13 +82,13 @@ export class network {
   public static async upload<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, formData: FormData): Promise<T> {
     const url = path.startsWith('http') ? path : API_URI + path;
 
-    // Get active project ID from localStorage
-    const activeProjectId = typeof window !== 'undefined' ? localStorage.getItem('activeProjectId') : null;
+    // Get active workspace ID from localStorage
+    const activeWorkspaceId = typeof window !== 'undefined' ? localStorage.getItem('activeWorkspaceId') : null;
 
     const headers: Record<string, string> = {};
     // DO NOT set Content-Type - browser will set it automatically with boundary
-    if (activeProjectId) {
-      headers['X-Project-Id'] = activeProjectId;
+    if (activeWorkspaceId) {
+      headers['X-Workspace-Id'] = activeWorkspaceId;
     }
 
     const response = await fetch(url, {

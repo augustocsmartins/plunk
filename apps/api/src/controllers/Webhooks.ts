@@ -8,7 +8,7 @@ import sanitizeHtml from 'sanitize-html';
 import signale from 'signale';
 import type Stripe from 'stripe';
 
-import {ProjectDisabledPaymentEmail, sendPlatformEmail} from '@plunk/email';
+import {WorkspaceDisabledPaymentEmail, sendPlatformEmail} from '@plunk/email';
 import React from 'react';
 
 import {DASHBOARD_URI, LANDING_URI, STRIPE_ENABLED, STRIPE_WEBHOOK_SECRET} from '../app/constants.js';
@@ -25,7 +25,7 @@ import {NtfyService} from '../services/NtfyService.js';
 import {OutstandingInvoiceService} from '../services/OutstandingInvoiceService.js';
 import {QueueService} from '../services/QueueService.js';
 import {SecurityService} from '../services/SecurityService.js';
-import {SES_PROJECT_TAG} from '../services/SESService.js';
+import {SES_WORKSPACE_TAG} from '../services/SESService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
 /**
@@ -88,12 +88,12 @@ export function isAutomaticOpen(open?: {isBotEvent?: unknown} | null): boolean {
  * Whether SES dropped the message because the recipient is on the account-level suppression
  * list, rather than reporting something the recipient's mailbox did.
  *
- * Every Plunk project sends through one SES account. Once an address lands on that account's
- * suppression list -- one real spam report or hard bounce, in any project -- SES accepts each
+ * Every Plunk workspace sends through one SES account. Once an address lands on that account's
+ * suppression list -- one real spam report or hard bounce, in any workspace -- SES accepts each
  * later message to it, does not send it, and immediately publishes a Bounce or Complaint with
- * this subtype. Treated as a fresh complaint, that charged the sending project with a spam
+ * this subtype. Treated as a fresh complaint, that charged the sending workspace with a spam
  * report on every send to the address, including a customer mailing their own inbox, and
- * could disable the project.
+ * could disable the workspace.
  */
 export function isAccountSuppressed(subType: unknown): boolean {
   return subType === 'OnAccountSuppressionList';
@@ -105,15 +105,15 @@ function sesString(value: unknown): string | null {
 }
 
 /**
- * Charge a bounce or complaint to its project when the email row is already gone.
+ * Charge a bounce or complaint to its workspace when the email row is already gone.
  *
- * Deleting contacts or resetting a project cascades their emails, and bounces and complaints
+ * Deleting contacts or resetting a workspace cascades their emails, and bounces and complaints
  * arrive minutes later. Dropping them let a sender import a list, send, delete it before the
- * feedback landed, and repeat with a clean record. The project comes from the message tag
+ * feedback landed, and repeat with a clean record. The workspace comes from the message tag
  * the send path sets; the event is counted the way the row path counts it -- permanent
  * bounces and complaints only, never an account suppression or a mailbox simulator send.
  *
- * Returns whether the message carried a project tag, i.e. whether this was one of our
+ * Returns whether the message carried a workspace tag, i.e. whether this was one of our
  * metered sends rather than a message with no row ever written.
  */
 async function countOrphanedSuppression(
@@ -126,10 +126,10 @@ async function countOrphanedSuppression(
   messageId: string,
 ): Promise<boolean> {
   const tags = body.mail?.tags as Record<string, unknown> | undefined;
-  const tagValues = tags?.[SES_PROJECT_TAG];
-  const projectId = Array.isArray(tagValues) ? sesString(tagValues[0]) : null;
+  const tagValues = tags?.[SES_WORKSPACE_TAG];
+  const workspaceId = Array.isArray(tagValues) ? sesString(tagValues[0]) : null;
 
-  if (!projectId) {
+  if (!workspaceId) {
     return false;
   }
 
@@ -147,9 +147,9 @@ async function countOrphanedSuppression(
   const destinations = Array.isArray(body.mail?.destination) ? body.mail.destination : [];
   const simulated = destinations.some(d => typeof d === 'string' && isMailboxSimulatorAddress(d));
 
-  if (metric && !simulated && (await SecurityService.recordSuppression(projectId, metric, messageId))) {
-    signale.warn(`[WEBHOOK] ${metric} for deleted email ${messageId} charged to project ${projectId}`);
-    await SecurityService.checkAndEnforceSecurityLimits(projectId, metric);
+  if (metric && !simulated && (await SecurityService.recordSuppression(workspaceId, metric, messageId))) {
+    signale.warn(`[WEBHOOK] ${metric} for deleted email ${messageId} charged to workspace ${workspaceId}`);
+    await SecurityService.checkAndEnforceSecurityLimits(workspaceId, metric);
   }
 
   return true;
@@ -175,7 +175,7 @@ export class Webhooks {
       if (!signatureValid) {
         // Error level, not warn: this is indistinguishable from a working install right up
         // until someone notices that no engagement has been recorded for days. Every event
-        // for every project drops here, and nothing else in the system counts the misses.
+        // for every workspace drops here, and nothing else in the system counts the misses.
         signale.error('[WEBHOOK] SNS signature verification failed — request rejected. All SES events are being dropped.');
         return res.status(403).json({success: false, message: 'Invalid SNS signature'});
       }
@@ -279,15 +279,15 @@ export class Webhooks {
               continue;
             }
 
-            // Find ALL projects that have this domain verified
-            // A domain can be shared across multiple projects if users are members of both
+            // Find ALL workspaces that have this domain verified
+            // A domain can be shared across multiple workspaces if users are members of both
             const domainRecords = await prisma.domain.findMany({
               where: {
                 domain,
                 verified: true, // Only process emails for verified domains
               },
               include: {
-                project: true,
+                workspace: true,
               },
             });
 
@@ -297,10 +297,10 @@ export class Webhooks {
             }
 
             signale.info(
-              `[WEBHOOK] Found ${domainRecords.length} project(s) with verified domain ${domain}. Processing inbound email for all.`,
+              `[WEBHOOK] Found ${domainRecords.length} workspace(s) with verified domain ${domain}. Processing inbound email for all.`,
             );
 
-            // Extract sender information (same for all projects)
+            // Extract sender information (same for all workspaces)
             const senderEmail = body.mail?.source;
             const senderFromHeader = body.mail?.commonHeaders?.from?.[0] || senderEmail;
 
@@ -337,25 +337,25 @@ export class Webhooks {
               }
             }
 
-            // Process inbound email for each project that has this domain verified
+            // Process inbound email for each workspace that has this domain verified
             for (const domainRecord of domainRecords) {
-              signale.info(`[WEBHOOK] Processing inbound email for project: ${domainRecord.project.name}`);
+              signale.info(`[WEBHOOK] Processing inbound email for workspace: ${domainRecord.workspace.name}`);
 
               // Check billing limits before processing inbound email
-              const limitCheck = await BillingLimitService.checkLimit(domainRecord.projectId, EmailSourceType.INBOUND);
+              const limitCheck = await BillingLimitService.checkLimit(domainRecord.workspaceId, EmailSourceType.INBOUND);
 
               if (!limitCheck.allowed) {
                 signale.warn(
-                  `[WEBHOOK] Inbound email blocked for project ${domainRecord.project.name}: ${limitCheck.message}`,
+                  `[WEBHOOK] Inbound email blocked for workspace ${domainRecord.workspace.name}: ${limitCheck.message}`,
                 );
-                continue; // Skip this project but continue processing for other projects
+                continue; // Skip this workspace but continue processing for other workspaces
               }
 
-              // Find or create a contact for the sender in this project
+              // Find or create a contact for the sender in this workspace
               let contact;
               if (senderEmail) {
                 contact = await ContactService.upsert(
-                  domainRecord.projectId,
+                  domainRecord.workspaceId,
                   senderEmail,
                   undefined, // No additional data
                   true, // Subscribe by default for inbound email senders
@@ -365,7 +365,7 @@ export class Webhooks {
               // Create an Email record for tracking with parsed content
               const inboundEmail = await prisma.email.create({
                 data: {
-                  projectId: domainRecord.projectId,
+                  workspaceId: domainRecord.workspaceId,
                   contactId: contact!.id,
                   subject: body.mail?.commonHeaders?.subject || '(No subject)',
                   body: htmlBody || '', // Store HTML body in the body field
@@ -377,13 +377,13 @@ export class Webhooks {
               });
 
               // Increment usage counter in cache
-              await BillingLimitService.incrementUsage(domainRecord.projectId, EmailSourceType.INBOUND);
-              await BillingLimitService.recordSent(domainRecord.projectId, EmailSourceType.INBOUND);
+              await BillingLimitService.incrementUsage(domainRecord.workspaceId, EmailSourceType.INBOUND);
+              await BillingLimitService.recordSent(domainRecord.workspaceId, EmailSourceType.INBOUND);
 
-              // Record Stripe metering if project has customer
-              if (domainRecord.project.customer) {
+              // Record Stripe metering if workspace has customer
+              if (domainRecord.workspace.customer) {
                 await MeterService.recordEmailSent(
-                  domainRecord.project.customer,
+                  domainRecord.workspace.customer,
                   1, // Inbound emails count as 1 credit
                   `email_${inboundEmail.id}`,
                 );
@@ -413,7 +413,7 @@ export class Webhooks {
 
               // Create the email.received event (this will trigger workflows)
               await EventService.trackEvent(
-                domainRecord.projectId,
+                domainRecord.workspaceId,
                 'email.received',
                 contact?.id,
                 inboundEmail.id, // Link the event to the inbound email record
@@ -421,7 +421,7 @@ export class Webhooks {
               );
 
               signale.success(
-                `[WEBHOOK] Created email.received event for ${senderEmail} → ${recipientEmail} (project: ${domainRecord.project.name})`,
+                `[WEBHOOK] Created email.received event for ${senderEmail} → ${recipientEmail} (workspace: ${domainRecord.workspace.name})`,
               );
             }
           }
@@ -448,7 +448,7 @@ export class Webhooks {
         where: {messageId},
         include: {
           contact: true,
-          project: true,
+          workspace: true,
         },
       });
 
@@ -469,7 +469,7 @@ export class Webhooks {
       // complaint rates, sending quotas and reputation metrics. The event is processed
       // exactly like any other below -- status transition, activity feed, tracked event,
       // contact suppression -- but it raises no operator alert and runs no enforcement, so a
-      // sender testing their integration cannot warn or disable their own project. The rates
+      // sender testing their integration cannot warn or disable their own workspace. The rates
       // themselves exclude these emails at the source; see SecurityService.calculateRates.
       const isSimulated = email.simulated;
 
@@ -481,7 +481,7 @@ export class Webhooks {
       // hours or days later. `email` is the row as it stood before this event, so these read
       // whether the suppression had already been recorded by an earlier delivery. Everything
       // below that is not idempotent -- the first-seen timestamps, the operator alert, and
-      // the reputation enforcement that can disable a project -- is gated on them.
+      // the reputation enforcement that can disable a workspace -- is gated on them.
       const alreadyBounced = !!email.bouncedAt;
       const alreadyComplained = !!email.complainedAt;
 
@@ -520,14 +520,14 @@ export class Webhooks {
             : undefined;
       if (isAccountSuppressed(subType)) {
         signale.info(
-          `[WEBHOOK] ${eventType} for ${email.contact.email} from ${email.project.name} is an SES account suppression (not counted)`,
+          `[WEBHOOK] ${eventType} for ${email.contact.email} from ${email.workspace.name} is an SES account suppression (not counted)`,
         );
         // Clears `snoozedUntil` with `subscribed`; see SNOOZE_CLEARED_ON_WRITE in ContactService.
         await prisma.contact.update({
           where: {id: email.contactId},
           data: {subscribed: false, snoozedUntil: null},
         });
-        await EventService.trackEvent(email.projectId, eventName, email.contactId, email.id, {
+        await EventService.trackEvent(email.workspaceId, eventName, email.contactId, email.id, {
           ...baseEventData,
           ...(eventType === 'Bounce'
             ? {bounceType: sesString(body.bounce?.bounceType), bounceSubType: subType}
@@ -540,7 +540,7 @@ export class Webhooks {
       // Process event based on type
       switch (eventType) {
         case 'Delivery':
-          signale.success(`[WEBHOOK] Delivery confirmed for ${email.contact.email} from ${email.project.name}`);
+          signale.success(`[WEBHOOK] Delivery confirmed for ${email.contact.email} from ${email.workspace.name}`);
           updateData.status = EmailStatus.DELIVERED;
           updateData.deliveredAt = now;
           eventData = {
@@ -553,13 +553,13 @@ export class Webhooks {
           // Counting an automatic fetch as an open would stamp openedAt, move segments and resume
           // workflows waiting for a real one, so nothing is written for it
           if (isAutomaticOpen(body.open)) {
-            signale.info(`[WEBHOOK] Automatic open ignored for ${email.contact.email} from ${email.project.name}`);
+            signale.info(`[WEBHOOK] Automatic open ignored for ${email.contact.email} from ${email.workspace.name}`);
             return res.status(200).json({success: true});
           }
           // The mark is logged only when it is text, so an unexpected payload cannot make logging
           // throw and lose an open that would have counted
           signale.success(
-            `[WEBHOOK] Open received for ${email.contact.email} from ${email.project.name} (isBotEvent: ${typeof body.open?.isBotEvent === 'string' ? body.open.isBotEvent : 'none'})`,
+            `[WEBHOOK] Open received for ${email.contact.email} from ${email.workspace.name} (isBotEvent: ${typeof body.open?.isBotEvent === 'string' ? body.open.isBotEvent : 'none'})`,
           );
           // Only set openedAt on first open
           if (!email.openedAt) {
@@ -576,7 +576,7 @@ export class Webhooks {
           break;
 
         case 'Click': {
-          signale.success(`[WEBHOOK] Click received for ${email.contact.email} from ${email.project.name}`);
+          signale.success(`[WEBHOOK] Click received for ${email.contact.email} from ${email.workspace.name}`);
           const clickedLink = body.click?.link;
           // Only set clickedAt on first click
           if (!email.clickedAt) {
@@ -608,7 +608,7 @@ export class Webhooks {
 
           if (isPermanentBounce) {
             // Hard bounce - counts toward bounce rate and unsubscribes contact
-            signale.warn(`[WEBHOOK] Permanent bounce received for ${email.contact.email} from ${email.project.name}`);
+            signale.warn(`[WEBHOOK] Permanent bounce received for ${email.contact.email} from ${email.workspace.name}`);
             updateData.status = EmailStatus.BOUNCED;
             // The first bounce is the one that happened; a redelivery of that notification
             // must not move the timestamp forward into a window it does not belong to.
@@ -630,12 +630,12 @@ export class Webhooks {
 
             // Send notification about permanent bounce
             if (!isSimulated && !alreadyBounced) {
-              await NtfyService.notifyEmailBounce(email.project.name, email.projectId, email.contact.email, bounceType);
+              await NtfyService.notifyEmailBounce(email.workspace.name, email.workspaceId, email.contact.email, bounceType);
             }
           } else if (isTransientBounce) {
             // Soft bounce (e.g., out-of-office, mailbox full) - don't count toward bounce rate
             signale.info(
-              `[WEBHOOK] Transient bounce received for ${email.contact.email} from ${email.project.name} (not counted toward bounce rate)`,
+              `[WEBHOOK] Transient bounce received for ${email.contact.email} from ${email.workspace.name} (not counted toward bounce rate)`,
             );
             // Don't update email status or unsubscribe contact
             // Just track the event for visibility
@@ -648,13 +648,13 @@ export class Webhooks {
           } else {
             // Unknown bounce type - treat as permanent to be safe
             signale.warn(
-              `[WEBHOOK] Unknown bounce type (${bounceType}) received for ${email.contact.email} from ${email.project.name} - treating as permanent`,
+              `[WEBHOOK] Unknown bounce type (${bounceType}) received for ${email.contact.email} from ${email.workspace.name} - treating as permanent`,
             );
             updateData.status = EmailStatus.BOUNCED;
             updateData.bouncedAt = email.bouncedAt ?? now;
             // Suppressed like a permanent bounce, but deliberately not counted toward the
             // bounce rate: an unclassifiable bounce is the one case where we are guessing,
-            // and a guess should not be able to disable a project.
+            // and a guess should not be able to disable a workspace.
             // Suppress and clear any snooze, exactly as the permanent-bounce branch does.
             await prisma.contact.update({
               where: {id: email.contactId},
@@ -668,14 +668,14 @@ export class Webhooks {
             };
 
             if (!isSimulated && !alreadyBounced) {
-              await NtfyService.notifyEmailBounce(email.project.name, email.projectId, email.contact.email, bounceType);
+              await NtfyService.notifyEmailBounce(email.workspace.name, email.workspaceId, email.contact.email, bounceType);
             }
           }
           break;
         }
 
         case 'Complaint':
-          signale.warn(`[WEBHOOK] Complaint received for ${email.contact.email} from ${email.project.name}`);
+          signale.warn(`[WEBHOOK] Complaint received for ${email.contact.email} from ${email.workspace.name}`);
           updateData.status = EmailStatus.COMPLAINED;
           // As with bounces, keep the timestamp of the complaint that actually arrived.
           updateData.complainedAt = email.complainedAt ?? now;
@@ -701,7 +701,7 @@ export class Webhooks {
 
           // Send notification about complaint
           if (!isSimulated && !alreadyComplained) {
-            await NtfyService.notifyEmailComplaint(email.project.name, email.projectId, email.contact.email);
+            await NtfyService.notifyEmailComplaint(email.workspace.name, email.workspaceId, email.contact.email);
           }
           break;
 
@@ -735,23 +735,23 @@ export class Webhooks {
       }
 
       // Track event (this will trigger workflows)
-      await EventService.trackEvent(email.projectId, eventName, email.contactId, email.id, eventData);
+      await EventService.trackEvent(email.workspaceId, eventName, email.contactId, email.id, eventData);
 
-      // Check security limits only when this event is a suppression the project has not been
+      // Check security limits only when this event is a suppression the workspace has not been
       // charged for yet. Transient bounces never count. Neither does a redelivered
       // notification: the rates are computed by counting `bouncedAt`/`complainedAt` rows, so a
       // second copy of an old event leaves every number exactly where it was. Re-running
-      // enforcement on one could only re-disable a project over history it has already been
-      // judged against -- which is what happened to projects that were manually re-enabled.
+      // enforcement on one could only re-disable a workspace over history it has already been
+      // judged against -- which is what happened to workspaces that were manually re-enabled.
       const isNewSuppression =
         (countsTowardBounceRate && !alreadyBounced) || (countsTowardComplaintRate && !alreadyComplained);
       if (isNewSuppression && !isSimulated) {
-        // Only one metric moved, so only that metric's thresholds may disable the project.
+        // Only one metric moved, so only that metric's thresholds may disable the workspace.
         // One notification is one event type, so it can never be both.
         const metric = eventType === 'Complaint' ? 'complaint' : 'bounce';
         // Also counted outside the row, so the rate survives the row being deleted later.
-        await SecurityService.recordSuppression(email.projectId, metric, messageId);
-        await SecurityService.checkAndEnforceSecurityLimits(email.projectId, metric);
+        await SecurityService.recordSuppression(email.workspaceId, metric, messageId);
+        await SecurityService.checkAndEnforceSecurityLimits(email.workspaceId, metric);
       }
 
       signale.success(`[WEBHOOK] Processed ${eventType} event for email ${email.id}`);
@@ -801,9 +801,9 @@ export class Webhooks {
           const session = event.data.object;
           const customerId = session.customer as string;
           const subscriptionId = session.subscription as string;
-          const projectId = session.client_reference_id; // Assuming project ID is passed as reference
+          const workspaceId = session.client_reference_id; // Assuming workspace ID is passed as reference
 
-          if (!projectId) {
+          if (!workspaceId) {
             signale.warn('[WEBHOOK] No client_reference_id in checkout session');
             break;
           }
@@ -816,11 +816,11 @@ export class Webhooks {
               ? subscription.default_payment_method
               : (subscription.default_payment_method?.id ?? null);
 
-          // Update project with customer and subscription IDs. PENDING until the off-session
-          // charge returns a verdict; the project is usable in the meantime, which is a few
+          // Update workspace with customer and subscription IDs. PENDING until the off-session
+          // charge returns a verdict; the workspace is usable in the meantime, which is a few
           // seconds of exposure against a signal that otherwise takes a month to arrive.
-          const updatedProject = await prisma.project.update({
-            where: {id: projectId},
+          const updatedWorkspace = await prisma.workspace.update({
+            where: {id: workspaceId},
             data: {
               customer: customerId,
               subscription: subscriptionId,
@@ -832,12 +832,12 @@ export class Webhooks {
             },
           });
 
-          await stripe.customers.update(customerId, {name: updatedProject.name});
+          await stripe.customers.update(customerId, {name: updatedWorkspace.name});
 
           const promoField = session.custom_fields?.find((f) => f.key === 'promo_code');
           const promoCode = promoField?.text?.value?.trim().toUpperCase();
           if (promoCode && promoCode !== 'SWITCH') {
-            signale.info(`[WEBHOOK] Unknown promo code "${promoCode}" entered for project ${projectId}`);
+            signale.info(`[WEBHOOK] Unknown promo code "${promoCode}" entered for workspace ${workspaceId}`);
           }
 
           // Verify the card accepts a merchant-initiated charge before trusting it with a
@@ -845,7 +845,7 @@ export class Webhooks {
           // Stripe's webhook timeout, and a timeout means a redelivery — and a second charge.
           // Credit for the verification charge is applied by the job, once the outcome is known.
           await QueueService.queueCardVerification({
-            projectId,
+            workspaceId,
             customerId,
             currency: session.currency ?? 'eur',
             attemptKey: session.id,
@@ -853,10 +853,10 @@ export class Webhooks {
             ...(promoCode && {promoCode}),
           });
 
-          signale.success(`[WEBHOOK] Checkout completed for project ${projectId}, card verification queued`);
+          signale.success(`[WEBHOOK] Checkout completed for workspace ${workspaceId}, card verification queued`);
 
           // Send notification about subscription started
-          await NtfyService.notifySubscriptionStarted(updatedProject.name, projectId, subscriptionId);
+          await NtfyService.notifySubscriptionStarted(updatedWorkspace.name, workspaceId, subscriptionId);
           break;
         }
 
@@ -864,13 +864,13 @@ export class Webhooks {
           const invoice = event.data.object;
           const customerId = invoice.customer as string;
 
-          // Find project by customer ID
-          const project = await prisma.project.findUnique({
+          // Find workspace by customer ID
+          const workspace = await prisma.workspace.findUnique({
             where: {customer: customerId},
           });
 
-          if (!project) {
-            signale.warn(`[WEBHOOK] No project found for customer ${customerId}`);
+          if (!workspace) {
+            signale.warn(`[WEBHOOK] No workspace found for customer ${customerId}`);
             break;
           }
 
@@ -880,30 +880,30 @@ export class Webhooks {
             break;
           }
 
-          signale.success(`[WEBHOOK] Invoice paid for project ${project.name} (${project.id})`);
+          signale.success(`[WEBHOOK] Invoice paid for workspace ${workspace.name} (${workspace.id})`);
 
-          // Re-enable the project only if it was previously disabled for a failed payment.
-          // Projects disabled for other reasons (reputation, phishing, manual) must stay disabled.
-          if (project.disabled && project.disabledReason === 'PAYMENT_FAILED') {
+          // Re-enable the workspace only if it was previously disabled for a failed payment.
+          // Workspaces disabled for other reasons (reputation, phishing, manual) must stay disabled.
+          if (workspace.disabled && workspace.disabledReason === 'PAYMENT_FAILED') {
             // Only once nothing is owed. Any paid invoice used to count, including the 0.00
             // first invoice of a brand-new subscription — a way to walk away from the debt.
             const outstanding = await OutstandingInvoiceService.list(customerId);
 
             if (outstanding.length === 0) {
-              await prisma.project.update({
-                where: {id: project.id},
+              await prisma.workspace.update({
+                where: {id: workspace.id},
                 data: {disabled: false, disabledReason: null},
               });
-              signale.success(`[WEBHOOK] Project ${project.name} (${project.id}) re-enabled after payment`);
+              signale.success(`[WEBHOOK] Workspace ${workspace.name} (${workspace.id}) re-enabled after payment`);
             } else {
               signale.info(
-                `[WEBHOOK] Project ${project.name} (${project.id}) still has ${outstanding.length} outstanding invoice(s), staying paused`,
+                `[WEBHOOK] Workspace ${workspace.name} (${workspace.id}) still has ${outstanding.length} outstanding invoice(s), staying paused`,
               );
             }
           }
 
           // Send notification about invoice payment
-          await NtfyService.notifyInvoicePaid(project.name, project.id);
+          await NtfyService.notifyInvoicePaid(workspace.name, workspace.id);
           break;
         }
 
@@ -911,9 +911,9 @@ export class Webhooks {
           const invoice = event.data.object;
           const customerId = invoice.customer as string;
 
-          // Only disable projects that are already consuming (recurring billing).
+          // Only disable workspaces that are already consuming (recurring billing).
           // If billing_reason is 'subscription_create', this is a first-time payment
-          // attempt and the project has never had an active subscription — don't disable.
+          // attempt and the workspace has never had an active subscription — don't disable.
           if (invoice.billing_reason === 'subscription_create') {
             signale.info(
               `[WEBHOOK] Payment failed on initial subscription attempt for customer ${customerId}, skipping disable`,
@@ -921,42 +921,42 @@ export class Webhooks {
             break;
           }
 
-          // Find project by customer ID
-          const project = await prisma.project.findUnique({
+          // Find workspace by customer ID
+          const workspace = await prisma.workspace.findUnique({
             where: {customer: customerId},
           });
 
-          if (!project) {
-            signale.warn(`[WEBHOOK] No project found for customer ${customerId}`);
+          if (!workspace) {
+            signale.warn(`[WEBHOOK] No workspace found for customer ${customerId}`);
             break;
           }
 
-          signale.warn(`[WEBHOOK] Payment failed for project ${project.name} (${project.id}), disabling project`);
+          signale.warn(`[WEBHOOK] Payment failed for workspace ${workspace.name} (${workspace.id}), disabling workspace`);
 
-          await prisma.project.update({
-            where: {id: project.id},
+          await prisma.workspace.update({
+            where: {id: workspace.id},
             data: {disabled: true, disabledReason: 'PAYMENT_FAILED'},
           });
 
-          await NtfyService.notifyProjectDisabledForPayment(project.name, project.id);
+          await NtfyService.notifyWorkspaceDisabledForPayment(workspace.name, workspace.id);
 
-          // Send email notification to project members
+          // Send email notification to workspace members
           try {
-            const members = await MembershipService.getMembers(project.id);
+            const members = await MembershipService.getMembers(workspace.id);
             const emails = members.map(m => m.email);
             if (emails.length > 0) {
-              const template = React.createElement(ProjectDisabledPaymentEmail, {
-                projectName: project.name,
-                projectId: project.id,
+              const template = React.createElement(WorkspaceDisabledPaymentEmail, {
+                workspaceName: workspace.name,
+                workspaceId: workspace.id,
                 dashboardUrl: DASHBOARD_URI,
                 landingUrl: LANDING_URI,
               });
               await Promise.all(
-                emails.map(email => sendPlatformEmail(email, 'Project Disabled - Payment Failed', template)),
+                emails.map(email => sendPlatformEmail(email, 'Workspace Disabled - Payment Failed', template)),
               );
             }
           } catch (emailError) {
-            signale.error(`[WEBHOOK] Failed to send project disabled email:`, emailError);
+            signale.error(`[WEBHOOK] Failed to send workspace disabled email:`, emailError);
           }
           break;
         }
@@ -965,28 +965,28 @@ export class Webhooks {
           const subscription = event.data.object;
           const subscriptionId = subscription.id;
 
-          // Find project by subscription ID
-          const project = await prisma.project.findUnique({
+          // Find workspace by subscription ID
+          const workspace = await prisma.workspace.findUnique({
             where: {subscription: subscriptionId},
           });
 
-          if (!project) {
-            signale.warn(`[WEBHOOK] No project found for subscription ${subscriptionId}`);
+          if (!workspace) {
+            signale.warn(`[WEBHOOK] No workspace found for subscription ${subscriptionId}`);
             break;
           }
 
-          // Clear subscription from project
-          await prisma.project.update({
-            where: {id: project.id},
+          // Clear subscription from workspace
+          await prisma.workspace.update({
+            where: {id: workspace.id},
             data: {
               subscription: null,
             },
           });
 
-          signale.warn(`[WEBHOOK] Subscription deleted for project ${project.name} (${project.id})`);
+          signale.warn(`[WEBHOOK] Subscription deleted for workspace ${workspace.name} (${workspace.id})`);
 
           // Send notification about subscription cancellation
-          await NtfyService.notifySubscriptionCancelled(project.name, project.id, subscriptionId);
+          await NtfyService.notifySubscriptionCancelled(workspace.name, workspace.id, subscriptionId);
           break;
         }
 
@@ -1016,23 +1016,23 @@ export class Webhooks {
             await CardVerificationService.handlePaymentMethodChange(subscription.customer as string, newPaymentMethodId);
           }
 
-          // Find project by subscription ID
-          const project = await prisma.project.findUnique({
+          // Find workspace by subscription ID
+          const workspace = await prisma.workspace.findUnique({
             where: {subscription: subscriptionId},
           });
 
-          if (!project) {
-            signale.warn(`[WEBHOOK] No project found for subscription ${subscriptionId}`);
+          if (!workspace) {
+            signale.warn(`[WEBHOOK] No workspace found for subscription ${subscriptionId}`);
             break;
           }
 
-          signale.info(`[WEBHOOK] Subscription updated for project ${project.name} (${project.id})`);
+          signale.info(`[WEBHOOK] Subscription updated for workspace ${workspace.name} (${workspace.id})`);
           signale.info(
             `[WEBHOOK] Status: ${subscription.status}, Cancel at period end: ${subscription.cancel_at_period_end}`,
           );
 
           // Send notification about subscription update
-          await NtfyService.notifySubscriptionUpdated(project.name, project.id);
+          await NtfyService.notifySubscriptionUpdated(workspace.name, workspace.id);
           break;
         }
 

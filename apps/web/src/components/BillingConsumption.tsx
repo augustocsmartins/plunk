@@ -6,7 +6,7 @@ import {useCallback} from 'react';
 import {getIntlLocale, t} from '../lib/i18n';
 
 interface BillingConsumptionProps {
-  projectId: string;
+  workspaceId: string;
   hasSubscription: boolean;
 }
 
@@ -23,12 +23,12 @@ function UsageCard({period, children}: {period?: string; children: React.ReactNo
   );
 }
 
-export function BillingConsumption({projectId, hasSubscription}: BillingConsumptionProps) {
+export function BillingConsumption({workspaceId, hasSubscription}: BillingConsumptionProps) {
   const {data: config} = useConfig();
   const billingEnabled = config?.features.billing.enabled ?? false;
 
   // Always call the hook to satisfy Rules of Hooks
-  const {consumptionData, isLoading, error} = useBillingConsumption(projectId, hasSubscription && billingEnabled);
+  const {consumptionData, isLoading, error} = useBillingConsumption(workspaceId, hasSubscription && billingEnabled);
 
   // Define callbacks BEFORE any conditional returns (Rules of Hooks)
   const formatCurrency = useCallback((amount: number, currency: string) => {

@@ -1,6 +1,6 @@
 import {TrackingMode} from '@plunk/db';
 import {Label, Select, SelectContent, SelectItemWithDescription, SelectTrigger, SelectValue} from '@plunk/ui';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {useConfig} from '../lib/hooks/useConfig';
 import {t} from '../lib/i18n';
 
@@ -16,7 +16,7 @@ const HELP_TEXT = {
 } as const;
 
 interface TrackingOverrideSelectProps {
-  /** null follows the project's tracking mode; true/false overrides it */
+  /** null follows the workspace's tracking mode; true/false overrides it */
   value: boolean | null;
   onChange: (value: boolean | null) => void;
   appliesTo: keyof typeof HELP_TEXT;
@@ -24,31 +24,31 @@ interface TrackingOverrideSelectProps {
 
 /**
  * Open and click tracking for a single template or campaign. Hidden when the instance has no
- * no-tracking configuration set, like the project setting it overrides.
+ * no-tracking configuration set, like the workspace setting it overrides.
  */
 export function TrackingOverrideSelect({value, onChange, appliesTo}: TrackingOverrideSelectProps) {
   const {data: config} = useConfig();
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
 
   if (!config?.features.email.trackingToggleEnabled) {
     return null;
   }
 
-  const projectMode = activeProject?.tracking ?? TrackingMode.ENABLED;
-  const selected = value === null ? 'project' : value ? 'on' : 'off';
+  const workspaceMode = activeWorkspace?.tracking ?? TrackingMode.ENABLED;
+  const selected = value === null ? 'workspace' : value ? 'on' : 'off';
 
   return (
     <div className="space-y-2">
       <Label htmlFor="tracking">{t('Open and click tracking')}</Label>
-      <Select value={selected} onValueChange={v => onChange(v === 'project' ? null : v === 'on')}>
+      <Select value={selected} onValueChange={v => onChange(v === 'workspace' ? null : v === 'on')}>
         <SelectTrigger id="tracking">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItemWithDescription
-            value="project"
-            title={t('Project setting')}
-            description={t('Follow the project\'s tracking mode ({value})', {value: TRACKING_MODE_LABELS[projectMode]})}
+            value="workspace"
+            title={t('Workspace setting')}
+            description={t('Follow the workspace\'s tracking mode ({value})', {value: TRACKING_MODE_LABELS[workspaceMode]})}
           />
           <SelectItemWithDescription value="on" title={t('Track')} description={t('Track opens and clicks')} />
           <SelectItemWithDescription

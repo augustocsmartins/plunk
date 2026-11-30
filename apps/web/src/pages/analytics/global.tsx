@@ -3,25 +3,25 @@ import {NextSeo} from 'next-seo';
 
 import {AnalyticsFilters} from '../../components/analytics/AnalyticsFilters';
 import {GlobalAlerts} from '../../components/analytics/global/GlobalAlerts';
-import {GlobalProjectsTable} from '../../components/analytics/global/GlobalProjectsTable';
+import {GlobalWorkspacesTable} from '../../components/analytics/global/GlobalWorkspacesTable';
 import {GlobalSummary} from '../../components/analytics/global/GlobalSummary';
-import {useOpenProject} from '../../components/analytics/global/useOpenProject';
+import {useOpenWorkspace} from '../../components/analytics/global/useOpenWorkspace';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {FilterPill} from '../../components/data-table';
-import {useProjects} from '../../lib/hooks/useProject';
+import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {useGlobalAnalyticsData, useGlobalAnalyticsFilters} from '../../lib/hooks/useGlobalAnalytics';
 import {t} from '../../lib/i18n';
 
 /**
- * Analytics across every project the user is a member of: the totals, the projects that
- * need attention, and each project side by side.
+ * Analytics across every workspace the user is a member of: the totals, the workspaces that
+ * need attention, and each workspace side by side.
  */
 export default function GlobalAnalyticsPage() {
   const filters = useGlobalAnalyticsFilters();
   const {bounds} = filters;
-  const {data: projects} = useProjects();
+  const {data: workspaces} = useWorkspaces();
   const overview = useGlobalAnalyticsData<GlobalAnalyticsOverview>('overview', filters);
-  const openProject = useOpenProject(filters);
+  const openWorkspace = useOpenWorkspace(filters);
 
   const sameYear = bounds.first.year() === bounds.last.year();
   const period =
@@ -39,12 +39,12 @@ export default function GlobalAnalyticsPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{t('Global analytics')}</h1>
             <p className="mt-2 text-sm text-neutral-500">
-              {/* Counted from the response: ids in a shared link may name projects you have since left */}
-              {filters.projects.length === 0
-                ? t('All your projects')
+              {/* Counted from the response: ids in a shared link may name workspaces you have since left */}
+              {filters.workspaces.length === 0
+                ? t('All your workspaces')
                 : overview.data
-                  ? t('{length} selected {value}', {length: overview.data.projects.length, value: overview.data.projects.length === 1 ? 'project' : 'projects'})
-                  : t('Selected projects')}
+                  ? t('{length} selected {value}', {length: overview.data.workspaces.length, value: overview.data.workspaces.length === 1 ? 'workspace' : 'workspaces'})
+                  : t('Selected workspaces')}
               {' · '}
               {period}
             </p>
@@ -52,27 +52,27 @@ export default function GlobalAnalyticsPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <FilterPill
-              title={t('Projects')}
-              options={(projects ?? []).map(project => ({value: project.id, label: project.name}))}
-              selected={filters.projects.filter(id => projects?.some(p => p.id === id) ?? true)}
-              onChange={next => void filters.setScope({projects: next})}
+              title={t('Workspaces')}
+              options={(workspaces ?? []).map(workspace => ({value: workspace.id, label: workspace.name}))}
+              selected={filters.workspaces.filter(id => workspaces?.some(p => p.id === id) ?? true)}
+              onChange={next => void filters.setScope({workspaces: next})}
             />
             <AnalyticsFilters filters={filters} showStream />
           </div>
 
           <GlobalSummary filters={filters} />
 
-          {/* Problems first, then every project side by side, given the full width it needs */}
-          <GlobalAlerts alerts={overview.data?.alerts} error={!!overview.error} onRetry={retry} onOpen={openProject} />
-          <GlobalProjectsTable
-            rows={overview.data?.projects}
+          {/* Problems first, then every workspace side by side, given the full width it needs */}
+          <GlobalAlerts alerts={overview.data?.alerts} error={!!overview.error} onRetry={retry} onOpen={openWorkspace} />
+          <GlobalWorkspacesTable
+            rows={overview.data?.workspaces}
             alerts={overview.data?.alerts}
             search={filters.search}
             onSearch={q => void filters.setScope({q})}
-            narrowed={filters.projects.length > 0}
+            narrowed={filters.workspaces.length > 0}
             error={!!overview.error}
             onRetry={retry}
-            onOpen={openProject}
+            onOpen={openWorkspace}
           />
         </div>
       </DashboardLayout>

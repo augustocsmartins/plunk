@@ -9,7 +9,7 @@ import {CatchAsync} from '../utils/asyncHandler.js';
 export class Activity {
   /**
    * GET /activity
-   * Get unified activity feed for the project
+   * Get unified activity feed for the workspace
    *
    * Query params:
    * - limit: number (default 50, max 100)
@@ -40,7 +40,7 @@ export class Activity {
     }
 
     const result = await ActivityService.getActivities(
-      auth.projectId,
+      auth.workspaceId,
       limit,
       cursor,
       types,
@@ -54,7 +54,7 @@ export class Activity {
 
   /**
    * GET /activity/stats
-   * Get activity statistics for the project
+   * Get activity statistics for the workspace
    *
    * Query params:
    * - startDate: ISO date string (defaults to 30 days ago)
@@ -68,7 +68,7 @@ export class Activity {
     const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
     const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
 
-    const stats = await ActivityService.getStats(auth.projectId, startDate, endDate);
+    const stats = await ActivityService.getStats(auth.workspaceId, startDate, endDate);
 
     return res.status(200).json(stats);
   }
@@ -87,7 +87,7 @@ export class Activity {
     const auth = res.locals.auth;
     const minutes = Math.min(parseInt(req.query.minutes as string) || 5, 60); // Max 60 minutes
 
-    const count = await ActivityService.getRecentActivityCount(auth.projectId, minutes);
+    const count = await ActivityService.getRecentActivityCount(auth.workspaceId, minutes);
 
     return res.status(200).json({count, minutes});
   }
@@ -113,7 +113,7 @@ export class Activity {
   @CatchAsync
   public async getEmailBody(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
-    const email = await ActivityService.getEmailBody(auth.projectId, req.params.id as string);
+    const email = await ActivityService.getEmailBody(auth.workspaceId, req.params.id as string);
 
     return res.status(200).json(email);
   }
@@ -134,7 +134,7 @@ export class Activity {
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const daysAhead = Math.min(parseInt(req.query.daysAhead as string) || 30, 90);
 
-    const activities = await ActivityService.getUpcomingActivities(auth.projectId, limit, daysAhead);
+    const activities = await ActivityService.getUpcomingActivities(auth.workspaceId, limit, daysAhead);
 
     return res.status(200).json({activities});
   }

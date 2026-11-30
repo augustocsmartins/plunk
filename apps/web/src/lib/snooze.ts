@@ -12,8 +12,8 @@ export interface ContactInfo {
   subscribed: boolean;
   /** ISO date while a snooze is running; null for a plain subscribe/unsubscribe state. */
   snoozedUntil: string | null;
-  /** The sender's project name, printed inside the page copy ("emails from {projectName}"). */
-  projectName: string;
+  /** The sender's workspace name, printed inside the page copy ("emails from {workspaceName}"). */
+  workspaceName: string;
   language: string;
 }
 

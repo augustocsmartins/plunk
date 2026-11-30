@@ -1,0 +1,71 @@
+-- Rename Project to Workspace. Only RENAME statements: no data is dropped or recreated.
+
+ALTER TABLE "projects" RENAME TO "workspaces";
+ALTER TYPE "ProjectDisabledReason" RENAME TO "WorkspaceDisabledReason";
+
+ALTER TABLE "api_requests" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "campaigns" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "contacts" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "domains" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "emails" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "events" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "idempotency_keys" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "memberships" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "segments" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "templates" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "throttle_claims" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "whatsapp_connections" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "whatsapp_messages" RENAME COLUMN "projectId" TO "workspaceId";
+ALTER TABLE "workflows" RENAME COLUMN "projectId" TO "workspaceId";
+
+ALTER TABLE "api_requests" RENAME CONSTRAINT "api_requests_projectId_fkey" TO "api_requests_workspaceId_fkey";
+ALTER TABLE "campaigns" RENAME CONSTRAINT "campaigns_projectId_fkey" TO "campaigns_workspaceId_fkey";
+ALTER TABLE "contacts" RENAME CONSTRAINT "contacts_projectId_fkey" TO "contacts_workspaceId_fkey";
+ALTER TABLE "domains" RENAME CONSTRAINT "domains_projectId_fkey" TO "domains_workspaceId_fkey";
+ALTER TABLE "emails" RENAME CONSTRAINT "emails_projectId_fkey" TO "emails_workspaceId_fkey";
+ALTER TABLE "events" RENAME CONSTRAINT "events_projectId_fkey" TO "events_workspaceId_fkey";
+ALTER TABLE "idempotency_keys" RENAME CONSTRAINT "idempotency_keys_projectId_fkey" TO "idempotency_keys_workspaceId_fkey";
+ALTER TABLE "memberships" RENAME CONSTRAINT "memberships_projectId_fkey" TO "memberships_workspaceId_fkey";
+ALTER TABLE "workspaces" RENAME CONSTRAINT "projects_pkey" TO "workspaces_pkey";
+ALTER TABLE "segments" RENAME CONSTRAINT "segments_projectId_fkey" TO "segments_workspaceId_fkey";
+ALTER TABLE "templates" RENAME CONSTRAINT "templates_projectId_fkey" TO "templates_workspaceId_fkey";
+ALTER TABLE "throttle_claims" RENAME CONSTRAINT "throttle_claims_projectId_fkey" TO "throttle_claims_workspaceId_fkey";
+ALTER TABLE "whatsapp_connections" RENAME CONSTRAINT "whatsapp_connections_projectId_fkey" TO "whatsapp_connections_workspaceId_fkey";
+ALTER TABLE "whatsapp_messages" RENAME CONSTRAINT "whatsapp_messages_projectId_fkey" TO "whatsapp_messages_workspaceId_fkey";
+ALTER TABLE "workflows" RENAME CONSTRAINT "workflows_projectId_fkey" TO "workflows_workspaceId_fkey";
+
+ALTER INDEX "api_requests_projectId_createdAt_idx" RENAME TO "api_requests_workspaceId_createdAt_idx";
+ALTER INDEX "api_requests_projectId_statusCode_createdAt_idx" RENAME TO "api_requests_workspaceId_statusCode_createdAt_idx";
+ALTER INDEX "campaigns_projectId_archived_createdAt_idx" RENAME TO "campaigns_workspaceId_archived_createdAt_idx";
+ALTER INDEX "campaigns_projectId_status_idx" RENAME TO "campaigns_workspaceId_status_idx";
+ALTER INDEX "contacts_projectId_email_key" RENAME TO "contacts_workspaceId_email_key";
+ALTER INDEX "contacts_projectId_idx" RENAME TO "contacts_workspaceId_idx";
+ALTER INDEX "contacts_projectId_subscribed_idx" RENAME TO "contacts_workspaceId_subscribed_idx";
+ALTER INDEX "domains_projectId_domain_key" RENAME TO "domains_workspaceId_domain_key";
+ALTER INDEX "domains_projectId_idx" RENAME TO "domains_workspaceId_idx";
+ALTER INDEX "domains_projectId_verified_idx" RENAME TO "domains_workspaceId_verified_idx";
+ALTER INDEX "emails_projectId_contactId_idx" RENAME TO "emails_workspaceId_contactId_idx";
+ALTER INDEX "emails_projectId_sourceType_createdAt_idx" RENAME TO "emails_workspaceId_sourceType_createdAt_idx";
+ALTER INDEX "events_projectId_contactId_name_createdAt_idx" RENAME TO "events_workspaceId_contactId_name_createdAt_idx";
+ALTER INDEX "events_projectId_name_createdAt_idx" RENAME TO "events_workspaceId_name_createdAt_idx";
+ALTER INDEX "events_projectId_name_idx" RENAME TO "events_workspaceId_name_idx";
+ALTER INDEX "idempotency_keys_projectId_key_key" RENAME TO "idempotency_keys_workspaceId_key_key";
+ALTER INDEX "projects_cardVerification_cardVerificationAt_idx" RENAME TO "workspaces_cardVerification_cardVerificationAt_idx";
+ALTER INDEX "projects_customer_key" RENAME TO "workspaces_customer_key";
+ALTER INDEX "projects_public_key" RENAME TO "workspaces_public_key";
+ALTER INDEX "projects_secret_key" RENAME TO "workspaces_secret_key";
+ALTER INDEX "projects_subscription_key" RENAME TO "workspaces_subscription_key";
+ALTER INDEX "segments_projectId_idx" RENAME TO "segments_workspaceId_idx";
+ALTER INDEX "templates_projectId_idx" RENAME TO "templates_workspaceId_idx";
+ALTER INDEX "templates_projectId_type_idx" RENAME TO "templates_workspaceId_type_idx";
+ALTER INDEX "throttle_claims_projectId_key_recipientKey_key" RENAME TO "throttle_claims_workspaceId_key_recipientKey_key";
+ALTER INDEX "whatsapp_connections_projectId_key" RENAME TO "whatsapp_connections_workspaceId_key";
+ALTER INDEX "whatsapp_messages_projectId_createdAt_idx" RENAME TO "whatsapp_messages_workspaceId_createdAt_idx";
+ALTER INDEX "workflows_projectId_enabled_idx" RENAME TO "workflows_workspaceId_enabled_idx";
+ALTER INDEX "workflows_projectId_idx" RENAME TO "workflows_workspaceId_idx";
+
+ALTER INDEX IF EXISTS "contacts_projectId_createdAt_id_idx" RENAME TO "contacts_workspaceId_createdAt_id_idx";
+ALTER INDEX IF EXISTS "events_projectId_createdAt_idx" RENAME TO "events_workspaceId_createdAt_idx";
+ALTER INDEX IF EXISTS "events_projectId_createdAt_custom_idx" RENAME TO "events_workspaceId_createdAt_custom_idx";
+ALTER INDEX IF EXISTS "emails_projectId_createdAt_failed_idx" RENAME TO "emails_workspaceId_createdAt_failed_idx";
+ALTER INDEX IF EXISTS "emails_projectId_createdAt_stats_idx" RENAME TO "emails_workspaceId_createdAt_stats_idx";

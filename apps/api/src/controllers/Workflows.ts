@@ -15,7 +15,7 @@ import {parseListSort} from '../utils/listSort.js';
 export class Workflows {
   /**
    * GET /workflows
-   * List all workflows for the authenticated project
+   * List all workflows for the authenticated workspace
    *
    * Query params:
    * - page, pageSize: pagination
@@ -41,7 +41,7 @@ export class Workflows {
     const statusRaw = req.query.status as string | undefined;
     const enabled = statusRaw === 'active' ? true : statusRaw === 'disabled' ? false : undefined;
 
-    const result = await WorkflowService.list(auth.projectId!, page, pageSize, search, sort, enabled);
+    const result = await WorkflowService.list(auth.workspaceId!, page, pageSize, search, sort, enabled);
 
     return res.status(200).json(result);
   }
@@ -60,7 +60,7 @@ export class Workflows {
     const eventName = req.query.eventName as string | undefined;
 
     try {
-      const result = await WorkflowService.getAvailableFields(auth.projectId!, eventName);
+      const result = await WorkflowService.getAvailableFields(auth.workspaceId!, eventName);
 
       return res.status(200).json(result);
     } catch (error) {
@@ -96,7 +96,7 @@ export class Workflows {
     // schema-validated endpoints.
     const data = WorkflowSchemas.bulkUpdate.parse(req.body);
 
-    const result = await WorkflowService.bulkUpdate(auth.projectId!, data);
+    const result = await WorkflowService.bulkUpdate(auth.workspaceId!, data);
 
     return res.status(200).json(result);
   }
@@ -116,7 +116,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const workflow = await WorkflowService.get(auth.projectId!, workflowId);
+    const workflow = await WorkflowService.get(auth.workspaceId!, workflowId);
 
     return res.status(200).json(presentWorkflow(workflow));
   }
@@ -141,7 +141,7 @@ export class Workflows {
       return res.status(400).json({error: 'Event name is required'});
     }
 
-    const workflow = await WorkflowService.create(auth.projectId!, {
+    const workflow = await WorkflowService.create(auth.workspaceId!, {
       name,
       description,
       eventName,
@@ -170,7 +170,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const workflow = await WorkflowService.update(auth.projectId!, workflowId, {
+    const workflow = await WorkflowService.update(auth.workspaceId!, workflowId, {
       name,
       description,
       triggerType,
@@ -198,7 +198,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    await WorkflowService.delete(auth.projectId!, workflowId);
+    await WorkflowService.delete(auth.workspaceId!, workflowId);
 
     return res.status(204).send();
   }
@@ -218,7 +218,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const workflow = await WorkflowService.duplicate(auth.projectId!, workflowId);
+    const workflow = await WorkflowService.duplicate(auth.workspaceId!, workflowId);
 
     return res.status(201).json(presentWorkflow(workflow));
   }
@@ -243,7 +243,7 @@ export class Workflows {
       return res.status(400).json({error: 'Type, name, position, and config are required'});
     }
 
-    const step = await WorkflowService.addStep(auth.projectId!, workflowId, {
+    const step = await WorkflowService.addStep(auth.workspaceId!, workflowId, {
       type,
       name,
       position,
@@ -272,7 +272,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID and Step ID are required'});
     }
 
-    const step = await WorkflowService.updateStep(auth.projectId!, workflowId, stepId, {
+    const step = await WorkflowService.updateStep(auth.workspaceId!, workflowId, stepId, {
       name,
       position,
       config,
@@ -300,9 +300,9 @@ export class Workflows {
     }
 
     if (splice) {
-      await WorkflowService.spliceStep(auth.projectId!, workflowId, stepId);
+      await WorkflowService.spliceStep(auth.workspaceId!, workflowId, stepId);
     } else {
-      await WorkflowService.deleteStep(auth.projectId!, workflowId, stepId);
+      await WorkflowService.deleteStep(auth.workspaceId!, workflowId, stepId);
     }
 
     return res.status(204).send();
@@ -328,7 +328,7 @@ export class Workflows {
       return res.status(400).json({error: 'From step ID and to step ID are required'});
     }
 
-    const transition = await WorkflowService.createTransition(auth.projectId!, workflowId, {
+    const transition = await WorkflowService.createTransition(auth.workspaceId!, workflowId, {
       fromStepId,
       toStepId,
       condition,
@@ -359,7 +359,7 @@ export class Workflows {
       return res.status(400).json({error: 'Type, name, and config are required'});
     }
 
-    const step = await WorkflowService.insertStepOnTransition(auth.projectId!, workflowId, transitionId, {
+    const step = await WorkflowService.insertStepOnTransition(auth.workspaceId!, workflowId, transitionId, {
       type,
       name,
       position,
@@ -386,7 +386,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID and Transition ID are required'});
     }
 
-    await WorkflowService.deleteTransition(auth.projectId!, workflowId, transitionId);
+    await WorkflowService.deleteTransition(auth.workspaceId!, workflowId, transitionId);
 
     return res.status(204).send();
   }
@@ -411,7 +411,7 @@ export class Workflows {
       return res.status(400).json({error: 'Contact ID is required'});
     }
 
-    const execution = await WorkflowService.startExecution(auth.projectId!, workflowId, contactId, context);
+    const execution = await WorkflowService.startExecution(auth.workspaceId!, workflowId, contactId, context);
 
     return res.status(201).json(execution);
   }
@@ -434,7 +434,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const result = await WorkflowService.listExecutions(auth.projectId!, workflowId, page, pageSize, status);
+    const result = await WorkflowService.listExecutions(auth.workspaceId!, workflowId, page, pageSize, status);
 
     return res.status(200).json(result);
   }
@@ -455,7 +455,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID and Execution ID are required'});
     }
 
-    const execution = await WorkflowService.getExecution(auth.projectId!, workflowId, executionId);
+    const execution = await WorkflowService.getExecution(auth.workspaceId!, workflowId, executionId);
 
     return res.status(200).json(execution);
   }
@@ -476,7 +476,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID and Execution ID are required'});
     }
 
-    const execution = await WorkflowService.cancelExecution(auth.projectId!, workflowId, executionId);
+    const execution = await WorkflowService.cancelExecution(auth.workspaceId!, workflowId, executionId);
 
     return res.status(200).json(execution);
   }
@@ -496,7 +496,7 @@ export class Workflows {
       return res.status(400).json({error: 'Workflow ID is required'});
     }
 
-    const result = await WorkflowService.cancelAllExecutions(auth.projectId!, workflowId);
+    const result = await WorkflowService.cancelAllExecutions(auth.workspaceId!, workflowId);
 
     return res.status(200).json(result);
   }

@@ -30,23 +30,23 @@ describe('DomainService', () => {
   // ========================================
   describe('addDomain', () => {
     it('should add a domain and initiate verification', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'example.com';
 
-      const result = await DomainService.addDomain(project.id, domain);
+      const result = await DomainService.addDomain(workspace.id, domain);
 
       expect(result.domain).toBe(domain);
-      expect(result.projectId).toBe(project.id);
+      expect(result.workspaceId).toBe(workspace.id);
       expect(result.verified).toBe(false);
       expect(result.dkimTokens).toEqual(['token1', 'token2', 'token3']);
       expect(SESService.verifyDomain).toHaveBeenCalledWith(domain);
     });
 
     it('should call AWS SES to initiate verification', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'test-domain.com';
 
-      await DomainService.addDomain(project.id, domain);
+      await DomainService.addDomain(workspace.id, domain);
 
       expect(SESService.verifyDomain).toHaveBeenCalledWith(domain);
     });
@@ -62,24 +62,24 @@ describe('DomainService', () => {
       expect(result).toEqual({exists: false});
     });
 
-    it('should return project info when domain exists', async () => {
-      const {user, project} = await factories.createUserWithProject();
+    it('should return workspace info when domain exists', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'existing.com');
+      await DomainService.addDomain(workspace.id, 'existing.com');
 
       const result = await DomainService.checkDomainOwnership('existing.com', user.id);
 
       expect(result.exists).toBe(true);
-      expect(result.projectId).toBe(project.id);
-      expect(result.projectName).toBe(project.name);
+      expect(result.workspaceId).toBe(workspace.id);
+      expect(result.workspaceName).toBe(workspace.name);
       expect(result.isMember).toBe(true);
     });
 
     it('should indicate isMember: false when user is not a member', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {user: user2} = await factories.createUserWithProject();
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {user: user2} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project1.id, 'restricted.com');
+      await DomainService.addDomain(workspace1.id, 'restricted.com');
 
       const result = await DomainService.checkDomainOwnership('restricted.com', user2.id);
 
@@ -88,18 +88,18 @@ describe('DomainService', () => {
     });
 
     it('should indicate isMember: true when user is a member', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const user2 = await factories.createUser();
 
       await prisma.membership.create({
         data: {
           userId: user2.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: 'MEMBER',
         },
       });
 
-      await DomainService.addDomain(project.id, 'team-domain.com');
+      await DomainService.addDomain(workspace.id, 'team-domain.com');
 
       const result = await DomainService.checkDomainOwnership('team-domain.com', user2.id);
 
@@ -113,85 +113,85 @@ describe('DomainService', () => {
   // ========================================
   describe('verifyEmailDomain', () => {
     it('should throw error for invalid email format', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('invalid-email', project.id)).rejects.toThrow(HttpException);
+      await expect(DomainService.verifyEmailDomain('invalid-email', workspace.id)).rejects.toThrow(HttpException);
 
-      await expect(DomainService.verifyEmailDomain('invalid-email', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('invalid-email', workspace.id)).rejects.toThrow(
         /invalid email format/i,
       );
     });
 
     it('should throw error when domain is not registered', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('sender@unregistered.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('sender@unregistered.com', workspace.id)).rejects.toThrow(
         HttpException,
       );
 
-      await expect(DomainService.verifyEmailDomain('sender@unregistered.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('sender@unregistered.com', workspace.id)).rejects.toThrow(
         /not registered/i,
       );
     });
 
-    it('should throw error when domain belongs to different project', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {project: project2} = await factories.createUserWithProject();
+    it('should throw error when domain belongs to different workspace', async () => {
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {workspace: workspace2} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project1.id, 'project1.com');
+      const domain = await DomainService.addDomain(workspace1.id, 'workspace1.com');
       await prisma.domain.update({
         where: {id: domain.id},
         data: {verified: true},
       });
 
-      await expect(DomainService.verifyEmailDomain('sender@project1.com', project2.id)).rejects.toThrow(HttpException);
+      await expect(DomainService.verifyEmailDomain('sender@workspace1.com', workspace2.id)).rejects.toThrow(HttpException);
 
-      await expect(DomainService.verifyEmailDomain('sender@project1.com', project2.id)).rejects.toThrow(
-        /belongs to a different project/i,
+      await expect(DomainService.verifyEmailDomain('sender@workspace1.com', workspace2.id)).rejects.toThrow(
+        /belongs to a different workspace/i,
       );
     });
 
     it('should throw error when domain is not verified', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'unverified.com');
+      await DomainService.addDomain(workspace.id, 'unverified.com');
 
-      await expect(DomainService.verifyEmailDomain('sender@unverified.com', project.id)).rejects.toThrow(HttpException);
+      await expect(DomainService.verifyEmailDomain('sender@unverified.com', workspace.id)).rejects.toThrow(HttpException);
 
-      await expect(DomainService.verifyEmailDomain('sender@unverified.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('sender@unverified.com', workspace.id)).rejects.toThrow(
         /not verified/i,
       );
     });
 
     it('should return domain when all checks pass', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'verified.com');
+      const domain = await DomainService.addDomain(workspace.id, 'verified.com');
       await prisma.domain.update({
         where: {id: domain.id},
         data: {verified: true},
       });
 
-      const result = await DomainService.verifyEmailDomain('sender@verified.com', project.id);
+      const result = await DomainService.verifyEmailDomain('sender@verified.com', workspace.id);
 
       expect(result.domain).toBe('verified.com');
       expect(result.verified).toBe(true);
-      expect(result.projectId).toBe(project.id);
+      expect(result.workspaceId).toBe(workspace.id);
     });
 
     it('should extract domain correctly from various email formats', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'example.com');
+      const domain = await DomainService.addDomain(workspace.id, 'example.com');
       await prisma.domain.update({
         where: {id: domain.id},
         data: {verified: true},
       });
 
       // Test various email formats
-      const result1 = await DomainService.verifyEmailDomain('user@example.com', project.id);
-      const result2 = await DomainService.verifyEmailDomain('admin@example.com', project.id);
-      const result3 = await DomainService.verifyEmailDomain('support+tag@example.com', project.id);
+      const result1 = await DomainService.verifyEmailDomain('user@example.com', workspace.id);
+      const result2 = await DomainService.verifyEmailDomain('admin@example.com', workspace.id);
+      const result3 = await DomainService.verifyEmailDomain('support+tag@example.com', workspace.id);
 
       expect(result1.domain).toBe('example.com');
       expect(result2.domain).toBe('example.com');
@@ -204,9 +204,9 @@ describe('DomainService', () => {
   // ========================================
   describe('id', () => {
     it('should return domain by id', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'test.com');
+      const domain = await DomainService.addDomain(workspace.id, 'test.com');
       const result = await DomainService.id(domain.id);
 
       expect(result).not.toBeNull();
@@ -222,42 +222,42 @@ describe('DomainService', () => {
   });
 
   // ========================================
-  // GET PROJECT DOMAINS
+  // GET WORKSPACE DOMAINS
   // ========================================
-  describe('getProjectDomains', () => {
-    it('should return all domains for a project', async () => {
-      const {project} = await factories.createUserWithProject();
+  describe('getWorkspaceDomains', () => {
+    it('should return all domains for a workspace', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'domain1.com');
-      await DomainService.addDomain(project.id, 'domain2.com');
+      await DomainService.addDomain(workspace.id, 'domain1.com');
+      await DomainService.addDomain(workspace.id, 'domain2.com');
 
-      const domains = await DomainService.getProjectDomains(project.id);
+      const domains = await DomainService.getWorkspaceDomains(workspace.id);
 
       expect(domains).toHaveLength(2);
       expect(domains.map(d => d.domain).sort()).toEqual(['domain1.com', 'domain2.com']);
     });
 
     it('should return domains ordered by creation date (newest first)', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
       // Add domains with slight delay to ensure different timestamps
-      const domain1 = await DomainService.addDomain(project.id, 'first.com');
+      const domain1 = await DomainService.addDomain(workspace.id, 'first.com');
       await new Promise(resolve => setTimeout(resolve, 10));
-      const domain2 = await DomainService.addDomain(project.id, 'second.com');
+      const domain2 = await DomainService.addDomain(workspace.id, 'second.com');
       await new Promise(resolve => setTimeout(resolve, 10));
-      const domain3 = await DomainService.addDomain(project.id, 'third.com');
+      const domain3 = await DomainService.addDomain(workspace.id, 'third.com');
 
-      const domains = await DomainService.getProjectDomains(project.id);
+      const domains = await DomainService.getWorkspaceDomains(workspace.id);
 
       expect(domains[0].id).toBe(domain3.id); // Newest first
       expect(domains[1].id).toBe(domain2.id);
       expect(domains[2].id).toBe(domain1.id);
     });
 
-    it('should return empty array for project with no domains', async () => {
-      const {project} = await factories.createUserWithProject();
+    it('should return empty array for workspace with no domains', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domains = await DomainService.getProjectDomains(project.id);
+      const domains = await DomainService.getWorkspaceDomains(workspace.id);
 
       expect(domains).toEqual([]);
     });
@@ -268,11 +268,11 @@ describe('DomainService', () => {
   // ========================================
   describe('getVerifiedDomains', () => {
     it('should return only verified domains', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain1 = await DomainService.addDomain(project.id, 'verified1.com');
-      await DomainService.addDomain(project.id, 'unverified.com');
-      const domain3 = await DomainService.addDomain(project.id, 'verified2.com');
+      const domain1 = await DomainService.addDomain(workspace.id, 'verified1.com');
+      await DomainService.addDomain(workspace.id, 'unverified.com');
+      const domain3 = await DomainService.addDomain(workspace.id, 'verified2.com');
 
       // Mark two as verified
       await prisma.domain.update({
@@ -284,19 +284,19 @@ describe('DomainService', () => {
         data: {verified: true},
       });
 
-      const verifiedDomains = await DomainService.getVerifiedDomains(project.id);
+      const verifiedDomains = await DomainService.getVerifiedDomains(workspace.id);
 
       expect(verifiedDomains).toHaveLength(2);
       expect(verifiedDomains.map(d => d.domain).sort()).toEqual(['verified1.com', 'verified2.com']);
     });
 
     it('should return empty array when no domains are verified', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'unverified1.com');
-      await DomainService.addDomain(project.id, 'unverified2.com');
+      await DomainService.addDomain(workspace.id, 'unverified1.com');
+      await DomainService.addDomain(workspace.id, 'unverified2.com');
 
-      const verifiedDomains = await DomainService.getVerifiedDomains(project.id);
+      const verifiedDomains = await DomainService.getVerifiedDomains(workspace.id);
 
       expect(verifiedDomains).toEqual([]);
     });
@@ -307,9 +307,9 @@ describe('DomainService', () => {
   // ========================================
   describe('checkVerification', () => {
     it('should check verification status with AWS SES', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'check-verification.com');
+      const domain = await DomainService.addDomain(workspace.id, 'check-verification.com');
 
       const result = await DomainService.checkVerification(domain.id);
 
@@ -322,9 +322,9 @@ describe('DomainService', () => {
     });
 
     it('should update domain to verified when SES returns Success', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'newly-verified.com');
+      const domain = await DomainService.addDomain(workspace.id, 'newly-verified.com');
       expect(domain.verified).toBe(false);
 
       await DomainService.checkVerification(domain.id);
@@ -334,9 +334,9 @@ describe('DomainService', () => {
     });
 
     it('should update domain to unverified when SES returns Pending', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'pending-domain.com');
+      const domain = await DomainService.addDomain(workspace.id, 'pending-domain.com');
 
       // Manually mark as verified
       await prisma.domain.update({
@@ -368,9 +368,9 @@ describe('DomainService', () => {
   // ========================================
   describe('removeDomain', () => {
     it('should remove domain when not in use', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'remove-me.com');
+      const domain = await DomainService.addDomain(workspace.id, 'remove-me.com');
 
       await DomainService.removeDomain(domain.id);
 
@@ -379,12 +379,12 @@ describe('DomainService', () => {
     });
 
     it('should throw error when domain is used in templates', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'used-in-template.com');
+      const domain = await DomainService.addDomain(workspace.id, 'used-in-template.com');
 
       await factories.createTemplate({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'sender@used-in-template.com',
       });
 
@@ -394,12 +394,12 @@ describe('DomainService', () => {
     });
 
     it('should throw error when domain is used in active campaigns', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'used-in-campaign.com');
+      const domain = await DomainService.addDomain(workspace.id, 'used-in-campaign.com');
 
       await factories.createCampaign({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'campaign@used-in-campaign.com',
         status: 'DRAFT',
       });
@@ -410,12 +410,12 @@ describe('DomainService', () => {
     });
 
     it('should allow removal when campaign is SENT (completed)', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'completed-campaign.com');
+      const domain = await DomainService.addDomain(workspace.id, 'completed-campaign.com');
 
       await factories.createCampaign({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'campaign@completed-campaign.com',
         status: 'SENT',
       });
@@ -434,20 +434,20 @@ describe('DomainService', () => {
     });
 
     it('should check usage in multiple templates', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'multi-use.com');
+      const domain = await DomainService.addDomain(workspace.id, 'multi-use.com');
 
       await factories.createTemplate({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'sender1@multi-use.com',
       });
       await factories.createTemplate({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'sender2@multi-use.com',
       });
       await factories.createTemplate({
-        projectId: project.id,
+        workspaceId: workspace.id,
         from: 'sender3@multi-use.com',
       });
 
@@ -463,13 +463,13 @@ describe('DomainService', () => {
       ['example.com', 'mail.example.com'],
       ['example.com.br', 'mail.example.com.br'],
       ['example.co.uk', 'mail.example.co.uk'],
-    ])('blocks subdomains of %s when its project is disabled', async (root, subdomain) => {
-      const project = await factories.createProject({disabled: true});
-      await factories.createDomain({projectId: project.id, domain: root});
+    ])('blocks subdomains of %s when its workspace is disabled', async (root, subdomain) => {
+      const workspace = await factories.createWorkspace({disabled: true});
+      await factories.createDomain({workspaceId: workspace.id, domain: root});
 
       const result = await DomainService.checkSubdomainOfDisabledRoot(subdomain);
 
-      expect(result).toEqual({blocked: true, projectName: project.name, projectId: project.id});
+      expect(result).toEqual({blocked: true, workspaceName: workspace.name, workspaceId: workspace.id});
     });
   });
 
@@ -478,56 +478,56 @@ describe('DomainService', () => {
   // ========================================
   describe('Edge Cases', () => {
     it('should handle emails with plus addressing', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'example.com');
+      const domain = await DomainService.addDomain(workspace.id, 'example.com');
       await prisma.domain.update({
         where: {id: domain.id},
         data: {verified: true},
       });
 
-      const result = await DomainService.verifyEmailDomain('user+tag@example.com', project.id);
+      const result = await DomainService.verifyEmailDomain('user+tag@example.com', workspace.id);
 
       expect(result.domain).toBe('example.com');
     });
 
     it('should handle subdomain correctly', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domain = await DomainService.addDomain(project.id, 'mail.example.com');
+      const domain = await DomainService.addDomain(workspace.id, 'mail.example.com');
       await prisma.domain.update({
         where: {id: domain.id},
         data: {verified: true},
       });
 
-      const result = await DomainService.verifyEmailDomain('sender@mail.example.com', project.id);
+      const result = await DomainService.verifyEmailDomain('sender@mail.example.com', workspace.id);
 
       expect(result.domain).toBe('mail.example.com');
 
       // Different subdomain should fail
-      await expect(DomainService.verifyEmailDomain('sender@other.example.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('sender@other.example.com', workspace.id)).rejects.toThrow(
         /not registered/i,
       );
     });
 
     it('should handle email with no @ sign', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('nodomain', project.id)).rejects.toThrow(/invalid email format/i);
+      await expect(DomainService.verifyEmailDomain('nodomain', workspace.id)).rejects.toThrow(/invalid email format/i);
     });
 
     it('should handle email with multiple @ signs', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('user@@example.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('user@@example.com', workspace.id)).rejects.toThrow(
         /invalid email format/i,
       );
     });
 
     it('should handle empty email string', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('', project.id)).rejects.toThrow(/invalid email format/i);
+      await expect(DomainService.verifyEmailDomain('', workspace.id)).rejects.toThrow(/invalid email format/i);
     });
   });
 
@@ -535,14 +535,14 @@ describe('DomainService', () => {
   // CONCURRENCY AND RACE CONDITIONS
   // ========================================
   describe('Concurrency', () => {
-    it('should handle concurrent domain additions to same project', async () => {
-      const {project} = await factories.createUserWithProject();
+    it('should handle concurrent domain additions to same workspace', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
 
       // Add multiple domains concurrently
       const results = await Promise.all([
-        DomainService.addDomain(project.id, 'concurrent1.com'),
-        DomainService.addDomain(project.id, 'concurrent2.com'),
-        DomainService.addDomain(project.id, 'concurrent3.com'),
+        DomainService.addDomain(workspace.id, 'concurrent1.com'),
+        DomainService.addDomain(workspace.id, 'concurrent2.com'),
+        DomainService.addDomain(workspace.id, 'concurrent3.com'),
       ]);
 
       expect(results).toHaveLength(3);
@@ -550,9 +550,9 @@ describe('DomainService', () => {
     });
 
     it('should handle concurrent ownership checks', async () => {
-      const {user, project} = await factories.createUserWithProject();
+      const {user, workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'concurrent-check.com');
+      await DomainService.addDomain(workspace.id, 'concurrent-check.com');
 
       // Multiple concurrent ownership checks
       const results = await Promise.all([

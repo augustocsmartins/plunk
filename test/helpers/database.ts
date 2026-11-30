@@ -19,7 +19,7 @@ const TRUNCATE_TABLES = [
   'contacts',
   'domains',
   'memberships',
-  'projects',
+  'workspaces',
   'users',
 ];
 
@@ -176,7 +176,7 @@ class TestDatabase {
     // Get all tables with sequences
     const tables = [
       'User',
-      'Project',
+      'Workspace',
       'Contact',
       'Campaign',
       'Email',

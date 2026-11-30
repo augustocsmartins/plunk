@@ -1,7 +1,7 @@
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@plunk/ui';
 import {Mail, Server} from 'lucide-react';
 import {ApiKeyDisplay} from './ApiKeyDisplay';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../lib/i18n';
 
 interface SmtpSettingsProps {
@@ -14,7 +14,7 @@ interface SmtpSettingsProps {
 }
 
 export function SmtpSettings({smtpConfig}: SmtpSettingsProps) {
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
 
   if (!smtpConfig.enabled) {
     return (
@@ -125,11 +125,11 @@ export function SmtpSettings({smtpConfig}: SmtpSettingsProps) {
                   <p className="text-xs text-neutral-500 mt-1">{t('Always use "plunk" as the username')}</p>
                 </div>
 
-                {activeProject && (
+                {activeWorkspace && (
                   <ApiKeyDisplay
                     label={t('Password')}
-                    value={activeProject.secret}
-                    description={t('Use your project secret key as the SMTP password')}
+                    value={activeWorkspace.secret}
+                    description={t('Use your workspace secret key as the SMTP password')}
                     isSecret
                   />
                 )}

@@ -13,7 +13,7 @@ import {assertValidReplyTo, assertValidTemplateSyntax} from '../utils/templateVa
 export class Templates {
   /**
    * GET /templates
-   * List all templates for the authenticated project
+   * List all templates for the authenticated workspace
    *
    * Query params:
    * - page, pageSize: pagination
@@ -33,7 +33,7 @@ export class Templates {
     const type = req.query.type as TemplateType | undefined;
     const sort = parseListSort(req.query.sort, req.query.dir, {field: 'createdAt', direction: 'desc'});
 
-    const result = await TemplateService.list(auth.projectId!, page, pageSize, search, type, sort);
+    const result = await TemplateService.list(auth.workspaceId!, page, pageSize, search, type, sort);
 
     return res.status(200).json(result);
   }
@@ -53,7 +53,7 @@ export class Templates {
       return res.status(400).json({error: 'Template ID is required'});
     }
 
-    const template = await TemplateService.get(auth.projectId!, templateId);
+    const template = await TemplateService.get(auth.workspaceId!, templateId);
 
     return res.status(200).json(template);
   }
@@ -89,10 +89,10 @@ export class Templates {
     assertValidTemplateSyntax({subject, body});
 
     // Verify domain ownership and verification
-    await DomainService.verifyEmailDomain(from, auth.projectId!);
+    await DomainService.verifyEmailDomain(from, auth.workspaceId!);
     assertValidReplyTo(replyTo);
 
-    const template = await TemplateService.create(auth.projectId!, {
+    const template = await TemplateService.create(auth.workspaceId!, {
       name,
       description,
       subject,
@@ -128,11 +128,11 @@ export class Templates {
 
     // Verify domain ownership and verification if 'from' is being updated
     if (from) {
-      await DomainService.verifyEmailDomain(from, auth.projectId!);
+      await DomainService.verifyEmailDomain(from, auth.workspaceId!);
     }
     assertValidReplyTo(replyTo);
 
-    const template = await TemplateService.update(auth.projectId!, templateId, {
+    const template = await TemplateService.update(auth.workspaceId!, templateId, {
       name,
       description,
       subject,
@@ -162,7 +162,7 @@ export class Templates {
       return res.status(400).json({error: 'Template ID is required'});
     }
 
-    await TemplateService.delete(auth.projectId!, templateId);
+    await TemplateService.delete(auth.workspaceId!, templateId);
 
     return res.status(204).send();
   }
@@ -191,7 +191,7 @@ export class Templates {
     // envelope, matching every other endpoint in this controller.
     const data = TemplateSchemas.bulkUpdate.parse(req.body);
 
-    const result = await TemplateService.bulkUpdate(auth.projectId!, data);
+    const result = await TemplateService.bulkUpdate(auth.workspaceId!, data);
 
     return res.status(200).json(result);
   }
@@ -211,7 +211,7 @@ export class Templates {
       return res.status(400).json({error: 'Template ID is required'});
     }
 
-    const template = await TemplateService.duplicate(auth.projectId!, templateId);
+    const template = await TemplateService.duplicate(auth.workspaceId!, templateId);
 
     return res.status(201).json(template);
   }
@@ -238,7 +238,7 @@ export class Templates {
 
     // Optional draft fields let the test send use what is currently in the
     // editor rather than the last saved version.
-    await TemplateService.sendTest(auth.projectId!, id, email, {subject, body, from, fromName, replyTo});
+    await TemplateService.sendTest(auth.workspaceId!, id, email, {subject, body, from, fromName, replyTo});
 
     return res.json({
       success: true,
@@ -261,7 +261,7 @@ export class Templates {
       return res.status(400).json({error: 'Template ID is required'});
     }
 
-    const usage = await TemplateService.getUsage(auth.projectId!, templateId);
+    const usage = await TemplateService.getUsage(auth.workspaceId!, templateId);
 
     return res.status(200).json(usage);
   }

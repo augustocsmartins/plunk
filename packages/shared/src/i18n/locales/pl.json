@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Wypisz się",
-      "description": "Czy chcesz przestać otrzymywać wiadomości od nadawcy {projectName} na adres {email}?",
+      "description": "Czy chcesz przestać otrzymywać wiadomości od nadawcy {workspaceName} na adres {email}?",
       "button": "Wypisz się",
       "buttonLoading": "Wypisywanie...",
       "managePreferences": "Zarządzaj preferencjami zamiast tego",
       "successTitle": "Wypisano",
-      "successDescription": "Adres {email} nie będzie już otrzymywać wiadomości od nadawcy {projectName}.",
+      "successDescription": "Adres {email} nie będzie już otrzymywać wiadomości od nadawcy {workspaceName}.",
       "changedMind": "Zmieniłeś(-aś) zdanie?",
       "subscribeAgain": "Zapisz się ponownie"
     },
     "subscribe": {
       "title": "Zapisz się na aktualizacje",
-      "description": "Czy chcesz otrzymywać wiadomości od nadawcy {projectName} na adres {email}?",
+      "description": "Czy chcesz otrzymywać wiadomości od nadawcy {workspaceName} na adres {email}?",
       "button": "Zapisz się",
       "buttonLoading": "Zapisywanie...",
       "successTitle": "Zapisano!",
-      "successDescription": "Adres {email} będzie teraz otrzymywać wiadomości od nadawcy {projectName}."
+      "successDescription": "Adres {email} będzie teraz otrzymywać wiadomości od nadawcy {workspaceName}."
     },
     "manage": {
       "title": "Zarządzaj preferencjami",
-      "description": "Zarządzaj wiadomościami, które nadawca {projectName} wysyła na adres {email}.",
+      "description": "Zarządzaj wiadomościami, które nadawca {workspaceName} wysyła na adres {email}.",
       "subscriptionLabel": "Subskrypcja e-mail",
       "subscribedStatus": "Obecnie jesteś zapisany do otrzymywania wiadomości",
       "unsubscribedStatus": "Obecnie jesteś wypisany z otrzymywania wiadomości",
@@ -41,7 +41,7 @@
       "buttonLoading": "Wstrzymywanie...",
       "cancel": "Anuluj",
       "successTitle": "E-maile zostały wstrzymane",
-      "successDescription": "Adres {email} nie będzie otrzymywać wiadomości od nadawcy {projectName} do {date}. Potem wysyłka zostanie wznowiona automatycznie.",
+      "successDescription": "Adres {email} nie będzie otrzymywać wiadomości od nadawcy {workspaceName} do {date}. Potem wysyłka zostanie wznowiona automatycznie.",
       "status": "Wstrzymane do {date}",
       "resume": "Wznów teraz"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Otrzymujesz tę wiadomość, ponieważ wyraziłeś(-aś) zgodę na otrzymywanie wiadomości od {projectName}. Jeśli nie chcesz już otrzymywać takich wiadomości, prosimy",
+      "unsubscribeText": "Otrzymujesz tę wiadomość, ponieważ wyraziłeś(-aś) zgodę na otrzymywanie wiadomości od {workspaceName}. Jeśli nie chcesz już otrzymywać takich wiadomości, prosimy",
       "updatePreferences": "zaktualizuj swoje preferencje"
     }
   }

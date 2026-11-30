@@ -21,7 +21,7 @@ export class EventService {
    * This can trigger workflows that are listening for this event
    */
   public static async trackEvent(
-    projectId: string,
+    workspaceId: string,
     eventName: string,
     contactId?: string,
     emailId?: string,
@@ -30,7 +30,7 @@ export class EventService {
     // Create event record
     const event = await prisma.event.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         emailId,
         name: eventName,
@@ -39,20 +39,20 @@ export class EventService {
     });
 
     // Trigger workflows that are listening for this event
-    await this.triggerWorkflows(projectId, eventName, contactId, data);
+    await this.triggerWorkflows(workspaceId, eventName, contactId, data);
 
     // Resume workflows waiting for this event
-    await WorkflowExecutionService.handleEvent(projectId, eventName, contactId, data, emailId);
+    await WorkflowExecutionService.handleEvent(workspaceId, eventName, contactId, data, emailId);
 
     return event;
   }
 
   /**
-   * Invalidate the workflow cache for a project
+   * Invalidate the workflow cache for a workspace
    * Should be called when workflows are enabled/disabled or updated
    */
-  public static async invalidateWorkflowCache(projectId: string): Promise<void> {
-    const cacheKey = Keys.Workflow.enabled(projectId);
+  public static async invalidateWorkflowCache(workspaceId: string): Promise<void> {
+    const cacheKey = Keys.Workflow.enabled(workspaceId);
     try {
       await redis.del(cacheKey);
     } catch (error) {
@@ -63,10 +63,10 @@ export class EventService {
   /**
    * Get events for a contact
    */
-  public static async getContactEvents(projectId: string, contactId: string, limit = 50): Promise<Event[]> {
+  public static async getContactEvents(workspaceId: string, contactId: string, limit = 50): Promise<Event[]> {
     return prisma.event.findMany({
       where: {
-        projectId,
+        workspaceId,
         contactId,
       },
       orderBy: {createdAt: 'desc'},
@@ -75,12 +75,12 @@ export class EventService {
   }
 
   /**
-   * Get events for a project
+   * Get events for a workspace
    */
-  public static async getProjectEvents(projectId: string, eventName?: string, limit = 100): Promise<Event[]> {
+  public static async getWorkspaceEvents(workspaceId: string, eventName?: string, limit = 100): Promise<Event[]> {
     return prisma.event.findMany({
       where: {
-        projectId,
+        workspaceId,
         ...(eventName ? {name: eventName} : {}),
       },
       orderBy: {createdAt: 'desc'},
@@ -98,9 +98,9 @@ export class EventService {
   /**
    * Get event counts by type
    */
-  public static async getEventStats(projectId: string, startDate?: Date, endDate?: Date) {
+  public static async getEventStats(workspaceId: string, startDate?: Date, endDate?: Date) {
     const where: Prisma.EventWhereInput = {
-      projectId,
+      workspaceId,
       ...(startDate || endDate
         ? {
             createdAt: {
@@ -129,12 +129,12 @@ export class EventService {
   }
 
   /**
-   * Get unique event names for a project
+   * Get unique event names for a workspace
    */
-  public static async getUniqueEventNames(projectId: string): Promise<string[]> {
+  public static async getUniqueEventNames(workspaceId: string): Promise<string[]> {
     const events = await prisma.event.groupBy({
       by: ['name'],
-      where: {projectId},
+      where: {workspaceId},
       orderBy: {
         _count: {
           name: 'desc',
@@ -150,11 +150,11 @@ export class EventService {
    * Analyzes actual event data to discover which fields are present
    * This is optimized for large datasets - only samples recent events
    */
-  public static async getAvailableEventFields(projectId: string, eventName?: string): Promise<string[]> {
+  public static async getAvailableEventFields(workspaceId: string, eventName?: string): Promise<string[]> {
     // Query recent events to discover data fields (limit to 100 for performance)
     const events = await prisma.event.findMany({
       where: {
-        projectId,
+        workspaceId,
         ...(eventName ? {name: eventName} : {}),
         data: {
           not: Prisma.DbNull, // Only events with data (not null)
@@ -186,12 +186,12 @@ export class EventService {
    * Check if an event is used in any segments or workflows
    * Returns usage information including which segments/workflows use the event
    *
-   * @param projectId - The project ID
+   * @param workspaceId - The workspace ID
    * @param eventName - The event name to check (e.g., "purchase.completed", "user.signup")
    * @returns Usage information
    */
   public static async getEventUsage(
-    projectId: string,
+    workspaceId: string,
     eventName: string,
   ): Promise<{
     usedInSegments: Array<{id: string; name: string}>;
@@ -200,9 +200,9 @@ export class EventService {
     uniqueContacts: number;
     canDelete: boolean;
   }> {
-    // Get all segments for the project
+    // Get all segments for the workspace
     const segments = await prisma.segment.findMany({
-      where: {projectId},
+      where: {workspaceId},
       select: {id: true, name: true, condition: true},
     });
 
@@ -215,7 +215,7 @@ export class EventService {
     // Get workflows that use this event as a trigger or wait condition
     const workflows = await prisma.workflow.findMany({
       where: {
-        projectId,
+        workspaceId,
         OR: [
           // Event as trigger
           {
@@ -233,7 +233,7 @@ export class EventService {
     // Also check workflow steps that wait for events
     const workflowStepsWithEvent = await prisma.workflowStep.findMany({
       where: {
-        workflow: {projectId},
+        workflow: {workspaceId},
         type: 'WAIT_FOR_EVENT',
         config: {
           path: ['eventName'],
@@ -261,12 +261,12 @@ export class EventService {
     // Get event statistics
     const [totalCount, uniqueContacts] = await Promise.all([
       prisma.event.count({
-        where: {projectId, name: eventName},
+        where: {workspaceId, name: eventName},
       }),
       prisma.event
         .groupBy({
           by: ['contactId'],
-          where: {projectId, name: eventName, contactId: {not: null}},
+          where: {workspaceId, name: eventName, contactId: {not: null}},
         })
         .then(results => results.length),
     ]);
@@ -287,17 +287,17 @@ export class EventService {
    * WARNING: This is destructive and cannot be undone
    * Should only be called after verifying the event is not in use
    *
-   * @param projectId - The project ID
+   * @param workspaceId - The workspace ID
    * @param eventName - The event name to delete
    */
-  public static async deleteEvent(projectId: string, eventName: string): Promise<{deletedCount: number}> {
+  public static async deleteEvent(workspaceId: string, eventName: string): Promise<{deletedCount: number}> {
     // Prevent deletion of reserved system events
     if (this.isReservedEvent(eventName)) {
       throw new Error(`Cannot delete reserved system event: ${eventName}`);
     }
 
     // Check if event is in use
-    const usage = await this.getEventUsage(projectId, eventName);
+    const usage = await this.getEventUsage(workspaceId, eventName);
     if (!usage.canDelete) {
       throw new Error(
         `Cannot delete event: used in ${usage.usedInSegments.length} segment(s) and ${usage.usedInWorkflows.length} workflow(s)`,
@@ -307,7 +307,7 @@ export class EventService {
     // Delete all events with this name
     const result = await prisma.event.deleteMany({
       where: {
-        projectId,
+        workspaceId,
         name: eventName,
       },
     });
@@ -350,13 +350,13 @@ export class EventService {
    * Uses Redis caching for enabled workflows to improve performance
    */
   private static async triggerWorkflows(
-    projectId: string,
+    workspaceId: string,
     eventName: string,
     contactId?: string,
     data?: Record<string, unknown>,
   ): Promise<void> {
     // Try to get workflows from cache
-    const cacheKey = Keys.Workflow.enabled(projectId);
+    const cacheKey = Keys.Workflow.enabled(workspaceId);
     let workflows;
 
     try {
@@ -372,7 +372,7 @@ export class EventService {
     if (!workflows) {
       workflows = await prisma.workflow.findMany({
         where: {
-          projectId,
+          workspaceId,
           enabled: true,
           triggerType: 'EVENT',
         },
@@ -432,16 +432,16 @@ export class EventService {
         return;
       }
 
-      // Never run a workflow against a contact from another project.
+      // Never run a workflow against a contact from another workspace.
       // Queried directly instead of via ContactService, which imports this service.
       const contact = await prisma.contact.findFirst({
-        where: {id: contactId, projectId: workflow.projectId},
+        where: {id: contactId, workspaceId: workflow.workspaceId},
         select: {id: true},
       });
 
       if (!contact) {
         signale.warn(
-          `[EVENT] Refusing to start workflow ${workflowId} for contact ${contactId}: contact does not belong to project ${workflow.projectId}`,
+          `[EVENT] Refusing to start workflow ${workflowId} for contact ${contactId}: contact does not belong to workspace ${workflow.workspaceId}`,
         );
         return;
       }

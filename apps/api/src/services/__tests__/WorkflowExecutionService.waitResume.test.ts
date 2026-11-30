@@ -17,13 +17,13 @@ const EVENT = 'order.shipped';
 
 type Run = Awaited<ReturnType<typeof createRun>>;
 
-let projectId: string;
+let workspaceId: string;
 let contactId: string;
 const prisma = getPrismaClient();
 
 /** TRIGGER → WAIT_FOR_EVENT → SEND_EMAIL, started and parked on the wait. */
 async function createRun() {
-  const workflow = await factories.createWorkflow({projectId});
+  const workflow = await factories.createWorkflow({workspaceId});
   const trigger = await prisma.workflowStep.findFirstOrThrow({
     where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
   });
@@ -32,7 +32,7 @@ async function createRun() {
     type: WorkflowStepType.WAIT_FOR_EVENT,
     config: {eventName: EVENT, timeout: 3600},
   });
-  const template = await factories.createTemplate({projectId});
+  const template = await factories.createTemplate({workspaceId});
   const send = await factories.createWorkflowStep({
     workflowId: workflow.id,
     type: WorkflowStepType.SEND_EMAIL,
@@ -69,7 +69,7 @@ async function outcome(run: Run) {
 
 const once = {sends: 1, emails: 1};
 
-const ship = () => WorkflowExecutionService.handleEvent(projectId, EVENT, contactId);
+const ship = () => WorkflowExecutionService.handleEvent(workspaceId, EVENT, contactId);
 
 /**
  * A wait is resumed once, however many deliveries of its event reach it: the list of waits an
@@ -77,9 +77,9 @@ const ship = () => WorkflowExecutionService.handleEvent(projectId, EVENT, contac
  */
 describe('WorkflowExecutionService - resuming a wait once', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   afterEach(() => {

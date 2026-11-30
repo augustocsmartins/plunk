@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Atteikties no abonēšanas",
-      "description": "Vai pārtraukt saņemt {projectName} e-pastus uz {email}?",
+      "description": "Vai pārtraukt saņemt {workspaceName} e-pastus uz {email}?",
       "button": "Atteikties",
       "buttonLoading": "Notiek atteikšanās...",
       "managePreferences": "Labāk pārvaldīt iestatījumus",
       "successTitle": "Jūs esat atteicies no abonēšanas",
-      "successDescription": "{email} vairs nesaņems e-pastus no {projectName}.",
+      "successDescription": "{email} vairs nesaņems e-pastus no {workspaceName}.",
       "changedMind": "Pārdomājāt?",
       "subscribeAgain": "Abonēt atkārtoti"
     },
     "subscribe": {
       "title": "Abonēt jaunumus",
-      "description": "Vai saņemt {projectName} e-pastus uz {email}?",
+      "description": "Vai saņemt {workspaceName} e-pastus uz {email}?",
       "button": "Abonēt",
       "buttonLoading": "Notiek abonēšana...",
       "successTitle": "Abonēšana aktivizēta!",
-      "successDescription": "{email} tagad saņems e-pastus no {projectName}."
+      "successDescription": "{email} tagad saņems e-pastus no {workspaceName}."
     },
     "manage": {
       "title": "Abonēšanas iestatījumi",
-      "description": "Pārvaldiet e-pastus, ko {projectName} sūta uz {email}.",
+      "description": "Pārvaldiet e-pastus, ko {workspaceName} sūta uz {email}.",
       "subscriptionLabel": "E-pasta abonements",
       "subscribedStatus": "Pašlaik jūs saņemat e-pastus",
       "unsubscribedStatus": "Pašlaik jūs nesaņemat e-pastus",
@@ -41,7 +41,7 @@
       "buttonLoading": "Notiek apturēšana...",
       "cancel": "Atcelt",
       "successTitle": "E-pasti īslaicīgi apturēti",
-      "successDescription": "{email} nesaņems e-pastus no {projectName} līdz {date}. Pēc tam tie atsāksies automātiski.",
+      "successDescription": "{email} nesaņems e-pastus no {workspaceName} līdz {date}. Pēc tam tie atsāksies automātiski.",
       "status": "Apturēts līdz {date}",
       "resume": "Atsākt e-pastus tagad"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Jūs saņēmāt šo e-pastu, jo piekritāt saņemt e-pastus no {projectName}. Ja vairs nevēlaties saņemt šādus e-pastus, lūdzu,",
+      "unsubscribeText": "Jūs saņēmāt šo e-pastu, jo piekritāt saņemt e-pastus no {workspaceName}. Ja vairs nevēlaties saņemt šādus e-pastus, lūdzu,",
       "updatePreferences": "mainiet iestatījumus"
     }
   }

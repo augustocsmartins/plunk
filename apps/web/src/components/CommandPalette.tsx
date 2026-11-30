@@ -32,7 +32,7 @@ import {useRouter} from 'next/router';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {WIKI_URI} from '../lib/constants';
 import {addRecentPage, getRecentPages} from '../lib/recentPages';
 import {t} from '../lib/i18n';
@@ -54,7 +54,7 @@ const NAV_ACTIONS: Action[] = [
   {label: t('Templates'), href: '/templates', icon: FileText, keywords: 'email design', shortcut: ['G', 'T']},
   {label: t('Workflows'), href: '/workflows', icon: WorkflowIcon, keywords: 'automation trigger', shortcut: ['G', 'W']},
   {label: t('Campaigns'), href: '/campaigns', icon: Megaphone, keywords: 'broadcast newsletter', shortcut: ['G', 'M']},
-  {label: t('Settings'), href: '/settings', icon: Settings, keywords: 'config project billing', shortcut: ['G', ',']},
+  {label: t('Settings'), href: '/settings', icon: Settings, keywords: 'config workspace billing', shortcut: ['G', ',']},
   {label: t('Account'), href: '/account', icon: UserCog, keywords: 'profile password delete account me', shortcut: ['G', 'U']},
 ];
 
@@ -90,7 +90,7 @@ function ShortcutHint({shortcut}: {shortcut: [string, string]}) {
 
 export function CommandPalette() {
   const router = useRouter();
-  const {activeProject, availableProjects, setActiveProject} = useActiveProject();
+  const {activeWorkspace, availableWorkspaces, setActiveWorkspace} = useActiveWorkspace();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -193,10 +193,10 @@ export function CommandPalette() {
     ? CREATE_ACTIONS.filter(a => matches(a.label, query) || matches(a.keywords, query))
     : CREATE_ACTIONS;
 
-  const filteredProjects = availableProjects.filter(p => matches(p.name, debouncedQuery || query));
+  const filteredWorkspaces = availableWorkspaces.filter(p => matches(p.name, debouncedQuery || query));
 
-  const switchProject = (project: (typeof availableProjects)[number]) => {
-    setActiveProject(project);
+  const switchWorkspace = (workspace: (typeof availableWorkspaces)[number]) => {
+    setActiveWorkspace(workspace);
     setOpen(false);
   };
 
@@ -207,15 +207,15 @@ export function CommandPalette() {
   };
 
   const copySecretKey = () => {
-    if (!activeProject?.secret) return;
-    void navigator.clipboard.writeText(activeProject.secret);
+    if (!activeWorkspace?.secret) return;
+    void navigator.clipboard.writeText(activeWorkspace.secret);
     toast.success(t('Secret key copied'));
     setOpen(false);
   };
 
   const copyPublicKey = () => {
-    if (!activeProject?.public) return;
-    void navigator.clipboard.writeText(activeProject.public);
+    if (!activeWorkspace?.public) return;
+    void navigator.clipboard.writeText(activeWorkspace.public);
     toast.success(t('Public key copied'));
     setOpen(false);
   };
@@ -228,7 +228,7 @@ export function CommandPalette() {
       segments.length > 0 ||
       filteredNavActions.length > 0 ||
       filteredCreateActions.length > 0 ||
-      filteredProjects.length > 0
+      filteredWorkspaces.length > 0
     : true;
 
   return (
@@ -342,18 +342,18 @@ export function CommandPalette() {
           </>
         )}
 
-        {availableProjects.length > 1 && filteredProjects.length > 0 && (
+        {availableWorkspaces.length > 1 && filteredWorkspaces.length > 0 && (
           <>
-            <CommandGroup heading={t('Switch project')}>
-              {filteredProjects.map(project => (
+            <CommandGroup heading={t('Switch workspace')}>
+              {filteredWorkspaces.map(workspace => (
                 <CommandItem
-                  key={project.id}
-                  value={`project-${project.id}-${project.name}`}
-                  onSelect={() => switchProject(project)}
+                  key={workspace.id}
+                  value={`workspace-${workspace.id}-${workspace.name}`}
+                  onSelect={() => switchWorkspace(workspace)}
                 >
                   <FolderOpen className="mr-3 h-4 w-4 text-neutral-400 shrink-0" />
-                  <span>{project.name}</span>
-                  {project.id === activeProject?.id && (
+                  <span>{workspace.name}</span>
+                  {workspace.id === activeWorkspace?.id && (
                     <Check className="ml-auto h-4 w-4 text-neutral-400 shrink-0" />
                   )}
                 </CommandItem>
@@ -408,22 +408,22 @@ export function CommandPalette() {
           <>
             <CommandSeparator />
             <CommandGroup heading={t('Developer')}>
-              {activeProject?.secret && (!shouldSearch || matches(t('copy secret key private developer'), query)) && (
+              {activeWorkspace?.secret && (!shouldSearch || matches(t('copy secret key private developer'), query)) && (
                 <CommandItem value="copy-secret-key-private-developer" onSelect={copySecretKey}>
                   <Copy className="mr-3 h-4 w-4 text-neutral-400 shrink-0" />
                   <span>{t('Copy secret key')}</span>
                   <span className="ml-auto font-mono text-xs text-neutral-400 truncate max-w-[120px]">
-                    {activeProject.secret.slice(0, 8)}…
+                    {activeWorkspace.secret.slice(0, 8)}…
                   </span>
                 </CommandItem>
               )}
-              {activeProject?.public &&
+              {activeWorkspace?.public &&
                 (!shouldSearch || matches(t('copy public key frontend client developer'), query)) && (
                   <CommandItem value="copy-public-key-frontend-client-developer" onSelect={copyPublicKey}>
                     <Copy className="mr-3 h-4 w-4 text-neutral-400 shrink-0" />
                     <span>{t('Copy public key')}</span>
                     <span className="ml-auto font-mono text-xs text-neutral-400 truncate max-w-[120px]">
-                      {activeProject.public.slice(0, 8)}…
+                      {activeWorkspace.public.slice(0, 8)}…
                     </span>
                   </CommandItem>
                 )}

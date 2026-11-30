@@ -5,7 +5,7 @@ A production-ready SMTP relay server that accepts emails via SMTP protocol and f
 
 ## Features
 
-- **Secure Authentication**: API key-based authentication using project secrets
+- **Secure Authentication**: API key-based authentication using workspace secrets
 - **Domain Verification**: Validates sender domains are verified before accepting emails
 - **TLS Support**: Supports both implicit TLS (port 465) and STARTTLS (port 587)
 - **Flexible Certificate Handling**: Works with Traefik's acme.json or standard PEM files
@@ -72,7 +72,7 @@ telnet localhost 587
 EHLO localhost
 AUTH LOGIN
 cGx1bms=           # base64("plunk")
-<your-api-key>     # your project secret (plain text)
+<your-api-key>     # your workspace secret (plain text)
 MAIL FROM:<sender@yourdomain.com>
 RCPT TO:<recipient@example.com>
 DATA
@@ -92,8 +92,8 @@ Configure your email client with:
 - **SMTP Server**: `localhost` (or your domain in production)
 - **Port**: 587 (STARTTLS) or 465 (SSL/TLS)
 - **Username**: `plunk`
-- **Password**: Your Plunk API key (project secret)
-- **From Address**: Must use a verified domain in your Plunk project
+- **Password**: Your Plunk API key (workspace secret)
+- **From Address**: Must use a verified domain in your Plunk workspace
 
 ## Production Deployment
 
@@ -183,12 +183,12 @@ example.com.  MX 10  smtp.example.com.
 ### Authentication
 
 - Username must be `plunk` (case-insensitive)
-- Password is the project secret (API key)
+- Password is the workspace secret (API key)
 - Invalid credentials are rejected with proper SMTP error codes
 
 ### Domain Validation
 
-- Sender domain must be added to the project
+- Sender domain must be added to the workspace
 - Sender domain must be verified (DNS records validated)
 - Unverified domains are rejected with clear error messages
 
@@ -242,14 +242,14 @@ If clients cannot connect:
 If authentication fails:
 
 1. Verify username is exactly `plunk`
-2. Verify password is the project secret, not public key
+2. Verify password is the workspace secret, not public key
 3. Check database connectivity
 
 ### Domain Verification Errors
 
 If emails are rejected with domain errors:
 
-1. Verify domain is added to your project
+1. Verify domain is added to your workspace
 2. Check domain verification status in Plunk dashboard
 3. Ensure DNS records are properly configured
 
@@ -274,7 +274,7 @@ The SMTP server forwards emails to the API endpoint:
 
 ```
 POST /v1/send
-Authorization: Bearer {project_secret}
+Authorization: Bearer {workspace_secret}
 
 {
   "from": "sender@domain.com",

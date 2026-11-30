@@ -5,16 +5,16 @@ import {Footer} from '../common/Footer';
 import {Header} from '../common/Header';
 
 interface DomainUnverifiedEmailProps {
-  projectName: string;
-  projectId: string;
+  workspaceName: string;
+  workspaceId: string;
   domain: string;
   dashboardUrl?: string;
   landingUrl?: string;
 }
 
 export function DomainUnverifiedEmail({
-  projectName = 'My Project',
-  projectId = 'proj_example123',
+  workspaceName = 'My Workspace',
+  workspaceId = 'proj_example123',
   domain = 'example.com',
   dashboardUrl = 'https://next-app.useplunk.com',
   landingUrl = 'https://www.useplunk.com',
@@ -29,8 +29,8 @@ export function DomainUnverifiedEmail({
         </Heading>
 
         <Text className="mb-8 mt-0 text-base leading-relaxed text-gray-600">
-          Your domain <strong className="font-medium text-gray-900">{domain}</strong> for project{' '}
-          <strong className="font-medium text-gray-900">{projectName}</strong> is no longer verified. Email sending from
+          Your domain <strong className="font-medium text-gray-900">{domain}</strong> for workspace{' '}
+          <strong className="font-medium text-gray-900">{workspaceName}</strong> is no longer verified. Email sending from
           this domain has been disabled.
         </Text>
 
@@ -102,12 +102,12 @@ export function DomainUnverifiedEmail({
 
         <Section>
           <Link href={dashboardUrl} className="text-sm text-gray-500" style={{textDecoration: 'none'}}>
-            View project dashboard →
+            View workspace dashboard →
           </Link>
         </Section>
       </Section>
 
-      <Footer projectId={projectId} landingUrl={landingUrl} />
+      <Footer workspaceId={workspaceId} landingUrl={landingUrl} />
     </EmailLayout>
   );
 }

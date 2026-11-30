@@ -9,10 +9,10 @@ function getRequestId(res?: Response): string | undefined {
 }
 
 /**
- * Extract user/project context from Express response locals
+ * Extract user/workspace context from Express response locals
  */
 function getRequestContext(res?: Response): Record<string, unknown> {
-  const auth = res?.locals?.auth as {type?: string; userId?: string; projectId?: string} | undefined;
+  const auth = res?.locals?.auth as {type?: string; userId?: string; workspaceId?: string} | undefined;
 
   if (!auth) {
     return {};
@@ -21,7 +21,7 @@ function getRequestContext(res?: Response): Record<string, unknown> {
   return {
     authType: auth.type,
     userId: auth.userId,
-    projectId: auth.projectId,
+    workspaceId: auth.workspaceId,
   };
 }
 

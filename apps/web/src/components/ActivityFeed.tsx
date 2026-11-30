@@ -22,7 +22,7 @@ const PAGE_SIZE = 25;
 const POLL_INTERVAL = 30_000;
 /**
  * How far back the first request looks. Not a filter: it keeps a sparse filter (say, only
- * complaints) from scanning a project's whole history just to fill the first page. When it
+ * complaints) from scanning a workspace's whole history just to fill the first page. When it
  * runs out, the reader can continue past it.
  */
 const FIRST_WINDOW_DAYS = 90;

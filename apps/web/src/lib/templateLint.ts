@@ -246,10 +246,10 @@ function nearest(name: string, candidates: string[]): string | undefined {
 }
 
 /**
- * Check a template's field references against the project's actual contact fields.
+ * Check a template's field references against the workspace's actual contact fields.
  *
  * Returns nothing when `fields` is empty: that means the field list has not loaded (or
- * the project has no contacts yet), and every reference would look like a mistake.
+ * the workspace has no contacts yet), and every reference would look like a mistake.
  */
 export function lintTemplateFields(source: string, fields: ContactField[]): TemplateFieldWarning[] {
   if (fields.length === 0 || !source) {

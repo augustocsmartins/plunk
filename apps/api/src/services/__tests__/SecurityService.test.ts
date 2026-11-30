@@ -8,7 +8,7 @@ vi.mock('../../app/constants.js', async () => {
   const actual = await vi.importActual('../../app/constants.js');
   return {
     ...actual,
-    AUTO_PROJECT_DISABLE: true,
+    AUTO_WORKSPACE_DISABLE: true,
   };
 });
 
@@ -16,26 +16,26 @@ vi.mock('../../app/constants.js', async () => {
 vi.mock('../NtfyService.js', () => ({
   NtfyService: {
     notifySecurityWarning: vi.fn(),
-    notifyProjectDisabledForSecurity: vi.fn(),
+    notifyWorkspaceDisabledForSecurity: vi.fn(),
   },
 }));
 
-// Mock email sending for project disabled notifications
+// Mock email sending for workspace disabled notifications
 vi.mock('@plunk/email', () => ({
-  ProjectDisabledEmail: vi.fn(),
+  WorkspaceDisabledEmail: vi.fn(),
   sendPlatformEmail: vi.fn(),
 }));
 
 describe('SecurityService', () => {
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
-    const contact = await factories.createContact({projectId});
+    const contact = await factories.createContact({workspaceId});
     contactId = contact.id;
 
     // Clear redis cache
@@ -54,7 +54,7 @@ describe('SecurityService', () => {
     const createdAt = opts?.createdAt ?? new Date();
 
     const data = Array.from({length: count}, (_, i) => ({
-      projectId,
+      workspaceId,
       contactId,
       subject: `Test ${i}`,
       body: '<p>test</p>',
@@ -75,7 +75,7 @@ describe('SecurityService', () => {
       // 200 emails, 5 bounces = 2.5% (below 5% warning)
       await createEmails(200, {bouncedCount: 5});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.isHealthy).toBe(true);
       expect(status.shouldDisable).toBe(false);
       expect(status.violations).toHaveLength(0);
@@ -86,7 +86,7 @@ describe('SecurityService', () => {
       // 100 emails, 6 bounces = 6% (above 5% warning, below 10% critical)
       await createEmails(100, {bouncedCount: 6});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.isHealthy).toBe(true);
       expect(status.warnings.length).toBeGreaterThan(0);
     });
@@ -95,7 +95,7 @@ describe('SecurityService', () => {
       // 100 emails, 11 bounces = 11% (above 10% critical)
       await createEmails(100, {bouncedCount: 11});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.isHealthy).toBe(false);
       expect(status.shouldDisable).toBe(true);
       expect(status.violations.length).toBeGreaterThan(0);
@@ -105,28 +105,28 @@ describe('SecurityService', () => {
       // 50 emails (below 100 minimum), 10 bounces = 20% (would exceed critical)
       await createEmails(50, {bouncedCount: 10});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.violations).toHaveLength(0);
     });
   });
 
-  describe('Established projects skip absolute ceilings', () => {
-    // Age the project past the new-project window
+  describe('Established workspaces skip absolute ceilings', () => {
+    // Age the workspace past the new-workspace window
     beforeEach(async () => {
       const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {createdAt: oldDate},
       });
     });
 
     it('should NOT trigger on high absolute bounce count when rate is healthy', async () => {
       // 20,000 emails, 200 bounces = 1% rate (well below rate threshold)
-      // Established projects rely solely on rates — high absolute counts at
+      // Established workspaces rely solely on rates — high absolute counts at
       // high volume don't indicate abuse.
       await createEmails(20000, {bouncedCount: 200});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.isHealthy).toBe(true);
       expect(status.shouldDisable).toBe(false);
       expect(status.violations).toHaveLength(0);
@@ -138,101 +138,101 @@ describe('SecurityService', () => {
       // Old absolute ceiling (25 complaints in 7d critical) would have tripped.
       await createEmails(40000, {complainedCount: 30});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.shouldDisable).toBe(false);
     });
   });
 
-  describe('New project stricter thresholds', () => {
-    it('should apply stricter ceilings for projects under 30 days old', async () => {
-      // Default project is created "now", so it's a new project
-      // 10,000 emails, 26 bounces (above 25 new project 24h critical ceiling)
+  describe('New workspace stricter thresholds', () => {
+    it('should apply stricter ceilings for workspaces under 30 days old', async () => {
+      // Default workspace is created "now", so it's a new workspace
+      // 10,000 emails, 26 bounces (above 25 new workspace 24h critical ceiling)
       await createEmails(10000, {bouncedCount: 26});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
-      expect(status.isNewProject).toBe(true);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
+      expect(status.isNewWorkspace).toBe(true);
       expect(status.shouldDisable).toBe(true);
-      expect(status.violations.some(v => v.includes('new project'))).toBe(true);
+      expect(status.violations.some(v => v.includes('new workspace'))).toBe(true);
     });
 
-    it('should NOT apply absolute ceilings for projects over 30 days old', async () => {
-      // Age the project to 31 days
+    it('should NOT apply absolute ceilings for workspaces over 30 days old', async () => {
+      // Age the workspace to 31 days
       const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {createdAt: oldDate},
       });
 
-      // 10,000 emails, 26 bounces — would trip new-project ceiling, but
-      // established projects skip ceilings entirely (rate is 0.26%, healthy).
+      // 10,000 emails, 26 bounces — would trip new-workspace ceiling, but
+      // established workspaces skip ceilings entirely (rate is 0.26%, healthy).
       await createEmails(10000, {bouncedCount: 26});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
-      expect(status.isNewProject).toBe(false);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
+      expect(status.isNewWorkspace).toBe(false);
       expect(status.warnings.some(w => w.includes('bounce count'))).toBe(false);
       expect(status.violations.some(v => v.includes('bounce count'))).toBe(false);
     });
 
-    it('should catch new project blasting emails with delayed bounces', async () => {
-      // Simulate the spammer scenario: new project sends 20K emails,
+    it('should catch new workspace blasting emails with delayed bounces', async () => {
+      // Simulate the spammer scenario: new workspace sends 20K emails,
       // only 30 bounces have come back so far (rate is tiny: 0.15%)
       await createEmails(20000, {bouncedCount: 30});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
-      expect(status.isNewProject).toBe(true);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
+      expect(status.isNewWorkspace).toBe(true);
       expect(status.shouldDisable).toBe(true);
-      // 30 > 25 new project 24h critical ceiling
+      // 30 > 25 new workspace 24h critical ceiling
       expect(status.violations.some(v => v.includes('24-hour bounce count'))).toBe(true);
     });
   });
 
   describe('checkAndEnforceSecurityLimits', () => {
-    it('should disable project when critical thresholds are exceeded', async () => {
-      // New project, 20K emails with 30 bounces — exceeds new project 24h critical ceiling
+    it('should disable workspace when critical thresholds are exceeded', async () => {
+      // New workspace, 20K emails with 30 bounces — exceeds new workspace 24h critical ceiling
       await createEmails(20000, {bouncedCount: 30});
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'bounce');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'bounce');
 
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {disabled: true},
       });
-      expect(project?.disabled).toBe(true);
+      expect(workspace?.disabled).toBe(true);
     });
 
-    it('should NOT disable project when only warnings exist', async () => {
-      // Established project, 200 emails, 12 bounces = 6% (above 5% warning, below 10% critical)
+    it('should NOT disable workspace when only warnings exist', async () => {
+      // Established workspace, 200 emails, 12 bounces = 6% (above 5% warning, below 10% critical)
       const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {createdAt: oldDate},
       });
       await createEmails(200, {bouncedCount: 12});
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'bounce');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'bounce');
 
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {disabled: true},
       });
-      expect(project?.disabled).toBe(false);
+      expect(workspace?.disabled).toBe(false);
     });
   });
 
   /**
    * Enforcement runs on each new bounce or complaint, but only the metric that event moved
-   * may disable. A project re-enabled with an old critical all-time complaint rate was
+   * may disable. A workspace re-enabled with an old critical all-time complaint rate was
    * re-disabled by its next bounce, which cannot have raised the complaint rate.
    */
   describe('checkAndEnforceSecurityLimits gates on the triggering metric', () => {
     beforeEach(async () => {
       const oldDate = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
-      await prisma.project.update({where: {id: projectId}, data: {createdAt: oldDate}});
+      await prisma.workspace.update({where: {id: workspaceId}, data: {createdAt: oldDate}});
     });
 
     async function isDisabled() {
-      const project = await prisma.project.findUnique({where: {id: projectId}, select: {disabled: true}});
-      return project?.disabled;
+      const workspace = await prisma.workspace.findUnique({where: {id: workspaceId}, select: {disabled: true}});
+      return workspace?.disabled;
     }
 
     async function createReportedScenario() {
@@ -244,11 +244,11 @@ describe('SecurityService', () => {
     it('does not disable on a bounce when only the complaint rate is critical', async () => {
       await createReportedScenario();
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.shouldDisable).toBe(true);
       expect(status.violations.some(v => v.includes('All-time complaint rate'))).toBe(true);
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'bounce');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'bounce');
 
       expect(await isDisabled()).toBe(false);
     });
@@ -256,7 +256,7 @@ describe('SecurityService', () => {
     it('disables on a complaint when the complaint rate is critical', async () => {
       await createReportedScenario();
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'complaint');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'complaint');
 
       expect(await isDisabled()).toBe(true);
     });
@@ -265,7 +265,7 @@ describe('SecurityService', () => {
       // Critical 7-day bounce rate
       await createEmails(100, {bouncedCount: 11});
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'bounce');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'bounce');
 
       expect(await isDisabled()).toBe(true);
     });
@@ -273,30 +273,30 @@ describe('SecurityService', () => {
     it('does not disable on a complaint when only the bounce rate is critical', async () => {
       await createEmails(100, {bouncedCount: 11});
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'complaint');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'complaint');
 
       expect(await isDisabled()).toBe(false);
     });
 
-    it('gates the new-project bounce ceiling on bounces too', async () => {
-      await prisma.project.update({where: {id: projectId}, data: {createdAt: new Date()}});
-      // Trips the 24-hour new-project bounce ceiling while the bounce rate stays healthy.
+    it('gates the new-workspace bounce ceiling on bounces too', async () => {
+      await prisma.workspace.update({where: {id: workspaceId}, data: {createdAt: new Date()}});
+      // Trips the 24-hour new-workspace bounce ceiling while the bounce rate stays healthy.
       await createEmails(20000, {bouncedCount: 30});
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'complaint');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'complaint');
       expect(await isDisabled()).toBe(false);
 
-      await SecurityService.checkAndEnforceSecurityLimits(projectId, 'bounce');
+      await SecurityService.checkAndEnforceSecurityLimits(workspaceId, 'bounce');
       expect(await isDisabled()).toBe(true);
     });
   });
 
-  describe('getProjectSecurityMetrics (client-facing)', () => {
+  describe('getWorkspaceSecurityMetrics (client-facing)', () => {
     it('should NOT expose internal thresholds or detailed violation messages', async () => {
       // Create a violation scenario
       await createEmails(100, {bouncedCount: 15});
 
-      const metrics = await SecurityService.getProjectSecurityMetrics(projectId);
+      const metrics = await SecurityService.getWorkspaceSecurityMetrics(workspaceId);
 
       // Should have levels, not thresholds
       expect(metrics.levels).toBeDefined();
@@ -315,8 +315,8 @@ describe('SecurityService', () => {
       expect(metrics.status.twentyFourHour.total).toBe(0);
       expect(metrics.status.twentyFourHour.bounces).toBe(0);
 
-      // New project flag should be hidden
-      expect(metrics.status.isNewProject).toBe(false);
+      // New workspace flag should be hidden
+      expect(metrics.status.isNewWorkspace).toBe(false);
 
       // Internal enforcement flags should not leak
       expect(metrics.status).not.toHaveProperty('criticalByMetric');
@@ -326,7 +326,7 @@ describe('SecurityService', () => {
     /**
      * Mail to `@simulator.amazonses.com` never leaves AWS, and AWS excludes it from its own
      * bounce and complaint rates. Plunk counted it, so rehearsing bounce handling against
-     * the simulator -- the thing AWS documents it for -- could warn or disable the project
+     * the simulator -- the thing AWS documents it for -- could warn or disable the workspace
      * doing the rehearsing.
      */
     it('should exclude simulated bounces from the rates entirely', async () => {
@@ -334,7 +334,7 @@ describe('SecurityService', () => {
       // 50 bounces out of 150 is 33%, far past the 10% critical threshold.
       await createEmails(50, {bouncedCount: 50, simulated: true});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
 
       expect(status.sevenDay.bounces).toBe(0);
       expect(status.sevenDay.bounceRate).toBe(0);
@@ -348,7 +348,7 @@ describe('SecurityService', () => {
       await createEmails(100);
       await createEmails(50, {complainedCount: 50, simulated: true});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
 
       expect(status.sevenDay.complaints).toBe(0);
       expect(status.sevenDay.complaintRate).toBe(0);
@@ -363,7 +363,7 @@ describe('SecurityService', () => {
       await createEmails(100, {bouncedCount: 6});
       await createEmails(500, {simulated: true});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
 
       expect(status.sevenDay.total).toBe(100);
       expect(status.sevenDay.bounceRate).toBeCloseTo(6, 5);
@@ -374,7 +374,7 @@ describe('SecurityService', () => {
       await createEmails(100, {bouncedCount: 11});
       await createEmails(50, {bouncedCount: 50, simulated: true});
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
 
       expect(status.sevenDay.total).toBe(100);
       expect(status.sevenDay.bounces).toBe(11);
@@ -383,7 +383,7 @@ describe('SecurityService', () => {
   });
 
   /**
-   * Deleting contacts or resetting a project cascades their emails, and the rates used to be
+   * Deleting contacts or resetting a workspace cascades their emails, and the rates used to be
    * counted from those rows alone. A sender could import a list, send, delete it before the
    * bounces and complaints landed, and repeat with a clean record. The counters are the floor
    * that deletion cannot lower.
@@ -391,10 +391,10 @@ describe('SecurityService', () => {
   describe('Deletion-proof counters', () => {
     async function recordSends(sent: number, bounces: number) {
       for (let i = 0; i < sent; i++) {
-        await SecurityService.recordSent(projectId);
+        await SecurityService.recordSent(workspaceId);
       }
       for (let i = 0; i < bounces; i++) {
-        await SecurityService.recordSuppression(projectId, 'bounce', `ses-${projectId}-${i}`);
+        await SecurityService.recordSuppression(workspaceId, 'bounce', `ses-${workspaceId}-${i}`);
       }
     }
 
@@ -402,17 +402,17 @@ describe('SecurityService', () => {
       // 200 sent, 30 permanent bounces, and not a single email row left to count them from
       await recordSends(200, 30);
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.sevenDay.total).toBe(200);
       expect(status.sevenDay.bounces).toBe(30);
       expect(status.criticalByMetric.bounce).toBe(true);
     });
 
     it('counts a redelivered notification once', async () => {
-      expect(await SecurityService.recordSuppression(projectId, 'complaint', `ses-${projectId}-dup`)).toBe(true);
-      expect(await SecurityService.recordSuppression(projectId, 'complaint', `ses-${projectId}-dup`)).toBe(false);
+      expect(await SecurityService.recordSuppression(workspaceId, 'complaint', `ses-${workspaceId}-dup`)).toBe(true);
+      expect(await SecurityService.recordSuppression(workspaceId, 'complaint', `ses-${workspaceId}-dup`)).toBe(false);
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.twentyFourHour.complaints).toBe(1);
     });
 
@@ -421,7 +421,7 @@ describe('SecurityService', () => {
       await createEmails(200, {bouncedCount: 5});
       await recordSends(10, 0);
 
-      const status = await SecurityService.getSecurityStatus(projectId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       expect(status.sevenDay.total).toBe(200);
       expect(status.sevenDay.bounces).toBe(5);
       expect(status.shouldDisable).toBe(false);

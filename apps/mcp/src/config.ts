@@ -8,8 +8,8 @@
 
 export const DEFAULT_API_URL = 'https://next-api.useplunk.com';
 
-/** One project's keys, as configured through `PLUNK_API_KEY_<NAME>`. */
-export interface ProjectKeys {
+/** One workspace's keys, as configured through `PLUNK_API_KEY_<NAME>`. */
+export interface WorkspaceKeys {
   apiKey: string;
   publicKey?: string;
 }
@@ -17,7 +17,7 @@ export interface ProjectKeys {
 export interface PlunkMcpConfig {
   /**
    * Secret key (`sk_*`). Every tool except `plunk_track_event` needs it.
-   * Unset when `projects` is.
+   * Unset when `workspaces` is.
    */
   apiKey?: string;
   /**
@@ -31,23 +31,23 @@ export interface PlunkMcpConfig {
   /** When true only read-only tools are registered — mutations become unreachable. */
   readOnly: boolean;
   /**
-   * Named projects, keyed by the name the agent passes as `project`. Set
-   * instead of `apiKey`/`publicKey` when the server spans several projects.
+   * Named workspaces, keyed by the name the agent passes as `workspace`. Set
+   * instead of `apiKey`/`publicKey` when the server spans several workspaces.
    */
-  projects?: Record<string, ProjectKeys>;
+  workspaces?: Record<string, WorkspaceKeys>;
 }
 
-const PROJECT_KEY_PREFIX = 'PLUNK_API_KEY_';
-const PROJECT_PUBLIC_KEY_PREFIX = 'PLUNK_PUBLIC_KEY_';
+const WORKSPACE_KEY_PREFIX = 'PLUNK_API_KEY_';
+const WORKSPACE_PUBLIC_KEY_PREFIX = 'PLUNK_PUBLIC_KEY_';
 
-/** The variable a project's secret key is read from, for error messages. */
-export function apiKeyVariable(project?: string): string {
-  return project ? `${PROJECT_KEY_PREFIX}${project.toUpperCase()}` : 'PLUNK_API_KEY';
+/** The variable a workspace's secret key is read from, for error messages. */
+export function apiKeyVariable(workspace?: string): string {
+  return workspace ? `${WORKSPACE_KEY_PREFIX}${workspace.toUpperCase()}` : 'PLUNK_API_KEY';
 }
 
-/** The variable a project's public key is read from, for error messages. */
-export function publicKeyVariable(project?: string): string {
-  return project ? `${PROJECT_PUBLIC_KEY_PREFIX}${project.toUpperCase()}` : 'PLUNK_PUBLIC_KEY';
+/** The variable a workspace's public key is read from, for error messages. */
+export function publicKeyVariable(workspace?: string): string {
+  return workspace ? `${WORKSPACE_PUBLIC_KEY_PREFIX}${workspace.toUpperCase()}` : 'PLUNK_PUBLIC_KEY';
 }
 
 export class ConfigError extends Error {}
@@ -68,17 +68,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
 
   const readOnly = argv.includes('--read-only') || isTruthy(env.PLUNK_READ_ONLY);
 
-  const projects = loadProjects(env);
+  const workspaces = loadWorkspaces(env);
 
-  if (projects) {
-    return {apiUrl, readOnly, projects};
+  if (workspaces) {
+    return {apiUrl, readOnly, workspaces};
   }
 
   // `PLUNK_API_KEY` is the name users expect from the published package, but the
   // Plunk API server already uses that name for its own platform-notification
   // key. Anyone running this inside the monorepo, or on a host that self-hosts
   // Plunk, can therefore have a key in the environment that belongs to a
-  // different project — pointing the agent at the wrong data. `PLUNK_MCP_API_KEY`
+  // different workspace — pointing the agent at the wrong data. `PLUNK_MCP_API_KEY`
   // wins so that case is disambiguated without renaming the common one.
   const apiKey = (env.PLUNK_MCP_API_KEY ?? env.PLUNK_API_KEY)?.trim();
 
@@ -109,26 +109,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
 
 /**
  * Reads `PLUNK_API_KEY_<NAME>` (and optionally `PLUNK_PUBLIC_KEY_<NAME>`) pairs.
- * Returns undefined when none are set, which means single-project mode.
+ * Returns undefined when none are set, which means single-workspace mode.
  *
  * A bare `PLUNK_API_KEY` is ignored once named keys exist: inside the monorepo
  * or on a self-hosted box it is often the API server's own platform key, and
- * silently adding it as an extra project would point the agent at data it was
+ * silently adding it as an extra workspace would point the agent at data it was
  * never meant to touch. `PLUNK_MCP_API_KEY` and `PLUNK_PUBLIC_KEY` are only
  * ever set for this server, so combining them with named keys is ambiguous
  * and fails instead.
  */
-function loadProjects(env: NodeJS.ProcessEnv): Record<string, ProjectKeys> | undefined {
-  const projects: Record<string, ProjectKeys> = {};
+function loadWorkspaces(env: NodeJS.ProcessEnv): Record<string, WorkspaceKeys> | undefined {
+  const workspaces: Record<string, WorkspaceKeys> = {};
 
   for (const [variable, raw] of Object.entries(env)) {
     const value = raw?.trim();
 
-    if (!variable.startsWith(PROJECT_KEY_PREFIX) || !value) {
+    if (!variable.startsWith(WORKSPACE_KEY_PREFIX) || !value) {
       continue;
     }
 
-    const name = projectName(variable.slice(PROJECT_KEY_PREFIX.length), variable);
+    const name = workspaceName(variable.slice(WORKSPACE_KEY_PREFIX.length), variable);
 
     if (!value.startsWith('sk_')) {
       throw new ConfigError(
@@ -136,57 +136,57 @@ function loadProjects(env: NodeJS.ProcessEnv): Record<string, ProjectKeys> | und
       );
     }
 
-    projects[name] = {apiKey: value};
+    workspaces[name] = {apiKey: value};
   }
 
   for (const [variable, raw] of Object.entries(env)) {
     const value = raw?.trim();
 
-    if (!variable.startsWith(PROJECT_PUBLIC_KEY_PREFIX) || !value) {
+    if (!variable.startsWith(WORKSPACE_PUBLIC_KEY_PREFIX) || !value) {
       continue;
     }
 
-    const name = projectName(variable.slice(PROJECT_PUBLIC_KEY_PREFIX.length), variable);
-    const project = projects[name];
+    const name = workspaceName(variable.slice(WORKSPACE_PUBLIC_KEY_PREFIX.length), variable);
+    const workspace = workspaces[name];
 
-    if (!project) {
-      throw new ConfigError(`${variable} is set but ${apiKeyVariable(name)} is not. Every project needs a secret key.`);
+    if (!workspace) {
+      throw new ConfigError(`${variable} is set but ${apiKeyVariable(name)} is not. Every workspace needs a secret key.`);
     }
 
     if (!value.startsWith('pk_')) {
       throw new ConfigError(`${variable} must be a public key (pk_*).`);
     }
 
-    project.publicKey = value;
+    workspace.publicKey = value;
   }
 
-  if (Object.keys(projects).length === 0) {
+  if (Object.keys(workspaces).length === 0) {
     return undefined;
   }
 
   if (env.PLUNK_MCP_API_KEY?.trim()) {
     throw new ConfigError(
-      `PLUNK_MCP_API_KEY cannot be combined with ${PROJECT_KEY_PREFIX}<NAME> keys. ` +
-        `Give that project a name too, e.g. ${PROJECT_KEY_PREFIX}MAIN.`,
+      `PLUNK_MCP_API_KEY cannot be combined with ${WORKSPACE_KEY_PREFIX}<NAME> keys. ` +
+        `Give that workspace a name too, e.g. ${WORKSPACE_KEY_PREFIX}MAIN.`,
     );
   }
 
   if (env.PLUNK_PUBLIC_KEY?.trim()) {
     throw new ConfigError(
-      `PLUNK_PUBLIC_KEY cannot be combined with ${PROJECT_KEY_PREFIX}<NAME> keys, because it is unclear which ` +
-        `project it belongs to. Set it as ${PROJECT_PUBLIC_KEY_PREFIX}<NAME> instead.`,
+      `PLUNK_PUBLIC_KEY cannot be combined with ${WORKSPACE_KEY_PREFIX}<NAME> keys, because it is unclear which ` +
+        `workspace it belongs to. Set it as ${WORKSPACE_PUBLIC_KEY_PREFIX}<NAME> instead.`,
     );
   }
 
-  return projects;
+  return workspaces;
 }
 
-/** Project names are what the agent passes as `project`, so keep them simple. */
-function projectName(suffix: string, variable: string): string {
+/** Workspace names are what the agent passes as `workspace`, so keep them simple. */
+function workspaceName(suffix: string, variable: string): string {
   const name = suffix.toLowerCase();
 
   if (!/^[a-z0-9][a-z0-9_]*$/.test(name)) {
-    throw new ConfigError(`${variable}: the project name after the prefix may only use letters, digits and underscores.`);
+    throw new ConfigError(`${variable}: the workspace name after the prefix may only use letters, digits and underscores.`);
   }
 
   return name;

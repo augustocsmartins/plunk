@@ -12,7 +12,7 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  * real network call.
  */
 describe('WorkflowExecutionService.executeWebhook templating', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   // Capture (url, options) passed to safeFetch
@@ -20,8 +20,8 @@ describe('WorkflowExecutionService.executeWebhook templating', () => {
   let captured: {url: string; options: RequestInit} | null = null;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
     captured = null;
     safeFetchSpy = vi
@@ -52,12 +52,12 @@ describe('WorkflowExecutionService.executeWebhook templating', () => {
     executionContext: Record<string, unknown> = {},
   ) {
     const contact = await factories.createContact({
-      projectId,
+      workspaceId,
       data: contactOverrides.data,
     });
 
     const workflow = await factories.createWorkflow({
-      projectId,
+      workspaceId,
       enabled: true,
       triggerType: WorkflowTriggerType.EVENT,
       triggerConfig: {eventName: 'test.event'},

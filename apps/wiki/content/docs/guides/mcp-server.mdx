@@ -5,7 +5,7 @@ icon: Bot
 ---
 
 The official Plunk [MCP](https://modelcontextprotocol.io) server lets an AI agent work in your Plunk
-project: sending transactional email, managing contacts and segments, drafting and sending
+workspace: sending transactional email, managing contacts and segments, drafting and sending
 campaigns, and building automation workflows. It works with both the hosted product and self-hosted
 instances.
 
@@ -73,44 +73,44 @@ Point `PLUNK_API_URL` at your own API domain:
 
 | Variable                        | Required | Description                                                                                          |
 | ------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| `PLUNK_API_KEY`                 | Yes      | Your project's secret key (`sk_…`).                                                                    |
+| `PLUNK_API_KEY`                 | Yes      | Your workspace's secret key (`sk_…`).                                                                    |
 | `PLUNK_API_URL`                 | No       | API base URL. Defaults to the hosted API; set it when self-hosting.                                    |
 | `PLUNK_PUBLIC_KEY`              | No       | Public key (`pk_…`). Makes event tracking a single request instead of two.                             |
 | `PLUNK_READ_ONLY`               | No       | `true` registers only read-only tools.                                                                 |
 | `PLUNK_ALLOW_UNCONFIRMED_SENDS` | No       | `true` skips the confirmation prompt before sending. Headless automation only.                         |
 | `PLUNK_MCP_API_KEY`             | No       | Takes precedence over `PLUNK_API_KEY`, for environments where that name is already taken.               |
 | `PLUNK_MCP_API_URL`             | No       | Takes precedence over `PLUNK_API_URL`, for the same reason.                                             |
-| `PLUNK_API_KEY_<NAME>`          | No       | A named project's secret key. Set one per project to use several at once — see below.                   |
-| `PLUNK_PUBLIC_KEY_<NAME>`       | No       | That project's public key.                                                                              |
+| `PLUNK_API_KEY_<NAME>`          | No       | A named workspace's secret key. Set one per workspace to use several at once — see below.                   |
+| `PLUNK_PUBLIC_KEY_<NAME>`       | No       | That workspace's public key.                                                                              |
 
 <Callout type="warn">
 If you self-host, the Plunk API server itself uses a variable called `PLUNK_API_KEY` for its platform
-notification emails — and that key belongs to a different project. When both live in the same
-environment, set `PLUNK_MCP_API_KEY` so the agent works on the project you intend.
+notification emails — and that key belongs to a different workspace. When both live in the same
+environment, set `PLUNK_MCP_API_KEY` so the agent works on the workspace you intend.
 </Callout>
 
-## Several projects
+## Several workspaces
 
-To give one agent access to more than one project, set a key per project with the project's name as a
+To give one agent access to more than one workspace, set a key per workspace with the workspace's name as a
 suffix instead of `PLUNK_API_KEY`:
 
 ```bash
 claude mcp add plunk \
   --env PLUNK_API_KEY_ACME=sk_acme_key \
-  --env PLUNK_API_KEY_SIDE_PROJECT=sk_other_key \
+  --env PLUNK_API_KEY_SIDE_WORKSPACE=sk_other_key \
   -- npx -y @plunk/mcp
 ```
 
-Every tool then takes a required `project` argument (`acme` or `side_project` here), so each call says
-which project it acts on — there is no "current project" the agent could lose track of. Confirmation
-prompts name the project too.
+Every tool then takes a required `workspace` argument (`acme` or `side_workspace` here), so each call says
+which workspace it acts on — there is no "current workspace" the agent could lose track of. Confirmation
+prompts name the workspace too.
 
-- `PLUNK_PUBLIC_KEY_<NAME>` sets that project's public key, just like `PLUNK_PUBLIC_KEY` does for a single one.
+- `PLUNK_PUBLIC_KEY_<NAME>` sets that workspace's public key, just like `PLUNK_PUBLIC_KEY` does for a single one.
 - Names may use letters, digits and underscores, and are lowercased.
 - Once a named key is set, a plain `PLUNK_API_KEY` is ignored, so a key inherited from a self-hosted Plunk
-  server's environment cannot slip in as an extra project. `PLUNK_MCP_API_KEY` and `PLUNK_PUBLIC_KEY` cannot be
+  server's environment cannot slip in as an extra workspace. `PLUNK_MCP_API_KEY` and `PLUNK_PUBLIC_KEY` cannot be
   combined with named keys.
-- All projects share one API URL and one read-only setting.
+- All workspaces share one API URL and one read-only setting.
 
 ## Available tools
 
@@ -136,7 +136,7 @@ prompts name the project too.
 
 ## Safety
 
-A Plunk secret key grants full access to its project, so the server adds its own limits on top:
+A Plunk secret key grants full access to its workspace, so the server adds its own limits on top:
 
 - **Sends ask for confirmation.** Sending a campaign, or an email to more than one recipient, prompts
   you first and tells you how many people will receive it. Enabling a workflow that sends email prompts
@@ -144,10 +144,10 @@ A Plunk secret key grants full access to its project, so the server adds its own
   MCP client. A client that cannot show a prompt cannot send.
 - **Read-only mode is structural.** With `PLUNK_READ_ONLY=true` the mutating tools are never
   registered, so they cannot be invoked even by name.
-- **Account-level actions are out of reach.** Billing, project deletion, and key rotation all require
+- **Account-level actions are out of reach.** Billing, workspace deletion, and key rotation all require
   a dashboard session rather than an API key, so no tool can reach them.
 
-Use a separate project for anything you would rather an agent could not change, and rotate the key
+Use a separate workspace for anything you would rather an agent could not change, and rotate the key
 (**Settings → API Keys**) if you stop trusting a machine that held it. Note that rotation replaces both
 keys at once.
 
@@ -164,7 +164,7 @@ status of `queued`, `scheduled` or `throttled`, so the agent can tell you what h
 email can be moved with `plunk_reschedule_email` or cancelled with `plunk_cancel_email` until it goes
 out. See [Scheduling](/guides/scheduling) and [Throttling](/guides/throttling).
 
-**Verified domains.** Sender addresses must be on a domain verified for the project, or the send is
+**Verified domains.** Sender addresses must be on a domain verified for the workspace, or the send is
 rejected. `plunk_list_domains` lets the agent check before it sends, and `plunk_check_domain` re-runs
 the DNS check after you add records. Adding and removing domains stays in the dashboard — those
 endpoints skip the admin-role check for API keys, so exposing them would give an agent authority a
@@ -176,7 +176,7 @@ first result of a substring search. `plunk_subscribe_contact` reverses it, but o
 already exists — opting someone in never creates a new record.
 
 **Testing before a campaign goes out.** `plunk_test_campaign` sends one copy for review. The recipient
-must be a member of the Plunk project; any other address is rejected. If a send is already scheduled or
+must be a member of the Plunk workspace; any other address is rejected. If a send is already scheduled or
 in flight, `plunk_cancel_campaign` stops whatever has not gone out yet — it cannot recall what has.
 
 **Event tracking.** `/v1/track` requires the public key. Without `PLUNK_PUBLIC_KEY` the server gets

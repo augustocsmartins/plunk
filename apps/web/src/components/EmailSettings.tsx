@@ -56,7 +56,7 @@ export function EmailSettings({
             placeholder={fromNamePlaceholder}
           />
           <p className="text-xs text-neutral-500 mt-1">
-            {t('The sender name that appears in the recipient\'s inbox. Defaults to your project name if not set.')}
+            {t('The sender name that appears in the recipient\'s inbox. Defaults to your workspace name if not set.')}
           </p>
         </div>
       </GridWrapper>

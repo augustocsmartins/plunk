@@ -66,7 +66,7 @@ export function GlobalSummary({filters}: {filters: GlobalAnalyticsFilters}) {
 
       <Panel
         title={t('Emails sent {value}', {value: series.data?.granularity === 'hour' ? 'by hour' : 'by day'})}
-        description={t('All selected projects together, against the previous period.')}
+        description={t('All selected workspaces together, against the previous period.')}
         actions={<PeriodLegend />}
       >
         {series.error && !series.data ? (

@@ -7,7 +7,7 @@
  * Used by: cardVerificationQueue worker
  */
 export interface CardVerificationJobData {
-  projectId: string;
+  workspaceId: string;
   customerId: string;
   /** Currency of the subscription, so the validation charge matches what they were quoted */
   currency: string;
@@ -23,10 +23,10 @@ export interface CardVerificationJobData {
 }
 
 /**
- * Job data for reconciling projects stuck mid-verification
+ * Job data for reconciling workspaces stuck mid-verification
  * Used by: cardVerificationSweepQueue worker
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface CardVerificationSweepJobData {
-  // Empty - sweeps every project whose verification never reached a verdict
+  // Empty - sweeps every workspace whose verification never reached a verdict
 }

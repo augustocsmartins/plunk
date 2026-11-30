@@ -116,7 +116,7 @@ export function defaultBlocks(): LogicBlock[] {
 /**
  * Build the menu.
  *
- * Typing matches against the project's real contact fields, so `{% ema` offers blocks
+ * Typing matches against the workspace's real contact fields, so `{% ema` offers blocks
  * already filled in with `email` — the same "pick from what your contacts actually
  * have" affordance the `{{` menu provides, extended to control flow. Capped per field
  * so a query matching several fields shows several fields.
@@ -151,7 +151,7 @@ function logicItems(query: string): LogicBlock[] {
 /**
  * Offer ready-made Liquid blocks when the author types `{%`.
  *
- * The `{{` menu works because it is populated from the project's real contact fields —
+ * The `{{` menu works because it is populated from the workspace's real contact fields —
  * nothing has to be remembered. Control flow had no equivalent: you had to know the
  * syntax, spell `endif` correctly, and close what you opened.
  */

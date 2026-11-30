@@ -201,7 +201,7 @@ export default function PrivacyPolicy() {
                   2.2 Contact Data (You are the Controller, we are the Processor)
                 </h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">
-                  When you add contacts to your projects, you provide:
+                  When you add contacts to your workspaces, you provide:
                 </p>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
                   <li>Contact email addresses</li>
@@ -240,7 +240,7 @@ export default function PrivacyPolicy() {
                   <li>Bounce and complaint timestamps</li>
                 </ul>
 
-                <p className="mb-4 leading-relaxed text-neutral-700">Tracking depends on your project settings:</p>
+                <p className="mb-4 leading-relaxed text-neutral-700">Tracking depends on your workspace settings:</p>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
                   <li>
                     <strong className="font-semibold text-neutral-900">Enabled:</strong> Track all emails
@@ -262,7 +262,7 @@ export default function PrivacyPolicy() {
                   <li>HTTP method, path, status code</li>
                   <li>Request duration and timestamp</li>
                   <li>IP address and user-agent</li>
-                  <li>Project ID and user ID (if authenticated)</li>
+                  <li>Workspace ID and user ID (if authenticated)</li>
                   <li>Error codes and messages</li>
                   <li>Request/response size</li>
                 </ul>
@@ -277,7 +277,7 @@ export default function PrivacyPolicy() {
                 </h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">We collect aggregated, non-personal analytics:</p>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
-                  <li>Number of emails sent per project</li>
+                  <li>Number of emails sent per workspace</li>
                   <li>Campaign and workflow performance metrics</li>
                   <li>Feature usage statistics (anonymized)</li>
                   <li>Error rates and performance metrics</li>
@@ -358,7 +358,7 @@ export default function PrivacyPolicy() {
 
                 <p className="mb-4 leading-relaxed text-neutral-700">Actions we may take:</p>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
-                  <li>Suspend projects with excessive bounces/complaints</li>
+                  <li>Suspend workspaces with excessive bounces/complaints</li>
                   <li>Block malicious IP addresses</li>
                   <li>Require email verification for suspicious signups</li>
                 </ul>
@@ -370,7 +370,7 @@ export default function PrivacyPolicy() {
                   <li>Security alerts (unusual activity, data breaches)</li>
                   <li>Policy changes (Terms, Privacy Policy)</li>
                   <li>Billing issues (payment failures, quota warnings)</li>
-                  <li>Compliance notifications (project suspended)</li>
+                  <li>Compliance notifications (workspace suspended)</li>
                 </ul>
 
                 <p className="mb-4 leading-relaxed text-neutral-700">
@@ -681,7 +681,7 @@ export default function PrivacyPolicy() {
                   <li>Account deletion is immediate</li>
                   <li>No recovery period or "soft delete"</li>
                   <li>
-                    All associated data deleted: contacts, campaigns, workflows, email history, API keys, projects
+                    All associated data deleted: contacts, campaigns, workflows, email history, API keys, workspaces
                   </li>
                   <li>Billing records retained for legal compliance (varies by jurisdiction)</li>
                 </ul>
@@ -782,7 +782,7 @@ export default function PrivacyPolicy() {
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">9.1 Tracking Modes</h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">
-                  Plunk offers three tracking modes (configurable per project):
+                  Plunk offers three tracking modes (configurable per workspace):
                 </p>
 
                 <div className="mb-4 space-y-4">
@@ -1111,7 +1111,7 @@ export default function PrivacyPolicy() {
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Data Protection Officer (DPO)</h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">
-                  Not required for personal projects under GDPR Art. 37. If appointed in the future, contact information
+                  Not required for personal workspaces under GDPR Art. 37. If appointed in the future, contact information
                   will be listed here.
                 </p>
 

@@ -8,18 +8,18 @@ import {AnalyticsService} from '../AnalyticsService';
  * on a local day and hold the same number of days, including across a DST change.
  */
 describe('AnalyticsService - timeseries buckets', () => {
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   it('lines the previous period up with the current one when the clocks go back', async () => {
     // September 28 to October 27, 2025 in Paris: the clocks went back on October 26, so the
     // period is 30 days and an hour long, and the previous one starts at 23:00 local time
     const series = await AnalyticsService.getTimeseries({
-      projectId,
+      workspaceId,
       from: new Date('2025-09-27T22:00:00.000Z'),
       to: new Date('2025-10-27T23:00:00.000Z'),
       tz: 'Europe/Paris',
@@ -34,7 +34,7 @@ describe('AnalyticsService - timeseries buckets', () => {
 
   it('keeps a period that starts on a bucket unchanged', async () => {
     const series = await AnalyticsService.getTimeseries({
-      projectId,
+      workspaceId,
       from: new Date('2025-06-01T00:00:00.000Z'),
       to: new Date('2025-06-08T00:00:00.000Z'),
       tz: 'UTC',

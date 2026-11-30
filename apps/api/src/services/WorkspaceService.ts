@@ -2,16 +2,16 @@ import {Keys} from './keys.js';
 import {wrapRedis} from '../database/redis.js';
 import {prisma} from '../database/prisma.js';
 
-export class ProjectService {
+export class WorkspaceService {
   public static async id(id: string) {
-    return wrapRedis(Keys.Project.id(id), async () => {
-      return prisma.project.findUnique({where: {id}});
+    return wrapRedis(Keys.Workspace.id(id), async () => {
+      return prisma.workspace.findUnique({where: {id}});
     });
   }
 
   public static async secret(key: string) {
-    return wrapRedis(Keys.Project.secret(key), async () => {
-      return prisma.project.findUnique({
+    return wrapRedis(Keys.Workspace.secret(key), async () => {
+      return prisma.workspace.findUnique({
         where: {
           secret: key,
         },
@@ -20,8 +20,8 @@ export class ProjectService {
   }
 
   public static async public(key: string) {
-    return wrapRedis(Keys.Project.public(key), async () => {
-      return prisma.project.findUnique({
+    return wrapRedis(Keys.Workspace.public(key), async () => {
+      return prisma.workspace.findUnique({
         where: {
           public: key,
         },

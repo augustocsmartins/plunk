@@ -584,7 +584,7 @@ export default function ContactsPage() {
                     // none — offer a one-click recovery.
                     <NoResultsState icon={Mail} itemNoun="contacts" onClear={clearFilters} />
                   ) : (
-                    // Genuinely empty project — first-run state.
+                    // Genuinely empty workspace — first-run state.
                     <EmptyState
                       icon={Mail}
                       title={t('No contacts yet')}

@@ -28,8 +28,8 @@ export interface ThrottleOptions {
   windowSeconds: number | null;
   /** Narrows the notification beyond its template, e.g. an organisation id */
   key?: string;
-  /** Whom the notification is held for: each recipient, or the whole project */
-  scope: 'recipient' | 'project';
+  /** Whom the notification is held for: each recipient, or the whole workspace */
+  scope: 'recipient' | 'workspace';
 }
 
 /** GET /emails/:id */

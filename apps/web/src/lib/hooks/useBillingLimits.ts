@@ -6,14 +6,14 @@ export type CategoryLimit = CategoryUsage;
 export type BillingLimitsData = BillingLimitsResponse;
 
 /**
- * Hook to fetch billing limits for a project
+ * Hook to fetch billing limits for a workspace
  *
- * Free tier projects (no subscription): Shows total usage with 1000/month limit
- * Paid tier projects (with subscription): Shows per-category usage with custom limits
+ * Free tier workspaces (no subscription): Shows total usage with 1000/month limit
+ * Paid tier workspaces (with subscription): Shows per-category usage with custom limits
  */
-export function useBillingLimits(projectId: string | undefined, billingEnabled: boolean) {
+export function useBillingLimits(workspaceId: string | undefined, billingEnabled: boolean) {
   const {data, error, mutate, isLoading} = useSWR<BillingLimitsResponse>(
-    projectId && billingEnabled ? `/users/@me/projects/${projectId}/billing-limits` : null,
+    workspaceId && billingEnabled ? `/users/@me/workspaces/${workspaceId}/billing-limits` : null,
     {
       revalidateOnFocus: false,
       refreshInterval: 30000, // Refresh every 30 seconds to keep usage updated

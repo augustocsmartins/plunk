@@ -77,7 +77,7 @@ const faqs: FAQ[] = [
   {
     question: 'Can I send from any address?',
     answer:
-      'Only from domains you have verified on your project. Plunk checks the sending domain before accepting the message.',
+      'Only from domains you have verified on your workspace. Plunk checks the sending domain before accepting the message.',
   },
 ];
 

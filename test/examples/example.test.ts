@@ -10,14 +10,14 @@ import {factories, getPrismaClient, createTimeControl, createMockQueues, createS
 import {CampaignStatus, WorkflowStepType, EmailStatus, StepExecutionStatus} from '@plunk/db';
 
 describe('Example Tests - Common Patterns', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
   const timeControl = createTimeControl();
 
   beforeEach(async () => {
     // Create fresh test data before each test
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   afterEach(() => {
@@ -37,7 +37,7 @@ describe('Example Tests - Common Patterns', () => {
 
       // Act: Create the campaign
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         ...campaignData,
       });
 
@@ -58,7 +58,7 @@ describe('Example Tests - Common Patterns', () => {
 
     it('should update an entity', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         name: 'Original Name',
       });
 
@@ -72,7 +72,7 @@ describe('Example Tests - Common Patterns', () => {
     });
 
     it('should delete an entity', async () => {
-      const campaign = await factories.createCampaign({projectId});
+      const campaign = await factories.createCampaign({workspaceId});
 
       // Delete
       await prisma.campaign.delete({
@@ -91,12 +91,12 @@ describe('Example Tests - Common Patterns', () => {
   describe('Pattern 2: Testing Relationships', () => {
     it('should create entities with relationships', async () => {
       // Create related entities
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         name: 'Premium Users',
       });
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         segmentId: segment.id,
       });
 
@@ -111,12 +111,12 @@ describe('Example Tests - Common Patterns', () => {
     });
 
     it('should handle one-to-many relationships', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create multiple emails for one contact
-      const email1 = await factories.createEmail(projectId, contact.id);
-      const email2 = await factories.createEmail(projectId, contact.id);
-      const email3 = await factories.createEmail(projectId, contact.id);
+      const email1 = await factories.createEmail(workspaceId, contact.id);
+      const email2 = await factories.createEmail(workspaceId, contact.id);
+      const email3 = await factories.createEmail(workspaceId, contact.id);
 
       // Verify all emails are associated with the contact
       const contactWithEmails = await prisma.contact.findUnique({
@@ -136,7 +136,7 @@ describe('Example Tests - Common Patterns', () => {
       // Schedule for 2 hours from now
       const scheduledTime = timeControl.helpers.relative(2, 'hour');
 
-      const campaign = await factories.createScheduledCampaign(projectId, scheduledTime, {name: 'Future Campaign'});
+      const campaign = await factories.createScheduledCampaign(workspaceId, scheduledTime, {name: 'Future Campaign'});
 
       // Verify it's scheduled for the future
       expect(campaign.scheduledFor).toEqual(scheduledTime);
@@ -154,12 +154,12 @@ describe('Example Tests - Common Patterns', () => {
     it('should handle timeout scenarios', async () => {
       timeControl.freeze(new Date('2025-01-20T10:00:00Z'));
 
-      const template = await factories.createTemplate({projectId});
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const template = await factories.createTemplate({workspaceId});
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.WAIT_FOR_EVENT, timeout: 3600}, // 1 hour timeout
       ]);
 
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       const stepExecution = await prisma.workflowStepExecution.create({
@@ -189,7 +189,7 @@ describe('Example Tests - Common Patterns', () => {
       for (let i = 0; i < 25; i++) {
         campaigns.push(
           await factories.createCampaign({
-            projectId,
+            workspaceId,
             name: `Campaign ${i}`,
           }),
         );
@@ -197,7 +197,7 @@ describe('Example Tests - Common Patterns', () => {
 
       // Test first page
       const page1 = await prisma.campaign.findMany({
-        where: {projectId},
+        where: {workspaceId},
         orderBy: {createdAt: 'desc'},
         take: 10,
         skip: 0,
@@ -207,7 +207,7 @@ describe('Example Tests - Common Patterns', () => {
 
       // Test second page
       const page2 = await prisma.campaign.findMany({
-        where: {projectId},
+        where: {workspaceId},
         orderBy: {createdAt: 'desc'},
         take: 10,
         skip: 10,
@@ -225,19 +225,19 @@ describe('Example Tests - Common Patterns', () => {
 
     it('should filter collections', async () => {
       // Create campaigns with different statuses
-      await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      await factories.createCampaign({projectId, status: CampaignStatus.SENT});
-      await factories.createCampaign({projectId, status: CampaignStatus.SENT});
-      await factories.createCampaign({projectId, status: CampaignStatus.SCHEDULED});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.SENT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.SENT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.SCHEDULED});
 
       // Filter by status
       const drafts = await prisma.campaign.findMany({
-        where: {projectId, status: CampaignStatus.DRAFT},
+        where: {workspaceId, status: CampaignStatus.DRAFT},
       });
 
       const sent = await prisma.campaign.findMany({
-        where: {projectId, status: CampaignStatus.SENT},
+        where: {workspaceId, status: CampaignStatus.SENT},
       });
 
       expect(drafts).toHaveLength(2);
@@ -247,8 +247,8 @@ describe('Example Tests - Common Patterns', () => {
 
   describe('Pattern 5: Testing State Transitions', () => {
     it('should track status changes', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
 
@@ -280,30 +280,30 @@ describe('Example Tests - Common Patterns', () => {
   describe('Pattern 6: Testing Bulk Operations', () => {
     it('should handle bulk creates efficiently', async () => {
       // Create many contacts at once
-      const contacts = await factories.createContacts(projectId, 100);
+      const contacts = await factories.createContacts(workspaceId, 100);
 
       expect(contacts).toHaveLength(100);
 
       // Verify they were all created
       const count = await prisma.contact.count({
-        where: {projectId},
+        where: {workspaceId},
       });
 
       expect(count).toBe(100);
     });
 
     it('should handle bulk updates', async () => {
-      const contacts = await factories.createContacts(projectId, 50);
+      const contacts = await factories.createContacts(workspaceId, 50);
 
       // Bulk update all contacts
       await prisma.contact.updateMany({
-        where: {projectId},
+        where: {workspaceId},
         data: {subscribed: false},
       });
 
       // Verify all were updated
       const unsubscribed = await prisma.contact.findMany({
-        where: {projectId, subscribed: false},
+        where: {workspaceId, subscribed: false},
       });
 
       expect(unsubscribed).toHaveLength(50);
@@ -322,7 +322,7 @@ describe('Example Tests - Common Patterns', () => {
     it('should handle validation errors', async () => {
       // Create a contact first
       await factories.createContact({
-        projectId,
+        workspaceId,
         email: 'test@example.com',
       });
 
@@ -330,8 +330,8 @@ describe('Example Tests - Common Patterns', () => {
       await expect(
         prisma.contact.create({
           data: {
-            projectId,
-            email: 'test@example.com', // Duplicate email - violates unique constraint on [projectId, email]
+            workspaceId,
+            email: 'test@example.com', // Duplicate email - violates unique constraint on [workspaceId, email]
           },
         }),
       ).rejects.toThrow();
@@ -340,10 +340,10 @@ describe('Example Tests - Common Patterns', () => {
 
   describe('Pattern 8: Testing Complex Workflows', () => {
     it('should execute a multi-step workflow', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
       // Create workflow with multiple steps
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id},
         {type: WorkflowStepType.DELAY, delay: 3600}, // 1 hour delay
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id},

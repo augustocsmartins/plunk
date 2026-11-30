@@ -6,13 +6,13 @@ icon: Globe
 
 Plunk localizes the strings it controls — the auto-injected unsubscribe footer on marketing emails, the hosted unsubscribe / subscribe / preferences pages — into the language of your audience. Your own template content (subject lines, body copy) is **not** translated automatically; you control that yourself.
 
-## Setting the project default
+## Setting the workspace default
 
-Open **Settings → Project** and pick a default language. This is used for any contact who doesn't have a specific language set on their record.
+Open **Settings → Workspace** and pick a default language. This is used for any contact who doesn't have a specific language set on their record.
 
 ## Overriding per contact
 
-Set a `locale` field on the contact's `data` to override the project default for that recipient:
+Set a `locale` field on the contact's `data` to override the workspace default for that recipient:
 
 ```bash
 curl -X POST {{API_URL}}/v1/track \
@@ -27,7 +27,7 @@ curl -X POST {{API_URL}}/v1/track \
 
 Use a [BCP 47](https://en.wikipedia.org/wiki/IETF_language_tag) / ISO 639 code that matches one of the supported languages below. You can also reference `{{locale}}` inside template variables to branch your own copy on the contact's language.
 
-If the contact's `locale` doesn't match a supported language, Plunk falls back to the project default. If neither is set, English is used.
+If the contact's `locale` doesn't match a supported language, Plunk falls back to the workspace default. If neither is set, English is used.
 
 ## Supported languages
 

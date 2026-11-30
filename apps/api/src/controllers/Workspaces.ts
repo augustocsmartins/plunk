@@ -1,18 +1,19 @@
 import {Controller, Delete, Get, Middleware, Patch, Post} from '@overnightjs/core';
 import type {NextFunction, Request, Response} from 'express';
-import {MembershipSchemas, UtilitySchemas} from '@plunk/shared';
+import {InvitationSchemas, MembershipSchemas, UtilitySchemas} from '@plunk/shared';
 
 import {prisma} from '../database/prisma.js';
 import {HttpException} from '../exceptions/index.js';
 import {isAuthenticated, requireAuth, requireEmailVerified} from '../middleware/auth.js';
 import {DomainService} from '../services/DomainService.js';
+import {InvitationService} from '../services/InvitationService.js';
 import {MembershipService} from '../services/MembershipService.js';
-import {ProjectService} from '../services/ProjectService.js';
+import {WorkspaceService} from '../services/WorkspaceService.js';
 import {SecurityService} from '../services/SecurityService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
-// Project metadata can be read before a dashboard user has selected a project.
-export const authenticateProjectMetadata = (req: Request, res: Response, next: NextFunction) => {
+// Workspace metadata can be read before a dashboard user has selected a workspace.
+export const authenticateWorkspaceMetadata = (req: Request, res: Response, next: NextFunction) => {
   if (req.headers.authorization) return requireAuth(req, res, next);
   try {
     return isAuthenticated(req, res, next);
@@ -21,70 +22,70 @@ export const authenticateProjectMetadata = (req: Request, res: Response, next: N
   }
 };
 
-@Controller('projects')
-export class Projects {
+@Controller('workspaces')
+export class Workspaces {
   /**
-   * Get all projects for the authenticated user (JWT) or single project (API key)
-   * GET /projects
+   * Get all workspaces for the authenticated user (JWT) or single workspace (API key)
+   * GET /workspaces
    */
   @Get('')
-  @Middleware([authenticateProjectMetadata])
+  @Middleware([authenticateWorkspaceMetadata])
   @CatchAsync
   private async list(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
 
-    // For API key auth, return the single project
-    if (auth.type === 'apiKey' && auth.projectId) {
-      const project = await ProjectService.id(auth.projectId);
-      if (!project) {
-        throw new HttpException(404, 'Project not found');
+    // For API key auth, return the single workspace
+    if (auth.type === 'apiKey' && auth.workspaceId) {
+      const workspace = await WorkspaceService.id(auth.workspaceId);
+      if (!workspace) {
+        throw new HttpException(404, 'Workspace not found');
       }
 
       // Get first verified domain as default sender domain
-      const verifiedDomains = await DomainService.getVerifiedDomains(auth.projectId);
+      const verifiedDomains = await DomainService.getVerifiedDomains(auth.workspaceId);
       const defaultSenderDomain = verifiedDomains.length > 0 ? verifiedDomains[0]!.domain : null;
 
       return res.json({
         success: true,
         data: {
-          id: project.id,
-          name: project.name,
+          id: workspace.id,
+          name: workspace.name,
           defaultSenderDomain,
-          createdAt: project.createdAt,
+          createdAt: workspace.createdAt,
         },
       });
     }
 
-    // For JWT auth, return all projects the user has access to
+    // For JWT auth, return all workspaces the user has access to
     if (auth.type === 'jwt' && auth.userId) {
       const memberships = await prisma.membership.findMany({
         where: {userId: auth.userId},
         include: {
-          project: true,
+          workspace: true,
         },
         orderBy: {
           createdAt: 'desc',
         },
       });
 
-      // Get verified domains for all projects in parallel
-      const projectsWithDomains = await Promise.all(
+      // Get verified domains for all workspaces in parallel
+      const workspacesWithDomains = await Promise.all(
         memberships.map(async membership => {
-          const verifiedDomains = await DomainService.getVerifiedDomains(membership.projectId);
+          const verifiedDomains = await DomainService.getVerifiedDomains(membership.workspaceId);
           const defaultSenderDomain = verifiedDomains.length > 0 ? verifiedDomains[0]!.domain : null;
 
           return {
-            id: membership.project.id,
-            name: membership.project.name,
+            id: membership.workspace.id,
+            name: membership.workspace.name,
             defaultSenderDomain,
-            createdAt: membership.project.createdAt,
+            createdAt: membership.workspace.createdAt,
           };
         }),
       );
 
       return res.json({
         success: true,
-        data: projectsWithDomains,
+        data: workspacesWithDomains,
       });
     }
 
@@ -92,8 +93,8 @@ export class Projects {
   }
 
   /**
-   * Get project setup state for dashboard quick start
-   * GET /projects/:id/setup-state
+   * Get workspace setup state for dashboard quick start
+   * GET /workspaces/:id/setup-state
    */
   @Get(':id/setup-state')
   @Middleware([requireAuth, requireEmailVerified])
@@ -102,11 +103,11 @@ export class Projects {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
-    // Get project with relevant data
-    const project = await prisma.project.findUnique({
+    // Get workspace with relevant data
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
       select: {
         subscription: true,
@@ -124,14 +125,14 @@ export class Projects {
       },
     });
 
-    if (!project) {
-      throw new HttpException(404, 'Project not found');
+    if (!workspace) {
+      throw new HttpException(404, 'Workspace not found');
     }
 
     // Get last sent campaign
     const lastCampaign = await prisma.campaign.findFirst({
       where: {
-        projectId: id,
+        workspaceId: id,
         status: 'SENT',
         sentAt: {not: null},
       },
@@ -146,18 +147,18 @@ export class Projects {
     return res.json({
       success: true,
       data: {
-        hasSubscription: !!project.subscription,
-        hasVerifiedDomain: project._count.domains > 0,
-        contactCount: project._count.contacts,
+        hasSubscription: !!workspace.subscription,
+        hasVerifiedDomain: workspace._count.domains > 0,
+        contactCount: workspace._count.contacts,
         lastCampaignSentAt: lastCampaign?.sentAt || null,
-        hasEnabledWorkflow: project._count.workflows > 0,
+        hasEnabledWorkflow: workspace._count.workflows > 0,
       },
     });
   }
 
   /**
-   * Get project security metrics
-   * GET /projects/:id/security
+   * Get workspace security metrics
+   * GET /workspaces/:id/security
    */
   @Get(':id/security')
   @Middleware([requireAuth, requireEmailVerified])
@@ -166,11 +167,11 @@ export class Projects {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
     // Use existing SecurityService
-    const metrics = await SecurityService.getProjectSecurityMetrics(id);
+    const metrics = await SecurityService.getWorkspaceSecurityMetrics(id);
 
     return res.json({
       success: true,
@@ -179,8 +180,8 @@ export class Projects {
   }
 
   /**
-   * Get all members of a project
-   * GET /projects/:id/members
+   * Get all members of a workspace
+   * GET /workspaces/:id/members
    */
   @Get(':id/members')
   @Middleware([requireAuth, requireEmailVerified])
@@ -189,10 +190,10 @@ export class Projects {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
-    // Get all members of the project
+    // Get all members of the workspace
     const members = await MembershipService.getMembers(id);
 
     return res.json({
@@ -202,8 +203,8 @@ export class Projects {
   }
 
   /**
-   * Add a member to a project by email
-   * POST /projects/:id/members
+   * Add a member to a workspace by email
+   * POST /workspaces/:id/members
    * Body: { email: string, role?: 'ADMIN' | 'MEMBER' }
    */
   @Post(':id/members')
@@ -215,7 +216,7 @@ export class Projects {
 
     // Validate params
     if (!id) {
-      throw new HttpException(400, 'Project ID is required');
+      throw new HttpException(400, 'Workspace ID is required');
     }
 
     // Validate and parse request body
@@ -239,7 +240,7 @@ export class Projects {
       throw new HttpException(404, 'User with this email does not have an account');
     }
 
-    // Add member to project
+    // Add member to workspace
     const newMembership = await MembershipService.addMember(id, userToAdd.id, role);
 
     return res.json({
@@ -254,7 +255,7 @@ export class Projects {
 
   /**
    * Update a member's role
-   * PATCH /projects/:id/members/:userId
+   * PATCH /workspaces/:id/members/:userId
    * Body: { role: 'ADMIN' | 'MEMBER' }
    */
   @Patch(':id/members/:userId')
@@ -266,7 +267,7 @@ export class Projects {
 
     // Validate params
     if (!id) {
-      throw new HttpException(400, 'Project ID is required');
+      throw new HttpException(400, 'Workspace ID is required');
     }
     if (!userId) {
       throw new HttpException(400, 'User ID is required');
@@ -307,8 +308,8 @@ export class Projects {
   }
 
   /**
-   * Remove a member from a project
-   * DELETE /projects/:id/members/:userId
+   * Remove a member from a workspace
+   * DELETE /workspaces/:id/members/:userId
    */
   @Delete(':id/members/:userId')
   @Middleware([requireAuth, requireEmailVerified])
@@ -319,7 +320,7 @@ export class Projects {
 
     // Validate params
     if (!id) {
-      throw new HttpException(400, 'Project ID is required');
+      throw new HttpException(400, 'Workspace ID is required');
     }
     if (!userId) {
       throw new HttpException(400, 'User ID is required');
@@ -330,7 +331,7 @@ export class Projects {
 
     // Cannot remove yourself
     if (userId === auth.userId) {
-      throw new HttpException(403, 'You cannot remove yourself from the project');
+      throw new HttpException(403, 'You cannot remove yourself from the workspace');
     }
 
     // Remove member (service handles validation)
@@ -343,21 +344,84 @@ export class Projects {
   }
 
   /**
-   * Get a specific project by ID
-   * GET /projects/:id
+   * Invite someone by link (no e-mail is sent; the admin copies the link)
+   * POST /workspaces/:id/invitations
+   * Body: { email: string, role?: 'ADMIN' | 'MEMBER' }
+   * Session users only: an invitation is attributed to a person.
+   */
+  @Post(':id/invitations')
+  @Middleware([isAuthenticated, requireEmailVerified])
+  @CatchAsync
+  private async createInvitation(req: Request, res: Response, _next: NextFunction) {
+    const userId = res.locals.auth.userId as string;
+    const {id} = UtilitySchemas.id.parse(req.params);
+
+    const parseResult = MembershipSchemas.invite.safeParse(req.body);
+    if (!parseResult.success) {
+      throw new HttpException(400, parseResult.error.errors[0]?.message || 'Invalid request body');
+    }
+
+    // 404 for non-members, 403 for MEMBER: only ADMIN/OWNER of THIS workspace may invite
+    await MembershipService.requireAdminAccess(userId, id);
+
+    const invitation = await InvitationService.create(id, userId, parseResult.data.email, parseResult.data.role);
+
+    return res.json({success: true, data: InvitationService.toSummary(invitation)});
+  }
+
+  /**
+   * Pending invitations, newest first
+   * GET /workspaces/:id/invitations?cursor=<last id>&limit=20
+   * Response data: { invitations: WorkspaceInvitationSummary[], cursor: string | null, hasMore: boolean }
+   */
+  @Get(':id/invitations')
+  @Middleware([isAuthenticated, requireEmailVerified])
+  @CatchAsync
+  private async listInvitations(req: Request, res: Response, _next: NextFunction) {
+    const userId = res.locals.auth.userId as string;
+    const {id} = UtilitySchemas.id.parse(req.params);
+    const {cursor, limit} = InvitationSchemas.list.parse(req.query);
+
+    await MembershipService.requireAdminAccess(userId, id);
+
+    // The links are bearer tokens: never cache them
+    res.set('Cache-Control', 'no-store');
+    return res.json({success: true, data: await InvitationService.list(id, cursor, limit)});
+  }
+
+  /**
+   * Revoke a pending invitation
+   * DELETE /workspaces/:id/invitations/:invitationId
+   */
+  @Delete(':id/invitations/:invitationId')
+  @Middleware([isAuthenticated, requireEmailVerified])
+  @CatchAsync
+  private async revokeInvitation(req: Request, res: Response, _next: NextFunction) {
+    const userId = res.locals.auth.userId as string;
+    const {id, invitationId} = InvitationSchemas.revoke.parse(req.params);
+
+    await MembershipService.requireAdminAccess(userId, id);
+    await InvitationService.revoke(id, invitationId);
+
+    return res.json({success: true, data: {message: 'Invitation revoked'}});
+  }
+
+  /**
+   * Get a specific workspace by ID
+   * GET /workspaces/:id
    * Note: This must come after all specific routes like :id/setup-state, :id/security, etc.
    */
   @Get(':id')
-  @Middleware([authenticateProjectMetadata])
+  @Middleware([authenticateWorkspaceMetadata])
   @CatchAsync
   private async get(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    // For API key auth, verify the project ID matches
-    if (auth.type === 'apiKey' && auth.projectId) {
-      if (auth.projectId !== id) {
-        throw new HttpException(403, 'You can only access your own project');
+    // For API key auth, verify the workspace ID matches
+    if (auth.type === 'apiKey' && auth.workspaceId) {
+      if (auth.workspaceId !== id) {
+        throw new HttpException(403, 'You can only access your own workspace');
       }
     }
 
@@ -366,9 +430,9 @@ export class Projects {
       await MembershipService.requireAccess(auth.userId, id);
     }
 
-    const project = await ProjectService.id(id);
-    if (!project) {
-      throw new HttpException(404, 'Project not found');
+    const workspace = await WorkspaceService.id(id);
+    if (!workspace) {
+      throw new HttpException(404, 'Workspace not found');
     }
 
     // Get first verified domain as default sender domain
@@ -378,10 +442,10 @@ export class Projects {
     return res.json({
       success: true,
       data: {
-        id: project.id,
-        name: project.name,
+        id: workspace.id,
+        name: workspace.name,
         defaultSenderDomain,
-        createdAt: project.createdAt,
+        createdAt: workspace.createdAt,
       },
     });
   }

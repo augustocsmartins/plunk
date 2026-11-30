@@ -77,7 +77,7 @@ export async function deleteUnsentCampaignEmails(
 }
 
 async function processCleanup(job: Job<CampaignCancelCleanupJobData>): Promise<{deleted: number; status: string}> {
-  const {campaignId, projectId, cancelledAt} = job.data;
+  const {campaignId, workspaceId, cancelledAt} = job.data;
 
   signale.info(`[CAMPAIGN-CANCEL-CLEANUP] Clearing unsent emails for campaign ${campaignId}...`);
 
@@ -89,7 +89,7 @@ async function processCleanup(job: Job<CampaignCancelCleanupJobData>): Promise<{
   // The decision is re-taken here rather than trusted from the request. A worker that
   // was already inside its SES call when the campaign was cancelled can have stamped
   // an email in the meantime, and that email must keep the campaign terminal.
-  const status = await CampaignService.completeCancelRevert(projectId, campaignId);
+  const status = await CampaignService.completeCancelRevert(workspaceId, campaignId);
 
   signale.success(
     `[CAMPAIGN-CANCEL-CLEANUP] Campaign ${campaignId}: deleted ${totalDeleted} unsent emails, now ${status}`,

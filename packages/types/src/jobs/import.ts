@@ -9,7 +9,7 @@ import type {ContactSubscriptionStatus} from '../api/contact.js';
  * Used by: importQueue worker
  */
 export interface ContactImportJobData {
-  projectId: string;
+  workspaceId: string;
   csvData: string; // Base64 encoded CSV content
   filename: string;
 }
@@ -38,7 +38,7 @@ export type BulkContactActionSelector =
  * Used by: bulkContactQueue worker
  */
 export interface BulkContactActionJobData {
-  projectId: string;
+  workspaceId: string;
   operation: 'subscribe' | 'unsubscribe' | 'delete';
   selector: BulkContactActionSelector;
 }

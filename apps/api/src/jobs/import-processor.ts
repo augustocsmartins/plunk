@@ -28,17 +28,17 @@ export function createImportWorker() {
   const worker = new Worker<ContactImportJobData>(
     importQueue.name,
     async (job: Job<ContactImportJobData>) => {
-      const {projectId, csvData, filename} = job.data;
+      const {workspaceId, csvData, filename} = job.data;
 
-      signale.info(`[IMPORT-PROCESSOR] Processing import for project ${projectId} (${filename})`);
+      signale.info(`[IMPORT-PROCESSOR] Processing import for workspace ${workspaceId} (${filename})`);
 
-      // Fetch project information for notifications
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      // Fetch workspace information for notifications
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {name: true},
       });
 
-      const projectName = project?.name || projectId;
+      const workspaceName = workspace?.name || workspaceId;
 
       const result: ImportResult = {
         totalRows: 0,
@@ -71,7 +71,7 @@ export function createImportWorker() {
         signale.info(`[IMPORT-PROCESSOR] Parsed ${records.length} rows from CSV`);
 
         // Notify that import has started
-        await NtfyService.notifyContactImportStarted(projectName, projectId, filename, result.totalRows);
+        await NtfyService.notifyContactImportStarted(workspaceName, workspaceId, filename, result.totalRows);
 
         // Validate that 'email' column exists (case-insensitive)
         const firstRecord = records[0];
@@ -126,13 +126,13 @@ export function createImportWorker() {
               const data = importCustomData(customData);
 
               // Check if contact exists before upserting
-              const existingContact = await ContactService.findByEmail(projectId, email);
+              const existingContact = await ContactService.findByEmail(workspaceId, email);
               const isUpdate = !!existingContact;
 
               // Upsert contact with subscribed value from CSV if provided
               // For new contacts, ContactService.upsert defaults to true
               // For existing contacts, only update if explicitly provided in CSV
-              await ContactService.upsert(projectId, email, data, subscribed);
+              await ContactService.upsert(workspaceId, email, data, subscribed);
 
               result.successCount++;
               if (isUpdate) {
@@ -161,8 +161,8 @@ export function createImportWorker() {
 
         // Notify that import has completed
         await NtfyService.notifyContactImportCompleted(
-          projectName,
-          projectId,
+          workspaceName,
+          workspaceId,
           filename,
           result.successCount,
           result.createdCount,
@@ -176,7 +176,7 @@ export function createImportWorker() {
 
         // Notify that import has failed
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        await NtfyService.notifyContactImportFailed(projectName, projectId, filename, errorMessage);
+        await NtfyService.notifyContactImportFailed(workspaceName, workspaceId, filename, errorMessage);
 
         // Return partial results with error
         result.errors.push({

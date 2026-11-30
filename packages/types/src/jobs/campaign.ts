@@ -47,7 +47,7 @@ export interface CampaignStatsSweepJobData {
  */
 export interface CampaignCancelCleanupJobData {
   campaignId: string;
-  projectId: string;
+  workspaceId: string;
   /**
    * Only rows created at or before this instant are removed, so a send started after
    * the campaign is back in DRAFT can never have its own emails deleted by a cleanup

@@ -4,7 +4,7 @@ import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 import {useMemo} from 'react';
 import useSWR from 'swr';
 
-import {useActiveProject} from '../contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../contexts/ActiveWorkspaceProvider';
 import {network} from '../network';
 import {t} from '../i18n';
 
@@ -94,12 +94,12 @@ export type AnalyticsFilters = ReturnType<typeof useAnalyticsFilters>;
  * One analytics dataset. Each tab asks only for what it draws; the overview and timeseries
  * keys are shared between tabs, so switching tabs reuses what is already loaded.
  *
- * Waits for the active project: on a first visit it is not chosen yet, and a request
- * without it fails. The project id is part of the key so each project caches separately.
+ * Waits for the active workspace: on a first visit it is not chosen yet, and a request
+ * without it fails. The workspace id is part of the key so each workspace caches separately.
  */
 export function useAnalyticsData<T>(path: string, filters: AnalyticsFilters, params = '') {
-  const {activeProject} = useActiveProject();
-  const key = activeProject ? [`/analytics/${path}?${filters.query}${params}`, activeProject.id] : null;
+  const {activeWorkspace} = useActiveWorkspace();
+  const key = activeWorkspace ? [`/analytics/${path}?${filters.query}${params}`, activeWorkspace.id] : null;
 
   return useSWR<T>(key, ([url]: [string, string]) => network.fetch<T>('GET', url), {
     keepPreviousData: true,

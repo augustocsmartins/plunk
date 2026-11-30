@@ -14,6 +14,7 @@ description: Configuration reference
 | `REDIS_URL`           | Yes      | Redis connection string.                                                     | `redis://redis:6379`                              |
 | `NODE_ENV`            | No       | Application environment. Set to `production` for production deployments.     | `production`                                      |
 | `PORT`                | No       | Port the API server listens on.                                              | `8080` (default)                                  |
+| `TRUST_PROXY`         | No       | Number of reverse proxies between clients and the API (0-10). Plunk reads the client IP from `X-Forwarded-For` at that depth, which per-IP rate limits (invitation lookups, `LOGIN_RATE_LIMIT_PER_IP`) and request logs depend on. Use the exact count: too low records the proxy's IP, too high lets clients forge theirs. Only a number is accepted, never `true`. The Docker Compose setup sets `1` for the bundled nginx; add one for each extra proxy in front of it (for example `2` behind Cloudflare or Traefik). | `0` (default)                                     |
 
 ## URLs & Domains
 
@@ -35,7 +36,7 @@ Set your subdomains here. The application automatically derives all internal and
 | `AWS_SES_ACCESS_KEY_ID`             | Yes      | AWS access key ID with SES send permissions.                                                                                                     | `AKIA...`                                       |
 | `AWS_SES_SECRET_ACCESS_KEY`         | Yes      | AWS secret access key for SES.                                                                                                                   | `wJalr...`                                      |
 | `SES_CONFIGURATION_SET`             | No       | SES configuration set name used for open/click tracking.                                                                                         | `plunk-configuration-set` (default)             |
-| `SES_CONFIGURATION_SET_NO_TRACKING` | No       | A second SES configuration set without tracking. When set, projects can toggle email tracking on/off. If omitted, the tracking toggle is hidden. | `plunk-no-tracking-configuration-set` (default) |
+| `SES_CONFIGURATION_SET_NO_TRACKING` | No       | A second SES configuration set without tracking. When set, workspaces can toggle email tracking on/off. If omitted, the tracking toggle is hidden. | `plunk-no-tracking-configuration-set` (default) |
 | `MAIL_FROM_SUBDOMAIN`               | No       | Subdomain prefix used when constructing the MAIL FROM hostname for a verified domain (e.g. with default `plunk` and domain `yourdomain.com`, the MAIL FROM is `plunk.yourdomain.com`). Override when the default subdomain is already in use (e.g. by an R2/CDN custom domain), since the MAIL FROM hostname needs MX + TXT records that can't coexist with a CNAME. | `plunk`                                         |
 
 ## Storage (Minio)
@@ -75,9 +76,9 @@ Plunk supports attachments on transactional emails. AWS SES caps total message s
 
 ## API Rate Limiting
 
-The high-traffic API endpoints are protected by per-project token buckets stored in Redis. Each bucket has a sustained rate (`*_PER_SECOND`) and a burst ceiling (`*_BURST`) that absorbs spikes — useful for callers like real-time contact sync, which drains a backlog all at once and then idles.
+The high-traffic API endpoints are protected by per-workspace token buckets stored in Redis. Each bucket has a sustained rate (`*_PER_SECOND`) and a burst ceiling (`*_BURST`) that absorbs spikes — useful for callers like real-time contact sync, which drains a backlog all at once and then idles.
 
-Limits are keyed on the project rather than the IP address, so one customer's runaway integration cannot consume another's budget. Every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a throttled request returns `429` with a `Retry-After` header. If Redis is unreachable, requests are allowed through rather than rejected.
+Limits are keyed on the workspace rather than the IP address, so one customer's runaway integration cannot consume another's budget. Every response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a throttled request returns `429` with a `Retry-After` header. If Redis is unreachable, requests are allowed through rather than rejected.
 
 Rate limiting is **off by default** — upgrading Plunk will never start refusing traffic your callers were already sending. Set `RATE_LIMIT_ENABLED=true` to switch it on; none of the other variables have any effect until you do. Once enabled, set an individual `*_PER_SECOND` to `0` to disable a single bucket while leaving the others active.
 
@@ -86,7 +87,7 @@ Rate limiting is **off by default** — upgrading Plunk will never start refusin
 | `RATE_LIMIT_ENABLED`            | No       | Master switch for all API rate limiting. Turn on when exposed to untrusted API clients.                 | `false` |
 | `RATE_LIMIT_TRACK_PER_SECOND`   | No       | Sustained requests per second for `POST /v1/track`, usually the highest-volume endpoint.                | `100`   |
 | `RATE_LIMIT_TRACK_BURST`        | No       | Burst ceiling for `POST /v1/track`.                                                                     | `200`   |
-| `RATE_LIMIT_SEND_PER_SECOND`    | No       | Sustained requests per second for `POST /v1/send`. Also bounded by the project's billing limit.         | `20`    |
+| `RATE_LIMIT_SEND_PER_SECOND`    | No       | Sustained requests per second for `POST /v1/send`. Also bounded by the workspace's billing limit.         | `20`    |
 | `RATE_LIMIT_SEND_BURST`         | No       | Burst ceiling for `POST /v1/send`.                                                                      | `50`    |
 | `RATE_LIMIT_CONTACTS_PER_SECOND`| No       | Sustained requests per second across contact writes (`POST`, `PATCH`, `DELETE` on `/contacts`).         | `50`    |
 | `RATE_LIMIT_CONTACTS_BURST`     | No       | Burst ceiling shared by those contact writes.                                                           | `100`   |
@@ -100,7 +101,7 @@ Failed password logins on `POST /auth/login` are counted in Redis over a fixed w
 | Variable                     | Required | Description                                                                                                                                                                                                                                                                                                   | Default |
 | ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `LOGIN_RATE_LIMIT_PER_EMAIL` | No       | Failed login attempts allowed per email address within the window.                                                                                                                                                                                                                                            | `5`     |
-| `LOGIN_RATE_LIMIT_PER_IP`    | No       | Failed login attempts allowed per client IP within the window, across all emails. Plunk does not configure Express to trust proxy headers, so on the Docker image (bundled nginx) and behind any reverse proxy this counter is shared by every user. Only enable it when clients connect to the API directly. | `0`     |
+| `LOGIN_RATE_LIMIT_PER_IP`    | No       | Failed login attempts allowed per client IP within the window, across all emails. Behind a reverse proxy set `TRUST_PROXY` correctly first; otherwise this counter is shared by every user. | `0`     |
 | `LOGIN_RATE_LIMIT_WINDOW`    | No       | Window length in seconds. Must be at least `1`.                                                                                                                                                                                                                                                               | `900`   |
 
 ## Idempotency
@@ -159,7 +160,7 @@ Checkout collects nothing upfront. Right after it completes, Plunk places a sing
 
 ## Platform Emails
 
-When configured, Plunk will send email notifications to users for critical events (e.g. project disabled, billing limits reached). Without these, only ntfy notifications are sent.
+When configured, Plunk will send email notifications to users for critical events (e.g. workspace disabled, billing limits reached). Without these, only ntfy notifications are sent.
 
 | Variable             | Required | Description                                                | Example                  |
 | -------------------- | -------- | ---------------------------------------------------------- | ------------------------ |
@@ -179,7 +180,7 @@ Plunk bundles a self-hosted [ntfy](https://ntfy.sh) server for internal system n
 
 | Variable                 | Required | Description                                                                                                                 | Default |
 | ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `DISABLE_SIGNUPS`        | No       | When `true`, new registrations (email and OAuth) are rejected once the first user exists — the first account can always be created to bootstrap the instance. Useful for private instances. | `false` (`true` in `docker-compose.yml`) |
+| `DISABLE_SIGNUPS`        | No       | When `true`, the first account can still bootstrap the instance. After that, new accounts require password signup with a valid workspace invitation for the same email address. New GitHub and Google OAuth signups are blocked after the first account. | `false` (`true` in `docker-compose.yml`) |
 | `VERIFY_EMAIL_ON_SIGNUP` | No       | When `true`, validates emails on signup — checks for disposable domains, plus-addressing, domain existence, and MX records. | `false` |
 
 ## Interface
@@ -193,7 +194,7 @@ Plunk bundles a self-hosted [ntfy](https://ntfy.sh) server for internal system n
 
 | Variable                      | Required | Description                                                                                                                                                | Default |
 | ----------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `AUTO_PROJECT_DISABLE`        | No       | When `true`, projects are automatically suspended when bounce or complaint rate thresholds are exceeded. Set to `false` to manage project status manually. | `true`  |
+| `AUTO_WORKSPACE_DISABLE`        | No       | When `true`, workspaces are automatically suspended when bounce or complaint rate thresholds are exceeded. Set to `false` to manage workspace status manually. | `true`  |
 | `EMAIL_RATE_LIMIT_PER_SECOND` | No       | Override the email sending rate limit. If not set, Plunk automatically fetches the quota from your AWS SES account.                                        | —       |
 | `EMAIL_WORKER_CONCURRENCY`    | No       | Number of emails the worker processes in parallel. When unset, derived from the effective rate limit so a higher SES quota scales throughput automatically. | —       |
 | `EMAIL_WORKER_MAX_CONCURRENCY`| No       | Upper bound applied to the auto-derived worker concurrency. Raise this only after sizing the Prisma connection pool accordingly.                            | `50`    |
@@ -208,14 +209,14 @@ Variables for unusual deployments. The defaults work for the standard Docker Com
 
 ## WhatsApp
 
-Transactional WhatsApp messages through an [Evolution API](https://doc.evolution-api.com) server: the `POST /v1/whatsapp/send` endpoint and the **Send WhatsApp** workflow step. Campaigns remain email-only. Each project gets its own Evolution instance (one number), connected by scanning a QR code in **Settings → WhatsApp**.
+Transactional WhatsApp messages through an [Evolution API](https://doc.evolution-api.com) server: the `POST /v1/whatsapp/send` endpoint and the **Send WhatsApp** workflow step. Campaigns remain email-only. Each workspace gets its own Evolution instance (one number), connected by scanning a QR code in **Settings → WhatsApp**.
 
 | Variable                         | Required | Description                                                                                                          | Default   |
 | -------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- | --------- |
 | `EVOLUTION_BASE_URL`             | No       | Base URL of the Evolution API server. WhatsApp is enabled when this and `EVOLUTION_ADMIN_TOKEN` are set.             | —         |
-| `EVOLUTION_ADMIN_TOKEN`          | No       | Evolution global API key, used to create one instance per project and register its webhook.                          | —         |
+| `EVOLUTION_ADMIN_TOKEN`          | No       | Evolution global API key, used to create one instance per workspace and register its webhook.                          | —         |
 | `WHATSAPP_WEBHOOK_BASE_URL`      | No       | Public base URL Evolution calls back for delivery status (`/webhooks/whatsapp/:secret`). Set it when `API_URI` is not reachable from the Evolution server. | `API_URI` |
-| `WHATSAPP_RATE_LIMIT_PER_MINUTE` | No       | Messages sent per minute across all projects, to keep numbers below WhatsApp's spam heuristics.                      | `20`      |
+| `WHATSAPP_RATE_LIMIT_PER_MINUTE` | No       | Messages sent per minute across all workspaces, to keep numbers below WhatsApp's spam heuristics.                      | `20`      |
 
 ## Phishing Detection
 
@@ -226,14 +227,14 @@ Plunk can use AI to detect and block phishing emails before they're sent. Requir
 | `OPENROUTER_API_KEY`             | No       | OpenRouter API key. When set, enables AI-powered phishing detection.                              | —                          |
 | `OPENROUTER_MODEL`               | No       | LLM model to use for content analysis. See [OpenRouter models](https://openrouter.ai/models).     | `anthropic/claude-3-haiku` |
 | `PHISHING_DETECTION_SAMPLE_RATE` | No       | Percentage of emails to check (0.0-1.0). For example, `0.1` means 10% of emails are analyzed.     | `0.1` (10%)                |
-| `PHISHING_CONFIDENCE_THRESHOLD`  | No       | Minimum confidence percentage (0-100) required to auto-disable a project from a single detection. | `95`                       |
-| `PHISHING_CUMULATIVE_THRESHOLD`  | No       | Number of phishing detections within the time window required to auto-disable a project.          | `3`                        |
+| `PHISHING_CONFIDENCE_THRESHOLD`  | No       | Minimum confidence percentage (0-100) required to auto-disable a workspace from a single detection. | `95`                       |
+| `PHISHING_CUMULATIVE_THRESHOLD`  | No       | Number of phishing detections within the time window required to auto-disable a workspace.          | `3`                        |
 | `PHISHING_CUMULATIVE_WINDOW_MS`  | No       | Time window in milliseconds for cumulative phishing tracking.                                     | `3600000` (1 hour)         |
 
 **How it works:**
 
 - A random sample of emails (controlled by `PHISHING_DETECTION_SAMPLE_RATE`) are analyzed by the LLM for phishing content.
-- Projects are automatically disabled if **either**:
+- Workspaces are automatically disabled if **either**:
   1. A single email is detected with confidence ≥ `PHISHING_CONFIDENCE_THRESHOLD`, **or**
   2. `PHISHING_CUMULATIVE_THRESHOLD` or more emails are flagged within the `PHISHING_CUMULATIVE_WINDOW_MS` time window.
 - Detection history is stored in Redis and shared across all worker instances.

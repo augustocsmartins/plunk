@@ -24,6 +24,7 @@ model User {
 
   // Relations
   memberships Membership[]
+  invitationsSent WorkspaceInvitation[]
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -32,7 +33,7 @@ model User {
   @@map("users")
 }
 
-model Project {
+model Workspace {
   id String @id @default(uuid())
 
   // Details
@@ -44,7 +45,7 @@ model Project {
 
   // Admin
   disabled       Boolean                @default(false)
-  disabledReason ProjectDisabledReason?
+  disabledReason WorkspaceDisabledReason?
 
   // Billing
   customer     String? @unique
@@ -75,6 +76,7 @@ model Project {
 
   // Relations
   members     Membership[]
+  invitations WorkspaceInvitation[]
   contacts    Contact[]
   templates   Template[]
   segments    Segment[]
@@ -96,14 +98,14 @@ model Project {
   updatedAt DateTime @updatedAt
 
   @@index([cardVerification, cardVerificationAt]) // Supports the reconciliation sweep
-  @@map("projects")
+  @@map("workspaces")
 }
 
 model Membership {
   user      User    @relation(fields: [userId], references: [id])
   userId    String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Details
   role Role @default(MEMBER)
@@ -112,8 +114,44 @@ model Membership {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@id([userId, projectId])
+  @@id([userId, workspaceId])
   @@map("memberships")
+}
+
+enum WorkspaceInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+/// Invitation to join a workspace by link. The link carries `token`; it is only usable by the
+/// account whose normalized e-mail equals `email`, and only while status is PENDING and unexpired.
+/// `role` is never OWNER (enforced at create and at accept).
+model WorkspaceInvitation {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  email  String // trimmed and lowercased
+  role   Role                      @default(MEMBER)
+  token  String                    @unique
+  status WorkspaceInvitationStatus @default(PENDING)
+
+  invitedBy       User?   @relation(fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  invitedByUserId String?
+
+  expiresAt  DateTime
+  acceptedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, email])
+  @@index([email])
+  @@index([workspaceId, status, createdAt, id]) // pending list, keyset-paginated
+  @@map("workspace_invitations")
 }
 
 model Domain {
@@ -127,16 +165,16 @@ model Domain {
   dkimTokens Json? // Array of DKIM token strings
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, domain])
-  @@index([projectId])
-  @@index([projectId, verified])
+  @@unique([workspaceId, domain])
+  @@index([workspaceId])
+  @@index([workspaceId, verified])
   @@map("domains")
 }
 
@@ -164,8 +202,8 @@ model Contact {
   snoozedUntil DateTime?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails             Email[]
   workflowExecutions WorkflowExecution[]
@@ -178,9 +216,9 @@ model Contact {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, email])
-  @@index([projectId])
-  @@index([projectId, subscribed])
+  @@unique([workspaceId, email])
+  @@index([workspaceId])
+  @@index([workspaceId, subscribed])
   @@index([snoozedUntil]) // Drives the snooze sweep's "who is due?" query
   @@index([data(ops: JsonbOps)], type: Gin) // GIN index for fast JSON queries on Contact.data
   @@map("contacts")
@@ -204,12 +242,12 @@ model Template {
   type TemplateType @default(MARKETING)
 
   // Open and click tracking for emails sent with this template: null follows the
-  // project's TrackingMode, true/false overrides it
+  // workspace's TrackingMode, true/false overrides it
   tracking Boolean?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails        Email[]
   workflowSteps WorkflowStep[]
@@ -218,8 +256,8 @@ model Template {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
-  @@index([projectId, type])
+  @@index([workspaceId])
+  @@index([workspaceId, type])
   @@map("templates")
 }
 
@@ -269,8 +307,8 @@ model Segment {
   memberCount Int @default(0)
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   memberships SegmentMembership[]
   campaigns   Campaign[]
@@ -279,7 +317,7 @@ model Segment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
+  @@index([workspaceId])
   @@index([condition(ops: JsonbOps)], type: Gin) // GIN index for segment condition queries
   @@map("segments")
 }
@@ -329,7 +367,7 @@ model Campaign {
   // Campaign type
   type TemplateType @default(MARKETING)
 
-  // Open and click tracking: null follows the project's TrackingMode, true/false overrides it
+  // Open and click tracking: null follows the workspace's TrackingMode, true/false overrides it
   tracking Boolean?
 
   // Audience selection
@@ -373,8 +411,8 @@ model Campaign {
   archived Boolean @default(false)
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails Email[]
 
@@ -383,12 +421,12 @@ model Campaign {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  @@index([projectId, status])
-  @@index([status, sentAt]) // finalizeStalled: every SENDING campaign, across projects
-  // Serves the scoped campaign list (every list query filters projectId + archived and
-  // defaults to `ORDER BY createdAt DESC`) and, via its projectId+archived prefix, the
+  @@index([workspaceId, status])
+  @@index([status, sentAt]) // finalizeStalled: every SENDING campaign, across workspaces
+  // Serves the scoped campaign list (every list query filters workspaceId + archived and
+  // defaults to `ORDER BY createdAt DESC`) and, via its workspaceId+archived prefix, the
   // archived-count query that drives the list's Archived toggle.
-  @@index([projectId, archived, createdAt])
+  @@index([workspaceId, archived, createdAt])
   @@index([scheduledFor])
   @@index([segmentId])
   @@index([audienceCondition(ops: JsonbOps)], type: Gin) // GIN index for campaign audience condition queries
@@ -421,8 +459,8 @@ model Workflow {
   throttleKey           String?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   steps          WorkflowStep[]
   executions     WorkflowExecution[]
@@ -432,8 +470,8 @@ model Workflow {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
-  @@index([projectId, enabled])
+  @@index([workspaceId])
+  @@index([workspaceId, enabled])
   @@map("workflows")
 }
 
@@ -623,7 +661,7 @@ model Email {
   workflowStepExecutionId String? // For WORKFLOW (specific step)
 
   /// The `tracking` field of the `POST /v1/send` call that created this email. Null leaves the
-  /// decision to the template (or campaign), then the project's TrackingMode.
+  /// decision to the template (or campaign), then the workspace's TrackingMode.
   trackingOverride Boolean?
 
   // Delivery
@@ -667,8 +705,8 @@ model Email {
   error String?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   events Event[]
 
@@ -676,7 +714,7 @@ model Email {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId, contactId])
+  @@index([workspaceId, contactId])
   @@index([contactId])
   @@index([campaignId])
   @@index([campaignId, status]) // Cheap "any email still pending?" probe for campaign finalization
@@ -684,7 +722,7 @@ model Email {
   @@index([workflowStepExecutionId])
   @@index([status])
   @@index([createdAt])
-  @@index([projectId, sourceType, createdAt]) // For billing limit queries
+  @@index([workspaceId, sourceType, createdAt]) // For billing limit queries
   @@index([contactId, openedAt]) // For email activity segment queries
   @@index([contactId, clickedAt]) // For email activity segment queries
   @@index([contactId, bouncedAt]) // For email activity segment queries
@@ -704,8 +742,8 @@ model Event {
   data Json? // Event payload
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
   contactId String?
@@ -716,13 +754,13 @@ model Event {
   // Timestamps
   createdAt DateTime @default(now())
 
-  @@index([projectId, name])
+  @@index([workspaceId, name])
   @@index([contactId])
   @@index([emailId])
   @@index([createdAt])
-  @@index([projectId, contactId, name, createdAt]) // For event-based segment queries (fast!)
+  @@index([workspaceId, contactId, name, createdAt]) // For event-based segment queries (fast!)
   @@index([contactId, name, createdAt]) // For per-contact event lookups
-  @@index([projectId, name, createdAt]) // For event stats and analytics by type over time
+  @@index([workspaceId, name, createdAt]) // For event stats and analytics by type over time
   @@index([contactId, createdAt]) // For contact activity timeline (recent events)
   @@index([data(ops: JsonbOps)], type: Gin) // GIN index for event data queries
   @@map("events")
@@ -739,8 +777,8 @@ model IdempotencyKey {
   key String
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Which request claimed the key (surfaced in the 409 response)
   method String
@@ -753,12 +791,12 @@ model IdempotencyKey {
   createdAt DateTime @default(now())
   expiresAt DateTime // Key becomes reusable after this point
 
-  @@unique([projectId, key]) // Enforces the guarantee; the claim races on this constraint
+  @@unique([workspaceId, key]) // Enforces the guarantee; the claim races on this constraint
   @@index([expiresAt]) // Supports the cleanup job's expired-key sweep
   @@map("idempotency_keys")
 }
 
-/// One transactional notification held for one recipient (or for the whole project) by a
+/// One transactional notification held for one recipient (or for the whole workspace) by a
 /// send with `delivery.throttle`. While it is held, the same notification is not sent again.
 ///
 /// The claim is taken by inserting (or taking over an expired) row, so the unique constraint
@@ -768,13 +806,13 @@ model IdempotencyKey {
 model ThrottleClaim {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // The notification: template id (or "-" for inline sends) plus the caller's optional key
   key String
 
-  // Who it is held for: the contact id, or "*" for `scope: 'project'`
+  // Who it is held for: the contact id, or "*" for `scope: 'workspace'`
   recipientKey String
 
   // Set for recipient-scoped claims, so deleting the contact deletes what was held for it
@@ -797,7 +835,7 @@ model ThrottleClaim {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, key, recipientKey]) // Enforces the guarantee; the claim races on this constraint
+  @@unique([workspaceId, key, recipientKey]) // Enforces the guarantee; the claim races on this constraint
   @@index([emailId]) // Re-anchor and release look the claim up by its email
   @@index([workflowId]) // Cascade from a deleted workflow
   @@index([contactId]) // Cascade from a deleted contact without scanning every claim
@@ -809,7 +847,7 @@ model ThrottleClaim {
 // ENUMS
 // ============================================
 
-enum ProjectDisabledReason {
+enum WorkspaceDisabledReason {
   PAYMENT_FAILED // Subscription renewal payment failed
   EMAIL_REPUTATION // Bounce or complaint rate thresholds exceeded
   PHISHING_DETECTED // Phishing content detected by LLM scan
@@ -905,8 +943,8 @@ model ApiRequest {
   duration   Int // Response time in milliseconds
 
   // Authentication context
-  projectId String? // Project that made the request (if authenticated)
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  workspaceId String? // Workspace that made the request (if authenticated)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
   userId    String? // User that made the request (if JWT auth)
   authType  String? // "apiKey" or "jwt"
 
@@ -926,12 +964,12 @@ model ApiRequest {
   createdAt DateTime @default(now())
 
   // Indexes for efficient querying
-  @@index([projectId, createdAt(sort: Desc)]) // Query requests by project, most recent first
+  @@index([workspaceId, createdAt(sort: Desc)]) // Query requests by workspace, most recent first
   @@index([userId, createdAt(sort: Desc)]) // Query requests by user
   @@index([statusCode, createdAt(sort: Desc)]) // Query errors (WHERE statusCode >= 400)
   @@index([path, createdAt(sort: Desc)]) // Query by endpoint
   @@index([createdAt(sort: Desc)]) // General time-based queries
-  @@index([projectId, statusCode, createdAt(sort: Desc)]) // Composite for project error queries
+  @@index([workspaceId, statusCode, createdAt(sort: Desc)]) // Composite for workspace error queries
   @@map("api_requests")
 }
 
@@ -980,13 +1018,13 @@ enum EmailStatus {
 // WHATSAPP (Evolution API)
 // ============================================
 
-/// One WhatsApp number per project, provisioned as an Evolution API instance.
+/// One WhatsApp number per workspace, provisioned as an Evolution API instance.
 /// Only used for transactional messages (API and workflows), never for campaigns.
 model WhatsAppConnection {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String  @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String  @unique
 
   instanceName   String  @unique // Evolution instance name
   tokenEncrypted String? // Per-instance apikey, AES-256-GCM encrypted with a key derived from JWT_SECRET
@@ -1007,8 +1045,8 @@ model WhatsAppConnection {
 model WhatsAppMessage {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   contactId String?
@@ -1034,7 +1072,7 @@ model WhatsAppMessage {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId, createdAt])
+  @@index([workspaceId, createdAt])
   @@index([contactId])
   @@index([externalId])
   @@map("whatsapp_messages")

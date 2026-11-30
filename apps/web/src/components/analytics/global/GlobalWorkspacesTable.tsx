@@ -1,4 +1,4 @@
-import type {GlobalAnalyticsAlert, GlobalAnalyticsProjectRow} from '@plunk/types';
+import type {GlobalAnalyticsAlert, GlobalAnalyticsWorkspaceRow} from '@plunk/types';
 import {Badge, Input} from '@plunk/ui';
 import {Search} from 'lucide-react';
 import {useMemo} from 'react';
@@ -8,7 +8,7 @@ import {computeDelta, formatCount, formatRate, metric, thresholdTone} from '../m
 import {DeltaLabel, Panel, PanelEmpty, PanelError, RowsSkeleton} from '../primitives';
 import {t} from '../../../lib/i18n';
 
-/** Rates below this volume are greyed out and sorted last, as on the per-project tables */
+/** Rates below this volume are greyed out and sorted last, as on the per-workspace tables */
 const MIN_VOLUME = 100;
 
 const rateColumn = (key: 'deliveryRate' | 'openRate' | 'clickRate' | 'bounceRate', label: string) => {
@@ -16,17 +16,17 @@ const rateColumn = (key: 'deliveryRate' | 'openRate' | 'clickRate' | 'bounceRate
   return {
     key,
     label,
-    render: (row: GlobalAnalyticsProjectRow) => (row.current.sent > 0 ? formatRate(row.current[key]) : '—'),
-    sortValue: (row: GlobalAnalyticsProjectRow) => row.current[key],
-    tone: (row: GlobalAnalyticsProjectRow) => thresholdTone(def, row.current[key], row.current.sent),
-  } satisfies Column<GlobalAnalyticsProjectRow>;
+    render: (row: GlobalAnalyticsWorkspaceRow) => (row.current.sent > 0 ? formatRate(row.current[key]) : '—'),
+    sortValue: (row: GlobalAnalyticsWorkspaceRow) => row.current[key],
+    tone: (row: GlobalAnalyticsWorkspaceRow) => thresholdTone(def, row.current[key], row.current.sent),
+  } satisfies Column<GlobalAnalyticsWorkspaceRow>;
 };
 
 /**
- * Every project side by side for the period. Searchable by name and sortable by any
- * figure; a row opens that project's own analytics.
+ * Every workspace side by side for the period. Searchable by name and sortable by any
+ * figure; a row opens that workspace's own analytics.
  */
-export function GlobalProjectsTable({
+export function GlobalWorkspacesTable({
   rows,
   alerts,
   search,
@@ -36,21 +36,21 @@ export function GlobalProjectsTable({
   onRetry,
   onOpen,
 }: {
-  rows: GlobalAnalyticsProjectRow[] | undefined;
+  rows: GlobalAnalyticsWorkspaceRow[] | undefined;
   alerts: GlobalAnalyticsAlert[] | undefined;
   search: string;
   onSearch: (value: string) => void;
-  /** Whether the page is narrowed to selected projects, which may since have become inaccessible */
+  /** Whether the page is narrowed to selected workspaces, which may since have become inaccessible */
   narrowed: boolean;
   error: boolean;
   onRetry: () => void;
-  onOpen: (projectId: string) => void;
+  onOpen: (workspaceId: string) => void;
 }) {
   const flagged = useMemo(() => {
     const worst = new Map<string, GlobalAnalyticsAlert['severity']>();
     for (const alert of alerts ?? []) {
-      if (alert.severity !== 'info' && worst.get(alert.projectId) !== 'critical') {
-        worst.set(alert.projectId, alert.severity);
+      if (alert.severity !== 'info' && worst.get(alert.workspaceId) !== 'critical') {
+        worst.set(alert.workspaceId, alert.severity);
       }
     }
     return worst;
@@ -61,10 +61,10 @@ export function GlobalProjectsTable({
     return term ? (rows ?? []).filter(row => row.name.toLowerCase().includes(term)) : (rows ?? []);
   }, [rows, search]);
 
-  const columns: Column<GlobalAnalyticsProjectRow>[] = [
+  const columns: Column<GlobalAnalyticsWorkspaceRow>[] = [
     {
       key: 'name',
-      label: t('Project'),
+      label: t('Workspace'),
       align: 'left',
       // Fills the spare width but never squeezes the name below a readable size
       className: 'w-full min-w-[14rem] max-w-0',
@@ -126,10 +126,10 @@ export function GlobalProjectsTable({
 
   return (
     <Panel
-      title={t('Projects')}
+      title={t('Workspaces')}
       description={
         rows
-          ? t('{value} {value2}. Select one to open its analytics.', {value: visible.length === rows.length ? rows.length : `${visible.length} of ${rows.length}`, value2: rows.length === 1 ? 'project' : 'projects'})
+          ? t('{value} {value2}. Select one to open its analytics.', {value: visible.length === rows.length ? rows.length : `${visible.length} of ${rows.length}`, value2: rows.length === 1 ? 'workspace' : 'workspaces'})
           : undefined
       }
       actions={
@@ -142,8 +142,8 @@ export function GlobalProjectsTable({
             type="search"
             value={search}
             onChange={event => onSearch(event.target.value)}
-            placeholder={t('Search projects')}
-            aria-label={t('Search projects by name')}
+            placeholder={t('Search workspaces')}
+            aria-label={t('Search workspaces by name')}
             className="h-8 pl-8 text-sm"
           />
         </div>
@@ -156,10 +156,10 @@ export function GlobalProjectsTable({
       ) : visible.length === 0 ? (
         <PanelEmpty>
           {search
-            ? t('No project matches “{search}”.', {search: search})
+            ? t('No workspace matches “{search}”.', {search: search})
             : narrowed
-              ? t('None of the selected projects are available to you. Clear the project filter to see all of them.')
-              : t('No projects to show.')}
+              ? t('None of the selected workspaces are available to you. Clear the workspace filter to see all of them.')
+              : t('No workspaces to show.')}
         </PanelEmpty>
       ) : (
         <div className="overflow-x-auto border-t border-neutral-100">

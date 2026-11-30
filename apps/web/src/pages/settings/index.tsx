@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {ProjectSchemas, SUPPORTED_LANGUAGES} from '@plunk/shared';
+import {WorkspaceSchemas, SUPPORTED_LANGUAGES} from '@plunk/shared';
 import {TrackingMode} from '@plunk/db';
 import {
   Button,
@@ -59,12 +59,12 @@ import {DataManagementSettings} from '../../components/DataManagementSettings';
 import {TeamSettings} from '../../components/TeamSettings';
 import {SecuritySettings} from '../../components/SecuritySettings';
 import {WhatsAppSettings} from '../../components/WhatsAppSettings';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {network} from '../../lib/network';
-import {useProjects} from '../../lib/hooks/useProject';
+import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {useConfig} from '../../lib/hooks/useConfig';
 import {useUser} from '../../lib/hooks/useUser';
-import {useProjectSecurity} from '../../lib/hooks/useProjectSecurity';
+import {useWorkspaceSecurity} from '../../lib/hooks/useWorkspaceSecurity';
 import useSWR from 'swr';
 import {t} from '../../lib/i18n';
 
@@ -104,8 +104,8 @@ const buildTabs = (options: {billingEnabled: boolean; smtpEnabled: boolean; what
 
 export default function Settings() {
   const router = useRouter();
-  const {activeProject, setActiveProject, updateActiveProject} = useActiveProject();
-  const {mutate: projectsMutate} = useProjects();
+  const {activeWorkspace, setActiveWorkspace, updateActiveWorkspace} = useActiveWorkspace();
+  const {mutate: workspacesMutate} = useWorkspaces();
   const {data: config} = useConfig();
   const {data: user} = useUser();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -117,19 +117,19 @@ export default function Settings() {
   const [selectedCurrency, setSelectedCurrency] = useState<string>('auto');
   const [showCurrencySelector, setShowCurrencySelector] = useState(false);
 
-  // Fetch current user's membership for the active project
+  // Fetch current user's membership for the active workspace
   const {data: membershipData} = useSWR<{
     success: boolean;
     data: Array<{userId: string; email: string; role: 'OWNER' | 'ADMIN' | 'MEMBER'}>;
-  }>(activeProject?.id ? `/projects/${activeProject.id}/members` : null, {revalidateOnFocus: false});
+  }>(activeWorkspace?.id ? `/workspaces/${activeWorkspace.id}/members` : null, {revalidateOnFocus: false});
 
   const currentUserMembership = membershipData?.data.find(m => m.userId === user?.id);
   const currentUserRole = currentUserMembership?.role || 'MEMBER';
 
-  const {securityMetrics, isLoading: isLoadingSecurityMetrics} = useProjectSecurity(activeProject?.id);
+  const {securityMetrics, isLoading: isLoadingSecurityMetrics} = useWorkspaceSecurity(activeWorkspace?.id);
 
   const billingEnabled = config?.features.billing.enabled ?? false;
-  const billingPause = activeProject?.disabled ? BILLING_PAUSE_COPY[activeProject.disabledReason ?? ''] : undefined;
+  const billingPause = activeWorkspace?.disabled ? BILLING_PAUSE_COPY[activeWorkspace.disabledReason ?? ''] : undefined;
   const smtpEnabled = config?.features.smtp.enabled ?? false;
   const whatsappEnabled = config?.features.whatsapp?.enabled ?? false;
   const trackingToggleEnabled = config?.features.email.trackingToggleEnabled ?? false;
@@ -186,71 +186,71 @@ export default function Settings() {
     }
   }, [router]);
 
-  const form = useForm<z.infer<typeof ProjectSchemas.update>>({
-    resolver: zodResolver(ProjectSchemas.update),
+  const form = useForm<z.infer<typeof WorkspaceSchemas.update>>({
+    resolver: zodResolver(WorkspaceSchemas.update),
     defaultValues: {
-      name: activeProject?.name || '',
-      tracking: activeProject?.tracking ?? TrackingMode.ENABLED,
-      language: activeProject?.language || 'en',
+      name: activeWorkspace?.name || '',
+      tracking: activeWorkspace?.tracking ?? TrackingMode.ENABLED,
+      language: activeWorkspace?.language || 'en',
     },
   });
 
-  // Update form when active project changes
+  // Update form when active workspace changes
   useEffect(() => {
-    if (activeProject) {
+    if (activeWorkspace) {
       form.reset({
-        name: activeProject.name,
-        tracking: activeProject.tracking ?? TrackingMode.ENABLED,
-        language: activeProject.language || 'en',
+        name: activeWorkspace.name,
+        tracking: activeWorkspace.tracking ?? TrackingMode.ENABLED,
+        language: activeWorkspace.language || 'en',
       });
     }
-  }, [activeProject, form]);
+  }, [activeWorkspace, form]);
 
-  const onSubmit = async (values: z.infer<typeof ProjectSchemas.update>) => {
-    if (!activeProject) return;
+  const onSubmit = async (values: z.infer<typeof WorkspaceSchemas.update>) => {
+    if (!activeWorkspace) return;
 
     try {
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      const updatedProject = await network.fetch<typeof activeProject, typeof ProjectSchemas.update>(
+      const updatedWorkspace = await network.fetch<typeof activeWorkspace, typeof WorkspaceSchemas.update>(
         'PATCH',
-        `/users/@me/projects/${activeProject.id}`,
+        `/users/@me/workspaces/${activeWorkspace.id}`,
         values,
       );
 
-      // Update the active project in context without invalidating the full SWR cache
-      updateActiveProject(updatedProject);
+      // Update the active workspace in context without invalidating the full SWR cache
+      updateActiveWorkspace(updatedWorkspace);
 
-      // Refresh projects list
-      await projectsMutate();
+      // Refresh workspaces list
+      await workspacesMutate();
 
-      setSuccessMessage(t('Project settings updated'));
+      setSuccessMessage(t('Workspace settings updated'));
 
       // Clear success message after 3 seconds
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t save your project settings. Try again.'));
+      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t save your workspace settings. Try again.'));
     }
   };
 
   const handleRegenerateKeys = async () => {
-    if (!activeProject) return;
+    if (!activeWorkspace) return;
 
     try {
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      const updatedProject = await network.fetch<typeof activeProject>(
+      const updatedWorkspace = await network.fetch<typeof activeWorkspace>(
         'POST',
-        `/users/@me/projects/${activeProject.id}/regenerate-keys`,
+        `/users/@me/workspaces/${activeWorkspace.id}/regenerate-keys`,
       );
 
-      // Update the active project in context
-      setActiveProject(updatedProject);
+      // Update the active workspace in context
+      setActiveWorkspace(updatedWorkspace);
 
-      // Refresh projects list
-      await projectsMutate();
+      // Refresh workspaces list
+      await workspacesMutate();
 
       setSuccessMessage('API keys regenerated');
       setDialog({type: 'none'});
@@ -268,7 +268,7 @@ export default function Settings() {
   };
 
   const handleStartSubscription = async (currency: string = 'auto') => {
-    if (!activeProject) return;
+    if (!activeWorkspace) return;
     if (!billingEnabled) {
       setErrorMessage(t('Billing is disabled on this instance.'));
       return;
@@ -281,8 +281,8 @@ export default function Settings() {
       // Build URL with optional currency parameter
       const url =
         currency === 'auto'
-          ? `/users/@me/projects/${activeProject.id}/checkout`
-          : `/users/@me/projects/${activeProject.id}/checkout?currency=${currency}`;
+          ? `/users/@me/workspaces/${activeWorkspace.id}/checkout`
+          : `/users/@me/workspaces/${activeWorkspace.id}/checkout?currency=${currency}`;
 
       const response = await network.fetch<{url: string}>('POST', url);
 
@@ -297,7 +297,7 @@ export default function Settings() {
   };
 
   const handleManageBilling = async () => {
-    if (!activeProject) return;
+    if (!activeWorkspace) return;
     if (!billingEnabled) {
       setErrorMessage(t('Billing is disabled on this instance.'));
       return;
@@ -309,7 +309,7 @@ export default function Settings() {
 
       const response = await network.fetch<{url: string}>(
         'POST',
-        `/users/@me/projects/${activeProject.id}/billing-portal`,
+        `/users/@me/workspaces/${activeWorkspace.id}/billing-portal`,
       );
 
       // Redirect to Stripe billing portal
@@ -322,16 +322,16 @@ export default function Settings() {
     }
   };
 
-  const handleResetProject = async () => {
-    if (!activeProject) return;
+  const handleResetWorkspace = async () => {
+    if (!activeWorkspace) return;
 
     try {
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      await network.fetch('POST', `/users/@me/projects/${activeProject.id}/reset`);
+      await network.fetch('POST', `/users/@me/workspaces/${activeWorkspace.id}/reset`);
 
-      setSuccessMessage(t('Project reset. All campaigns, contacts, workflows, templates, and events are gone.'));
+      setSuccessMessage(t('Workspace reset. All campaigns, contacts, workflows, templates, and events are gone.'));
       setDialog({type: 'none'});
 
       // Refresh the page to reload data
@@ -339,43 +339,43 @@ export default function Settings() {
         window.location.reload();
       }, 1500);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t reset the project. Try again.'));
+      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t reset the workspace. Try again.'));
       setDialog({type: 'none'});
     }
   };
 
-  const handleDeleteProject = async () => {
-    if (!activeProject) return;
+  const handleDeleteWorkspace = async () => {
+    if (!activeWorkspace) return;
 
     try {
       setErrorMessage(null);
       setSuccessMessage(null);
 
-      await network.fetch('DELETE', `/users/@me/projects/${activeProject.id}`);
+      await network.fetch('DELETE', `/users/@me/workspaces/${activeWorkspace.id}`);
 
-      setSuccessMessage(t('Project deleted. Redirecting…'));
+      setSuccessMessage(t('Workspace deleted. Redirecting…'));
       setDialog({type: 'none'});
 
-      // Refresh projects list and redirect to dashboard
-      await projectsMutate();
+      // Refresh workspaces list and redirect to dashboard
+      await workspacesMutate();
 
       // Redirect to dashboard after a short delay
       setTimeout(() => {
         window.location.href = '/';
       }, 1500);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t delete the project. Try again.'));
+      setErrorMessage(error instanceof Error ? error.message : t('Couldn’t delete the workspace. Try again.'));
       setDialog({type: 'none'});
     }
   };
 
-  if (!activeProject) {
+  if (!activeWorkspace) {
     return (
       <>
         <NextSeo title={t('Settings')} />
         <DashboardLayout>
           <div className="flex items-center justify-center h-96">
-            <p className="text-neutral-500">{t('No project selected')}</p>
+            <p className="text-neutral-500">{t('No workspace selected')}</p>
           </div>
         </DashboardLayout>
       </>
@@ -390,7 +390,7 @@ export default function Settings() {
           {/* Header */}
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{t('Settings')}</h1>
-            <p className="text-neutral-500 mt-2">{t('Settings for this project.')}</p>
+            <p className="text-neutral-500 mt-2">{t('Settings for this workspace.')}</p>
           </div>
 
           {/* Tabs */}
@@ -412,7 +412,7 @@ export default function Settings() {
               <div className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>{t('Project settings')}</CardTitle>
+                  <CardTitle>{t('Workspace settings')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <Form {...form}>
@@ -422,7 +422,7 @@ export default function Settings() {
                         name="name"
                         render={({field}) => (
                           <FormItem>
-                            <FormLabel>{t('Project name')}</FormLabel>
+                            <FormLabel>{t('Workspace name')}</FormLabel>
                             <FormControl>
                               <Input placeholder={t('e.g., Acme')} {...field} />
                             </FormControl>
@@ -464,7 +464,7 @@ export default function Settings() {
                                 </SelectContent>
                               </Select>
                               <FormDescription>
-                                {t('Control how email opens and clicks are tracked for this project. Templates and campaigns can override it.')}
+                                {t('Control how email opens and clicks are tracked for this workspace. Templates and campaigns can override it.')}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>
@@ -555,12 +555,12 @@ export default function Settings() {
                 <CardContent className="space-y-4">
                   <ApiKeyDisplay
                     label={t('Public key')}
-                    value={activeProject.public}
+                    value={activeWorkspace.public}
                     description={t('Use this key for client-side integrations')}
                   />
                   <ApiKeyDisplay
                     label={t('Secret key')}
-                    value={activeProject.secret}
+                    value={activeWorkspace.secret}
                     description={t('Keep this key secure and never expose it publicly')}
                     isSecret
                   />
@@ -577,19 +577,19 @@ export default function Settings() {
                     <div>
                       <CardTitle className="text-lg text-red-900">{t('Danger zone')}</CardTitle>
                       <CardDescription className="text-red-700">
-                        {t('Irreversible actions that affect your project data')}
+                        {t('Irreversible actions that affect your workspace data')}
                       </CardDescription>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent className="p-0">
                   <div className="divide-y divide-neutral-100">
-                    {/* Reset Project */}
+                    {/* Reset Workspace */}
                     <div className="flex items-start justify-between gap-4 px-6 py-5">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1.5">
                           <Database className="h-4 w-4 text-amber-700" />
-                          <h4 className="font-semibold text-neutral-900">{t('Reset project data')}</h4>
+                          <h4 className="font-semibold text-neutral-900">{t('Reset workspace data')}</h4>
                         </div>
                         <p className="text-sm text-neutral-600 mb-3">
                           {t('Clear all campaigns, contacts, workflows, templates, and events.')}
@@ -604,17 +604,17 @@ export default function Settings() {
                       </Button>
                     </div>
 
-                    {/* Delete Project */}
+                    {/* Delete Workspace */}
                     <div className="flex items-start justify-between gap-4 px-6 py-5 bg-red-50/40">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1.5">
                           <AlertTriangle className="h-4 w-4 text-red-600" />
-                          <h4 className="font-semibold text-red-900">{t('Delete project')}</h4>
+                          <h4 className="font-semibold text-red-900">{t('Delete workspace')}</h4>
                         </div>
                         <p className="text-sm text-red-800 mb-3">
-                          {t('Permanently delete this project and all associated data. This action')}{' '}
+                          {t('Permanently delete this workspace and all associated data. This action')}{' '}
                           <strong>{t('cannot be undone')}</strong>.
-                          {activeProject?.subscription && t(' Your subscription will be canceled.')}
+                          {activeWorkspace?.subscription && t(' Your subscription will be canceled.')}
                         </p>
                         <div className="flex items-center gap-2 text-xs">
                           <span className="px-2 py-1 bg-red-100 text-red-700 rounded font-medium">
@@ -629,7 +629,7 @@ export default function Settings() {
                         onClick={() => setDialog({type: 'delete'})}
                         className="shrink-0"
                       >
-                        {t('Delete project')}
+                        {t('Delete workspace')}
                       </Button>
                     </div>
                   </div>
@@ -642,7 +642,7 @@ export default function Settings() {
             <TabsContent value="billing">
               <div className="space-y-6">
                 {/* Unpaid Invoice Banner */}
-                <UnpaidInvoiceBanner projectId={activeProject.id} hasSubscription={!!activeProject.subscription} />
+                <UnpaidInvoiceBanner workspaceId={activeWorkspace.id} hasSubscription={!!activeWorkspace.subscription} />
 
                 <Card>
                   <CardHeader>
@@ -674,7 +674,7 @@ export default function Settings() {
                         )}
                       </AnimatePresence>
 
-                      {activeProject.subscription ? (
+                      {activeWorkspace.subscription ? (
                         // Has subscription - show billing portal button
                         <div className="space-y-4">
                           {billingPause ? (
@@ -779,18 +779,18 @@ export default function Settings() {
 
                 {/* Billing Limits */}
                 <BillingLimits
-                  projectId={activeProject.id}
-                  tier={activeProject.subscription ? 'paid' : 'free'}
+                  workspaceId={activeWorkspace.id}
+                  tier={activeWorkspace.subscription ? 'paid' : 'free'}
                   billingEnabled={billingEnabled}
                 />
 
                 {/* Current Month Consumption */}
-                <BillingConsumption projectId={activeProject.id} hasSubscription={!!activeProject.subscription} />
+                <BillingConsumption workspaceId={activeWorkspace.id} hasSubscription={!!activeWorkspace.subscription} />
 
                 {/* Past Invoices */}
                 <BillingInvoices
-                  projectId={activeProject.id}
-                  hasSubscription={!!activeProject.subscription}
+                  workspaceId={activeWorkspace.id}
+                  hasSubscription={!!activeWorkspace.subscription}
                   onManageBilling={handleManageBilling}
                 />
               </div>
@@ -799,7 +799,7 @@ export default function Settings() {
             {/* Team Tab */}
             <TabsContent value="team">
               <TeamSettings
-                projectId={activeProject.id}
+                workspaceId={activeWorkspace.id}
                 currentUserRole={currentUserRole}
                 currentUserId={user?.id || ''}
               />
@@ -825,7 +825,7 @@ export default function Settings() {
 
             {/* Domains Tab */}
             <TabsContent value="domains">
-              <DomainsSettings projectId={activeProject.id} />
+              <DomainsSettings workspaceId={activeWorkspace.id} />
             </TabsContent>
 
             {/* SMTP Tab */}
@@ -860,9 +860,9 @@ export default function Settings() {
         <ConfirmDialog
           open={dialog.type === 'reset'}
           onOpenChange={open => !open && setDialog({type: 'none'})}
-          onConfirm={handleResetProject}
-          title={t('Reset project data?')}
-          description={t('Every campaign, contact, workflow, template and event in this project is deleted. Your API keys, domains and billing stay as they are.')}
+          onConfirm={handleResetWorkspace}
+          title={t('Reset workspace data?')}
+          description={t('Every campaign, contact, workflow, template and event in this workspace is deleted. Your API keys, domains and billing stay as they are.')}
           icon={RotateCcw}
           confirmPhrase="RESET"
           confirmText={t('Reset data')}
@@ -873,15 +873,15 @@ export default function Settings() {
         <ConfirmDialog
           open={dialog.type === 'delete'}
           onOpenChange={open => !open && setDialog({type: 'none'})}
-          onConfirm={handleDeleteProject}
-          title={t('Delete {name}?', {name: activeProject.name})}
+          onConfirm={handleDeleteWorkspace}
+          title={t('Delete {name}?', {name: activeWorkspace.name})}
           description={
-            activeProject.subscription
-              ? t('This permanently deletes the project and everything in it, and cancels its subscription. It cannot be undone.')
-              : t('This permanently deletes the project and everything in it. It cannot be undone.')
+            activeWorkspace.subscription
+              ? t('This permanently deletes the workspace and everything in it, and cancels its subscription. It cannot be undone.')
+              : t('This permanently deletes the workspace and everything in it. It cannot be undone.')
           }
           confirmPhrase="DELETE"
-          confirmText={t('Delete project')}
+          confirmText={t('Delete workspace')}
           loadingText={t('Deleting…')}
           variant="destructive"
         />

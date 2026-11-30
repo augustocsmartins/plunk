@@ -1,5 +1,5 @@
-import type {Membership} from '@plunk/db';
-import type {DisabledProjectInfo, MemberWithEmail, OwnerInfo} from '@plunk/types';
+import type {Membership, Prisma} from '@plunk/db';
+import type {DisabledWorkspaceInfo, MemberWithEmail, OwnerInfo} from '@plunk/types';
 
 import {prisma} from '../database/prisma.js';
 import {redis, REDIS_ONE_MINUTE, wrapRedis} from '../database/redis.js';
@@ -9,7 +9,7 @@ import {Keys} from './keys.js';
 const FIVE_MINUTES_IN_SECONDS = 5 * 60;
 
 /**
- * Service for managing project memberships
+ * Service for managing workspace memberships
  * Centralizes all membership-related database queries with caching
  */
 export class MembershipService {
@@ -18,18 +18,18 @@ export class MembershipService {
   // ============================================
 
   /**
-   * Check if user has any access to a project (any role)
+   * Check if user has any access to a workspace (any role)
    * CACHED (1 min TTL) - called on every authenticated request
    */
-  public static async hasAccess(userId: string, projectId: string): Promise<boolean> {
+  public static async hasAccess(userId: string, workspaceId: string): Promise<boolean> {
     return wrapRedis(
-      Keys.Membership.access(userId, projectId),
+      Keys.Membership.access(userId, workspaceId),
       async () => {
         const membership = await prisma.membership.findUnique({
           where: {
-            userId_projectId: {
+            userId_workspaceId: {
               userId,
-              projectId,
+              workspaceId,
             },
           },
         });
@@ -40,17 +40,17 @@ export class MembershipService {
   }
 
   /**
-   * Check if user has admin or owner access to a project
+   * Check if user has admin or owner access to a workspace
    * CACHED (1 min TTL) - called before write operations
    */
-  public static async hasAdminAccess(userId: string, projectId: string): Promise<boolean> {
+  public static async hasAdminAccess(userId: string, workspaceId: string): Promise<boolean> {
     return wrapRedis(
-      Keys.Membership.admin(userId, projectId),
+      Keys.Membership.admin(userId, workspaceId),
       async () => {
         const membership = await prisma.membership.findFirst({
           where: {
             userId,
-            projectId,
+            workspaceId,
             role: {
               in: ['ADMIN', 'OWNER'],
             },
@@ -66,15 +66,15 @@ export class MembershipService {
    * Get user's membership with role info
    * CACHED (1 min TTL) - returns full membership or null
    */
-  public static async getMembership(userId: string, projectId: string): Promise<Membership | null> {
+  public static async getMembership(userId: string, workspaceId: string): Promise<Membership | null> {
     return wrapRedis(
-      Keys.Membership.full(userId, projectId),
+      Keys.Membership.full(userId, workspaceId),
       async () => {
         return prisma.membership.findUnique({
           where: {
-            userId_projectId: {
+            userId_workspaceId: {
               userId,
-              projectId,
+              workspaceId,
             },
           },
         });
@@ -87,11 +87,11 @@ export class MembershipService {
    * Require membership or throw 404
    * Uses cached getMembership internally
    */
-  public static async requireAccess(userId: string, projectId: string): Promise<Membership> {
-    const membership = await this.getMembership(userId, projectId);
+  public static async requireAccess(userId: string, workspaceId: string): Promise<Membership> {
+    const membership = await this.getMembership(userId, workspaceId);
 
     if (!membership) {
-      throw new HttpException(404, 'Project not found or you do not have access');
+      throw new HttpException(404, 'Workspace not found or you do not have access');
     }
 
     return membership;
@@ -101,11 +101,11 @@ export class MembershipService {
    * Require admin/owner access or throw 403
    * Uses cached hasAdminAccess internally
    */
-  public static async requireAdminAccess(userId: string, projectId: string): Promise<Membership> {
-    const membership = await this.getMembership(userId, projectId);
+  public static async requireAdminAccess(userId: string, workspaceId: string): Promise<Membership> {
+    const membership = await this.getMembership(userId, workspaceId);
 
     if (!membership) {
-      throw new HttpException(404, 'Project not found or you do not have access');
+      throw new HttpException(404, 'Workspace not found or you do not have access');
     }
 
     if (membership.role !== 'ADMIN' && membership.role !== 'OWNER') {
@@ -120,13 +120,13 @@ export class MembershipService {
   // ============================================
 
   /**
-   * Get all members of a project with user info
+   * Get all members of a workspace with user info
    * NOT CACHED - returns fresh data for member management UI
    */
-  public static async getMembers(projectId: string): Promise<MemberWithEmail[]> {
+  public static async getMembers(workspaceId: string): Promise<MemberWithEmail[]> {
     const memberships = await prisma.membership.findMany({
       where: {
-        projectId,
+        workspaceId,
       },
       include: {
         user: {
@@ -150,16 +150,16 @@ export class MembershipService {
   }
 
   /**
-   * Get project owner
+   * Get workspace owner
    * CACHED (5 min TTL) - owner rarely changes
    */
-  public static async getOwner(projectId: string): Promise<OwnerInfo> {
+  public static async getOwner(workspaceId: string): Promise<OwnerInfo> {
     return wrapRedis(
-      Keys.Membership.owner(projectId),
+      Keys.Membership.owner(workspaceId),
       async () => {
         const ownerMembership = await prisma.membership.findFirst({
           where: {
-            projectId,
+            workspaceId,
             role: 'OWNER',
           },
           include: {
@@ -173,7 +173,7 @@ export class MembershipService {
         });
 
         if (!ownerMembership) {
-          throw new HttpException(404, 'Project owner not found');
+          throw new HttpException(404, 'Workspace owner not found');
         }
 
         return {
@@ -190,35 +190,35 @@ export class MembershipService {
   // ============================================
 
   /**
-   * Add a member to a project
-   * Invalidates cache for the project
+   * Add a member to a workspace
+   * Invalidates cache for the workspace
    */
-  public static async addMember(projectId: string, userId: string, role: 'ADMIN' | 'MEMBER'): Promise<Membership> {
+  public static async addMember(workspaceId: string, userId: string, role: 'ADMIN' | 'MEMBER'): Promise<Membership> {
     // Check if membership already exists
     const existingMembership = await prisma.membership.findUnique({
       where: {
-        userId_projectId: {
+        userId_workspaceId: {
           userId,
-          projectId,
+          workspaceId,
         },
       },
     });
 
     if (existingMembership) {
-      throw new HttpException(409, 'User is already a member of this project');
+      throw new HttpException(409, 'User is already a member of this workspace');
     }
 
     // Create new membership
     const newMembership = await prisma.membership.create({
       data: {
         userId,
-        projectId,
+        workspaceId,
         role,
       },
     });
 
     // Invalidate cache
-    await this.invalidateCache(projectId, userId);
+    await this.invalidateCache(workspaceId, userId);
 
     return newMembership;
   }
@@ -228,13 +228,13 @@ export class MembershipService {
    * Throws if trying to change OWNER role
    * Invalidates cache
    */
-  public static async updateRole(projectId: string, userId: string, newRole: 'ADMIN' | 'MEMBER'): Promise<Membership> {
+  public static async updateRole(workspaceId: string, userId: string, newRole: 'ADMIN' | 'MEMBER'): Promise<Membership> {
     // Get existing membership
     const existingMembership = await prisma.membership.findUnique({
       where: {
-        userId_projectId: {
+        userId_workspaceId: {
           userId,
-          projectId,
+          workspaceId,
         },
       },
     });
@@ -245,40 +245,48 @@ export class MembershipService {
 
     // Prevent changing OWNER role
     if (existingMembership.role === 'OWNER') {
-      throw new HttpException(403, 'Cannot change the role of the project owner');
+      throw new HttpException(403, 'Cannot change the role of the workspace owner');
     }
 
-    // Update role
-    const updatedMembership = await prisma.membership.update({
-      where: {
-        userId_projectId: {
-          userId,
-          projectId,
+    // Update role. Links made by someone who is no longer an admin die with the demotion.
+    const updatedMembership = await prisma.$transaction(async tx => {
+      const updated = await tx.membership.update({
+        where: {
+          userId_workspaceId: {
+            userId,
+            workspaceId,
+          },
         },
-      },
-      data: {
-        role: newRole,
-      },
+        data: {
+          role: newRole,
+        },
+      });
+
+      if (newRole === 'MEMBER') {
+        await this.revokePendingInvitationsBy(tx, workspaceId, userId);
+      }
+
+      return updated;
     });
 
     // Invalidate cache
-    await this.invalidateCache(projectId, userId);
+    await this.invalidateCache(workspaceId, userId);
 
     return updatedMembership;
   }
 
   /**
-   * Remove a member from a project
+   * Remove a member from a workspace
    * Throws if trying to remove OWNER
    * Invalidates cache
    */
-  public static async removeMember(projectId: string, userId: string): Promise<void> {
+  public static async removeMember(workspaceId: string, userId: string): Promise<void> {
     // Get existing membership
     const existingMembership = await prisma.membership.findUnique({
       where: {
-        userId_projectId: {
+        userId_workspaceId: {
           userId,
-          projectId,
+          workspaceId,
         },
       },
     });
@@ -289,21 +297,37 @@ export class MembershipService {
 
     // Prevent removing OWNER
     if (existingMembership.role === 'OWNER') {
-      throw new HttpException(403, 'Cannot remove the project owner');
+      throw new HttpException(403, 'Cannot remove the workspace owner');
     }
 
-    // Delete membership
-    await prisma.membership.delete({
-      where: {
-        userId_projectId: {
-          userId,
-          projectId,
+    // Delete membership, and the links this person made (they would otherwise outlive their access)
+    await prisma.$transaction(async tx => {
+      await tx.membership.delete({
+        where: {
+          userId_workspaceId: {
+            userId,
+            workspaceId,
+          },
         },
-      },
+      });
+
+      await this.revokePendingInvitationsBy(tx, workspaceId, userId);
     });
 
     // Invalidate cache
-    await this.invalidateCache(projectId, userId);
+    await this.invalidateCache(workspaceId, userId);
+  }
+
+  /** Revoke the PENDING invitations `userId` issued in `workspaceId`. */
+  private static async revokePendingInvitationsBy(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    userId: string,
+  ): Promise<void> {
+    await tx.workspaceInvitation.updateMany({
+      where: {workspaceId, invitedByUserId: userId, status: 'PENDING'},
+      data: {status: 'REVOKED'},
+    });
   }
 
   // ============================================
@@ -311,19 +335,19 @@ export class MembershipService {
   // ============================================
 
   /**
-   * Check if user is member of any disabled project
+   * Check if user is member of any disabled workspace
    * NOT CACHED - security-critical check
    */
-  public static async userHasDisabledProject(userId: string): Promise<DisabledProjectInfo> {
+  public static async userHasDisabledWorkspace(userId: string): Promise<DisabledWorkspaceInfo> {
     const disabledMemberships = await prisma.membership.findMany({
       where: {
         userId,
-        project: {
+        workspace: {
           disabled: true,
         },
       },
       include: {
-        project: {
+        workspace: {
           select: {
             name: true,
           },
@@ -332,8 +356,8 @@ export class MembershipService {
     });
 
     return {
-      hasDisabledProject: disabledMemberships.length > 0,
-      disabledProjectNames: disabledMemberships.map(m => m.project.name),
+      hasDisabledWorkspace: disabledMemberships.length > 0,
+      disabledWorkspaceNames: disabledMemberships.map(m => m.workspace.name),
     };
   }
 
@@ -342,23 +366,23 @@ export class MembershipService {
   // ============================================
 
   /**
-   * Invalidate all caches for a project and user
+   * Invalidate all caches for a workspace and user
    * Called after membership changes
    */
-  private static async invalidateCache(projectId: string, userId?: string): Promise<void> {
+  public static async invalidateCache(workspaceId: string, userId?: string): Promise<void> {
     const keysToDelete: string[] = [];
 
     if (userId) {
       // Invalidate user-specific caches
       keysToDelete.push(
-        Keys.Membership.access(userId, projectId),
-        Keys.Membership.admin(userId, projectId),
-        Keys.Membership.full(userId, projectId),
+        Keys.Membership.access(userId, workspaceId),
+        Keys.Membership.admin(userId, workspaceId),
+        Keys.Membership.full(userId, workspaceId),
       );
     }
 
-    // Invalidate project-wide caches
-    keysToDelete.push(Keys.Membership.owner(projectId));
+    // Invalidate workspace-wide caches
+    keysToDelete.push(Keys.Membership.owner(workspaceId));
 
     // Delete all keys
     if (keysToDelete.length > 0) {

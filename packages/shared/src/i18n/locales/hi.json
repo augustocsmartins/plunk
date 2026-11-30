@@ -2,26 +2,26 @@
     "pages": {
       "unsubscribe": {
         "title": "अनवस्थापित करें",
-        "description": "क्या आप {email} पर {projectName} से ईमेल पाना बंद करना चाहते हैं?",
+        "description": "क्या आप {email} पर {workspaceName} से ईमेल पाना बंद करना चाहते हैं?",
         "button": "अनवस्थापित करें",
         "buttonLoading": "अनवस्थापित कर रहा है...",
         "managePreferences": "प्राथमिकताओं को बदलें",
         "successTitle": "आप अनवस्थापित हैं",
-        "successDescription": "{email} पर अब {projectName} से कोई ईमेल नहीं आएगा।",
+        "successDescription": "{email} पर अब {workspaceName} से कोई ईमेल नहीं आएगा।",
         "changedMind": "आपके मन में क्या परिवर्तन है?",
         "subscribeAgain": "पुनः सदस्यता लें"
       },
       "subscribe": {
         "title": "सदस्यता लें",
-        "description": "क्या आप {email} पर {projectName} से ईमेल पाना चाहते हैं?",
+        "description": "क्या आप {email} पर {workspaceName} से ईमेल पाना चाहते हैं?",
         "button": "सदस्यता लें",
         "buttonLoading": "सदस्यता ले रहा है...",
         "successTitle": "आप सदस्यता ले गए हैं!",
-        "successDescription": "{email} पर अब {projectName} से ईमेल आएँगे।"
+        "successDescription": "{email} पर अब {workspaceName} से ईमेल आएँगे।"
       },
       "manage": {
         "title": "प्राथमिकताओं को बदलें",
-        "description": "{projectName} द्वारा {email} पर भेजे जाने वाले ईमेल प्रबंधित करें।",
+        "description": "{workspaceName} द्वारा {email} पर भेजे जाने वाले ईमेल प्रबंधित करें।",
         "subscriptionLabel": "ईमेल सदस्यता",
         "subscribedStatus": "आप अभी ईमेल प्राप्त करने के लिए सदस्यता ले गए हैं",
         "unsubscribedStatus": "आप अभी ईमेल से अनवस्थापित हैं",
@@ -41,7 +41,7 @@
         "buttonLoading": "रोका जा रहा है...",
         "cancel": "रद्द करें",
         "successTitle": "आपके ईमेल रोक दिए गए हैं",
-        "successDescription": "{date} तक {email} पर {projectName} से कोई ईमेल नहीं आएगा। उसके बाद ईमेल अपने आप फिर शुरू हो जाएँगे।",
+        "successDescription": "{date} तक {email} पर {workspaceName} से कोई ईमेल नहीं आएगा। उसके बाद ईमेल अपने आप फिर शुरू हो जाएँगे।",
         "status": "{date} तक रोका गया",
         "resume": "अभी फिर से शुरू करें"
       },
@@ -55,7 +55,7 @@
     },
     "email": {
       "footer": {
-        "unsubscribeText": "आपको यह ईमेल मिला है क्योंकि आपने {projectName} से ईमेल प्राप्त करने को सहमत हैं। यदि आप इस तरह के ईमेल प्राप्त करना चाहते हैं, तो कृपया",
+        "unsubscribeText": "आपको यह ईमेल मिला है क्योंकि आपने {workspaceName} से ईमेल प्राप्त करने को सहमत हैं। यदि आप इस तरह के ईमेल प्राप्त करना चाहते हैं, तो कृपया",
         "updatePreferences": "अपनी प्राथमिकताओं को बदलें"
       }
     }

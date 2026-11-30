@@ -23,6 +23,7 @@ import {
   SMTP_ENABLED,
   STRIPE_ENABLED,
   TRACKING_TOGGLE_ENABLED,
+  TRUST_PROXY_HOPS,
 } from './app/constants.js';
 import {ALLOWED_ORIGINS, isAllowedOrigin} from './app/origins.js';
 import {Actions} from './controllers/Actions.js';
@@ -34,8 +35,9 @@ import {Contacts} from './controllers/Contacts.js';
 import {Domains} from './controllers/Domains.js';
 import {Emails} from './controllers/Emails.js';
 import {Events} from './controllers/Events.js';
+import {Invitations} from './controllers/Invitations.js';
 import {Oauth} from './controllers/Oauth/index.js';
-import {Projects} from './controllers/Projects.js';
+import {Workspaces} from './controllers/Workspaces.js';
 import {Segments} from './controllers/Segments.js';
 import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
@@ -67,6 +69,9 @@ import {logger, requestLogger} from './utils/logger.js';
 const server = new (class extends Server {
   public constructor() {
     super();
+
+    // Client address behind reverse proxies (see TRUST_PROXY)
+    this.app.set('trust proxy', TRUST_PROXY_HOPS);
 
     // Specify that we need raw json for the webhook
     this.app.use('/webhooks/incoming/stripe', raw({type: 'application/json'}));
@@ -162,7 +167,8 @@ const server = new (class extends Server {
       new Contacts(),
       new Domains(),
       new Emails(),
-      new Projects(),
+      new Workspaces(),
+      new Invitations(),
       new Segments(),
       new Templates(),
       new Unsubscribe(),
@@ -336,7 +342,7 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
         break;
       case ErrorCode.TEMPLATE_NOT_FOUND:
         suggestion =
-          'Ensure the template ID is correct and belongs to your project. You can list available templates via the API.';
+          'Ensure the template ID is correct and belongs to your workspace. You can list available templates via the API.';
         break;
       case ErrorCode.VALIDATION_ERROR:
         suggestion = 'Check the "errors" array for specific field-level validation issues.';
@@ -347,8 +353,8 @@ server.app.use((error: Error, req: Request, res: Response, _next: NextFunction) 
       case ErrorCode.UPGRADE_REQUIRED:
         suggestion = 'This feature requires a higher plan. Visit your dashboard to upgrade.';
         break;
-      case ErrorCode.PROJECT_DISABLED:
-        suggestion = 'Your project has been disabled. Contact support for assistance.';
+      case ErrorCode.WORKSPACE_DISABLED:
+        suggestion = 'Your workspace has been disabled. Contact support for assistance.';
         break;
       case ErrorCode.IDEMPOTENCY_KEY_REUSED:
         suggestion =
@@ -441,7 +447,7 @@ void prisma.$connect().then(async () => {
       name: 'Tracking toggle',
       enabled: TRACKING_TOGGLE_ENABLED,
       details: TRACKING_TOGGLE_ENABLED
-        ? 'Per-project tracking toggle enabled'
+        ? 'Per-workspace tracking toggle enabled'
         : 'Always tracking or always no-tracking',
     },
     {
@@ -553,7 +559,7 @@ void prisma.$connect().then(async () => {
   signale.info('[BACKGROUND-JOB] Email body cleanup scheduled (BullMQ repeatable job, runs daily at 4 AM)');
 
   // Set up repeatable job for card verification reconciliation (BullMQ)
-  // Every 15 minutes: a project stuck without a verification verdict is still able to send,
+  // Every 15 minutes: a workspace stuck without a verification verdict is still able to send,
   // so the window between the stall and someone noticing is the exposure being closed.
   await cardVerificationSweepQueue.add(
     'sweep-stalled-verifications',

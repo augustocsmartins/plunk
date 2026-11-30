@@ -10,10 +10,10 @@ const MAX_KEY_LENGTH = 255;
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
 
 /**
- * Refuses a request whose Idempotency-Key has already been used by this project.
+ * Refuses a request whose Idempotency-Key has already been used by this workspace.
  *
  * The key is claimed by inserting a row before the handler runs, so the unique
- * constraint on (projectId, key) — not a read-then-write check — is what decides
+ * constraint on (workspaceId, key) — not a read-then-write check — is what decides
  * the race between two concurrent retries.
  *
  * The claim is released when the handler responds 4xx, because those errors are
@@ -22,7 +22,7 @@ const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;
  * request succeeded) and on 5xx (the request failed with side effects in an
  * unknown state, so a blind retry is exactly what this feature exists to stop).
  *
- * Must run after an auth middleware, which populates res.locals.auth.projectId.
+ * Must run after an auth middleware, which populates res.locals.auth.workspaceId.
  */
 export const idempotency = async (req: Request, res: Response, next: NextFunction) => {
   const header = req.headers[HEADER];
@@ -41,7 +41,7 @@ export const idempotency = async (req: Request, res: Response, next: NextFunctio
       );
     }
 
-    const projectId = res.locals.auth.projectId as string;
+    const workspaceId = res.locals.auth.workspaceId as string;
 
     const expiresAt = new Date(Date.now() + IDEMPOTENCY_KEY_TTL_HOURS * 60 * 60 * 1000);
 
@@ -49,14 +49,14 @@ export const idempotency = async (req: Request, res: Response, next: NextFunctio
 
     try {
       const claim = await prisma.idempotencyKey.create({
-        data: {projectId, key, method: req.method, path: req.path, expiresAt},
+        data: {workspaceId, key, method: req.method, path: req.path, expiresAt},
         select: {id: true},
       });
       claimId = claim.id;
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'P2002') {
         const existing = await prisma.idempotencyKey.findUnique({
-          where: {projectId_key: {projectId, key}},
+          where: {workspaceId_key: {workspaceId, key}},
           select: {method: true, path: true, createdAt: true, statusCode: true},
         });
 

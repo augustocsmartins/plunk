@@ -10,21 +10,21 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('ActivityService - subscription activities', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
-    const contact = await factories.createContact({projectId});
+    const contact = await factories.createContact({workspaceId});
     contactId = contact.id;
 
     await prisma.event.createMany({
       data: [
-        {projectId, contactId, name: 'contact.subscribed'},
-        {projectId, contactId, name: 'contact.unsubscribed', data: {reason: 'bounce'}},
-        {projectId, contactId, name: 'user.signup'},
+        {workspaceId, contactId, name: 'contact.subscribed'},
+        {workspaceId, contactId, name: 'contact.unsubscribed', data: {reason: 'bounce'}},
+        {workspaceId, contactId, name: 'user.signup'},
       ],
     });
   });
@@ -32,7 +32,7 @@ describe('ActivityService - subscription activities', () => {
   it('surfaces the email a subscription change came from', async () => {
     const campaign = await prisma.campaign.create({
       data: {
-        projectId,
+        workspaceId,
         name: 'August update',
         subject: 'What we shipped',
         body: '<p>news</p>',
@@ -42,7 +42,7 @@ describe('ActivityService - subscription activities', () => {
     });
     const email = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         campaignId: campaign.id,
         subject: 'What we shipped',
@@ -52,10 +52,10 @@ describe('ActivityService - subscription activities', () => {
       },
     });
     await prisma.event.create({
-      data: {projectId, contactId, emailId: email.id, name: 'contact.unsubscribed'},
+      data: {workspaceId, contactId, emailId: email.id, name: 'contact.unsubscribed'},
     });
 
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.CONTACT_UNSUBSCRIBED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.CONTACT_UNSUBSCRIBED]);
 
     const attributed = data.find(activity => activity.metadata.sourceEmailId === email.id);
     expect(attributed?.metadata.sourceSubject).toBe('What we shipped');
@@ -70,7 +70,7 @@ describe('ActivityService - subscription activities', () => {
   });
 
   it('types subscription events separately from triggered events', async () => {
-    const {data} = await ActivityService.getActivities(projectId);
+    const {data} = await ActivityService.getActivities(workspaceId);
 
     const types = data.map(activity => activity.type);
     expect(types).toContain(ActivityType.CONTACT_SUBSCRIBED);
@@ -83,7 +83,7 @@ describe('ActivityService - subscription activities', () => {
   });
 
   it('excludes subscription events when filtering on triggered events', async () => {
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EVENT_TRIGGERED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EVENT_TRIGGERED]);
 
     expect(data).toHaveLength(1);
     expect(data[0]?.type).toBe(ActivityType.EVENT_TRIGGERED);
@@ -91,14 +91,14 @@ describe('ActivityService - subscription activities', () => {
   });
 
   it('returns only the requested subscription type when filtering on it', async () => {
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.CONTACT_UNSUBSCRIBED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.CONTACT_UNSUBSCRIBED]);
 
     expect(data).toHaveLength(1);
     expect(data[0]?.type).toBe(ActivityType.CONTACT_UNSUBSCRIBED);
   });
 
   it('returns both subscription types together without other events', async () => {
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [
       ActivityType.CONTACT_SUBSCRIBED,
       ActivityType.CONTACT_UNSUBSCRIBED,
     ]);
@@ -117,13 +117,13 @@ describe('ActivityService - subscription activities', () => {
  */
 describe('ActivityService - email activity', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    const contact = await factories.createContact({projectId});
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    const contact = await factories.createContact({workspaceId});
     contactId = contact.id;
   });
 
@@ -131,7 +131,7 @@ describe('ActivityService - email activity', () => {
     const now = new Date();
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         subject: 'Your receipt',
         body: '<p>receipt</p>',
@@ -148,7 +148,7 @@ describe('ActivityService - email activity', () => {
   it('shows an inbound email only as received, including when filtering by delivery', async () => {
     const email = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         subject: 'Inbound message',
         body: '<p>Hello</p>',
@@ -159,21 +159,21 @@ describe('ActivityService - email activity', () => {
       },
     });
 
-    const {data} = await ActivityService.getActivities(projectId);
+    const {data} = await ActivityService.getActivities(workspaceId);
     const emailActivities = data.filter(activity => activity.metadata.emailId === email.id);
     expect(emailActivities.map(activity => activity.type)).toEqual([ActivityType.EMAIL_RECEIVED]);
     expect(emailActivities[0]?.metadata.from).toBe('inbox@plunk.test');
 
-    const delivered = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EMAIL_DELIVERED]);
+    const delivered = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EMAIL_DELIVERED]);
     expect(delivered.data).toHaveLength(0);
 
-    const received = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EMAIL_RECEIVED]);
+    const received = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EMAIL_RECEIVED]);
     expect(received.data.map(activity => activity.id)).toEqual([`${email.id}_received`]);
   });
 
   it('keeps delivered activities for outbound emails', async () => {
     const email = await createEmail({});
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EMAIL_DELIVERED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EMAIL_DELIVERED]);
     expect(data.map(activity => activity.id)).toEqual([`${email.id}_delivered`]);
   });
 
@@ -181,13 +181,13 @@ describe('ActivityService - email activity', () => {
     const email = await createEmail({clickedAt: new Date()});
     await prisma.event.createMany({
       data: [
-        {projectId, contactId, emailId: email.id, name: 'email.open'},
-        {projectId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test'}},
-        {projectId, contactId, name: 'user.signup'},
+        {workspaceId, contactId, emailId: email.id, name: 'email.open'},
+        {workspaceId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test'}},
+        {workspaceId, contactId, name: 'user.signup'},
       ],
     });
 
-    const {data} = await ActivityService.getActivities(projectId);
+    const {data} = await ActivityService.getActivities(workspaceId);
 
     const eventNames = data.filter(a => a.type === ActivityType.EVENT_TRIGGERED).map(a => a.metadata.eventName);
     expect(eventNames).toEqual(['user.signup']);
@@ -197,13 +197,13 @@ describe('ActivityService - email activity', () => {
   it('attaches the first clicked link to a clicked email', async () => {
     const email = await createEmail({clickedAt: new Date()});
     await prisma.event.create({
-      data: {projectId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test/first'}},
+      data: {workspaceId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test/first'}},
     });
     await prisma.event.create({
-      data: {projectId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test/second'}},
+      data: {workspaceId, contactId, emailId: email.id, name: 'email.click', data: {link: 'https://plunk.test/second'}},
     });
 
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EMAIL_CLICKED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EMAIL_CLICKED]);
 
     expect(data).toHaveLength(1);
     expect(data[0]?.metadata.link).toBe('https://plunk.test/first');
@@ -214,7 +214,7 @@ describe('ActivityService - email activity', () => {
     const email = await createEmail({bouncedAt: new Date()});
     await prisma.event.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         emailId: email.id,
         name: 'email.bounce',
@@ -222,10 +222,10 @@ describe('ActivityService - email activity', () => {
       },
     });
     await prisma.event.create({
-      data: {projectId, contactId, emailId: email.id, name: 'email.bounce', data: {bounceType: 'Permanent'}},
+      data: {workspaceId, contactId, emailId: email.id, name: 'email.bounce', data: {bounceType: 'Permanent'}},
     });
 
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.EMAIL_BOUNCED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.EMAIL_BOUNCED]);
 
     expect(data).toHaveLength(1);
     expect(data[0]?.metadata.bounceType).toBe('Permanent');
@@ -233,19 +233,19 @@ describe('ActivityService - email activity', () => {
 });
 
 /**
- * Executions carry no projectId: the feed finds a project's through its workflows, taking
+ * Executions carry no workspaceId: the feed finds a workspace's through its workflows, taking
  * the newest of each and merging them, so ordering and paging must hold across workflows.
  */
 describe('ActivityService - workflow activity', () => {
   const prisma = getPrismaClient();
   const DAY = 24 * 60 * 60 * 1000;
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId})).id;
   });
 
   async function startExecution(workflowId: string, daysAgo: number) {
@@ -254,28 +254,28 @@ describe('ActivityService - workflow activity', () => {
     });
   }
 
-  it("merges the newest executions of every workflow, without other projects' or older ones", async () => {
-    const onboarding = await factories.createWorkflow({projectId});
-    const winback = await factories.createWorkflow({projectId});
+  it("merges the newest executions of every workflow, without other workspaces' or older ones", async () => {
+    const onboarding = await factories.createWorkflow({workspaceId});
+    const winback = await factories.createWorkflow({workspaceId});
     const a = await startExecution(onboarding.id, 1);
     const b = await startExecution(winback.id, 2);
     const c = await startExecution(onboarding.id, 3);
     await startExecution(winback.id, 45);
 
-    const other = await factories.createUserWithProject();
-    const otherContact = await factories.createContact({projectId: other.project.id});
-    const otherWorkflow = await factories.createWorkflow({projectId: other.project.id});
+    const other = await factories.createUserWithWorkspace();
+    const otherContact = await factories.createContact({workspaceId: other.workspace.id});
+    const otherWorkflow = await factories.createWorkflow({workspaceId: other.workspace.id});
     await prisma.workflowExecution.create({data: {workflowId: otherWorkflow.id, contactId: otherContact.id}});
 
-    const {data} = await ActivityService.getActivities(projectId, 50, undefined, [ActivityType.WORKFLOW_STARTED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 50, undefined, [ActivityType.WORKFLOW_STARTED]);
 
     expect(data.map(activity => activity.id)).toEqual([`${a.id}_started`, `${b.id}_started`, `${c.id}_started`]);
     expect(data[0]?.metadata.workflowId).toBe(onboarding.id);
   });
 
   it('pages through executions across workflows in start order', async () => {
-    const onboarding = await factories.createWorkflow({projectId});
-    const winback = await factories.createWorkflow({projectId});
+    const onboarding = await factories.createWorkflow({workspaceId});
+    const winback = await factories.createWorkflow({workspaceId});
     const started = [
       await startExecution(onboarding.id, 1),
       await startExecution(onboarding.id, 2),
@@ -287,7 +287,7 @@ describe('ActivityService - workflow activity', () => {
     const seen: string[] = [];
     let cursor: string | undefined;
     do {
-      const page = await ActivityService.getActivities(projectId, 2, cursor, [ActivityType.WORKFLOW_STARTED]);
+      const page = await ActivityService.getActivities(workspaceId, 2, cursor, [ActivityType.WORKFLOW_STARTED]);
       seen.push(...page.data.map(activity => activity.id));
       cursor = page.cursor;
     } while (cursor);
@@ -298,19 +298,19 @@ describe('ActivityService - workflow activity', () => {
 
 describe('delivered filter with newer inbound rows', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId})).id;
   });
 
   it('still returns an outbound delivery when the newest emails are inbound', async () => {
     const outbound = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         subject: 'Outbound',
         body: '<p>x</p>',
@@ -325,7 +325,7 @@ describe('delivered filter with newer inbound rows', () => {
     for (let i = 0; i < 3; i++) {
       await prisma.email.create({
         data: {
-          projectId,
+          workspaceId,
           contactId,
           subject: `Inbound ${i}`,
           body: '<p>x</p>',
@@ -336,7 +336,7 @@ describe('delivered filter with newer inbound rows', () => {
         },
       });
     }
-    const {data} = await ActivityService.getActivities(projectId, 2, undefined, [ActivityType.EMAIL_DELIVERED]);
+    const {data} = await ActivityService.getActivities(workspaceId, 2, undefined, [ActivityType.EMAIL_DELIVERED]);
     expect(data.map(a => a.id)).toEqual([`${outbound.id}_delivered`]);
   });
 });

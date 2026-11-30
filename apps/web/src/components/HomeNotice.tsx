@@ -1,5 +1,5 @@
 import {Button} from '@plunk/ui';
-import type {ProjectSecurityMetrics, SecurityLevel} from '@plunk/types';
+import type {WorkspaceSecurityMetrics, SecurityLevel} from '@plunk/types';
 import {AlertTriangle, Ban, MailCheck} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import Link from 'next/link';
@@ -23,7 +23,7 @@ interface Notice {
 
 const TONE_STYLES: Record<Tone, {container: string; icon: string; body: string; note: string}> = {
   // Tone lives in the icon tile; the card itself stays white so the notice sits with the
-  // rest of the dashboard instead of shouting over it. Only a paused project gets a tint.
+  // rest of the dashboard instead of shouting over it. Only a paused workspace gets a tint.
   critical: {
     container: 'border-red-100 bg-red-50/40',
     icon: 'bg-red-100/70 text-red-600',
@@ -45,7 +45,7 @@ const TONE_STYLES: Record<Tone, {container: string; icon: string; body: string; 
 };
 
 /**
- * Reason-specific copy for a disabled project. The body names the fix, and the button names
+ * Reason-specific copy for a disabled workspace. The body names the fix, and the button names
  * the action, so the owner doesn't have to open a settings page to learn what went wrong.
  */
 const DISABLED_COPY: Record<string, {body: string; action: string; href: string}> = {
@@ -89,9 +89,9 @@ type Metric = 'bounce' | 'complaint';
 /**
  * Picks the metric to headline: the worst level wins, and the 7-day window beats all-time on a
  * tie because it's the one the owner can still move. Returns null when no rate is elevated,
- * which happens when enforcement tripped on the (deliberately undisclosed) new-project ceilings.
+ * which happens when enforcement tripped on the (deliberately undisclosed) new-workspace ceilings.
  */
-function worstMetric(metrics: ProjectSecurityMetrics) {
+function worstMetric(metrics: WorkspaceSecurityMetrics) {
   const {levels, status} = metrics;
   const candidates = [
     {metric: 'bounce' as Metric, level: levels.bounce7Day, rate: status.sevenDay.bounceRate, window: t('over the last 7 days')},
@@ -108,7 +108,7 @@ const METRIC_ADVICE: Record<Metric, string> = {
   complaint: t('Only email contacts who opted in, and make unsubscribing easy.'),
 };
 
-function securityNotice(metrics: ProjectSecurityMetrics): Notice | null {
+function securityNotice(metrics: WorkspaceSecurityMetrics): Notice | null {
   // Violations and warnings are what enforcement acts on; levels only tell us which rate to name.
   const isCritical = metrics.status.violations.length > 0;
   if (!isCritical && metrics.status.warnings.length === 0) return null;
@@ -138,7 +138,7 @@ function disabledNotice(reason: string | null | undefined): Notice {
   return {
     tone: 'critical',
     icon: Ban,
-    title: t('Sending is paused for this project'),
+    title: t('Sending is paused for this workspace'),
     body: copy.body,
     note: t('You can still view your data, but nothing can be created, changed or sent.'),
     action: (
@@ -161,18 +161,18 @@ function verifyEmailNotice(action: ReactNode): Notice {
 }
 
 interface HomeNoticeProps {
-  project: {disabled: boolean; disabledReason?: string | null; subscription?: string | null} | null | undefined;
-  securityMetrics: ProjectSecurityMetrics | undefined;
+  workspace: {disabled: boolean; disabledReason?: string | null; subscription?: string | null} | null | undefined;
+  securityMetrics: WorkspaceSecurityMetrics | undefined;
   emailVerificationRequired: boolean;
   billingEnabled: boolean;
 }
 
 /**
  * The single notice shown above the dashboard. Only the most pressing one renders, so a
- * paused project never competes with an upsell and the owner gets one clear next step:
+ * paused workspace never competes with an upsell and the owner gets one clear next step:
  * disabled → critical rates → unverified email → elevated rates → branding upsell.
  */
-export function HomeNotice({project, securityMetrics, emailVerificationRequired}: HomeNoticeProps) {
+export function HomeNotice({workspace, securityMetrics, emailVerificationRequired}: HomeNoticeProps) {
   const [isResending, setIsResending] = useState(false);
 
   async function handleResendVerification() {
@@ -191,13 +191,13 @@ export function HomeNotice({project, securityMetrics, emailVerificationRequired}
     }
   }
 
-  if (!project) return null;
+  if (!workspace) return null;
 
   const security = securityMetrics ? securityNotice(securityMetrics) : null;
 
   let notice: Notice | null = null;
-  if (project.disabled) {
-    notice = disabledNotice(project.disabledReason);
+  if (workspace.disabled) {
+    notice = disabledNotice(workspace.disabledReason);
   } else if (security?.tone === 'critical') {
     notice = security;
   } else if (emailVerificationRequired) {

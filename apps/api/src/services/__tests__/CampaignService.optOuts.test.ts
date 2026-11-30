@@ -21,14 +21,14 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('CampaignService - opt-outs and complaints', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let campaignId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
-    const campaign = await factories.createCampaign({projectId, name: 'Product update'});
+    const campaign = await factories.createCampaign({workspaceId, name: 'Product update'});
     campaignId = campaign.id;
   });
 
@@ -37,10 +37,10 @@ describe('CampaignService - opt-outs and complaints', () => {
    * it: the row is stamped and the campaign's `sentCount` moves with it.
    */
   async function sendTo(email: string, targetCampaignId: string = campaignId) {
-    const contact = await factories.createContact({projectId, email, subscribed: true});
+    const contact = await factories.createContact({workspaceId, email, subscribed: true});
     const sent = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId: targetCampaignId,
         subject: 'Product update',
@@ -98,7 +98,7 @@ describe('CampaignService - opt-outs and complaints', () => {
 
     expect(await storedCount()).toBe(2);
 
-    const stats = await CampaignService.getStats(projectId, campaignId);
+    const stats = await CampaignService.getStats(workspaceId, campaignId);
     expect(stats.unsubscribedCount).toBe(2);
   });
 
@@ -108,7 +108,7 @@ describe('CampaignService - opt-outs and complaints', () => {
     await ContactService.unsubscribe(contact.id);
 
     expect(await storedCount()).toBe(0);
-    expect((await CampaignService.getStats(projectId, campaignId)).unsubscribedCount).toBe(0);
+    expect((await CampaignService.getStats(workspaceId, campaignId)).unsubscribedCount).toBe(0);
   });
 
   /**
@@ -122,7 +122,7 @@ describe('CampaignService - opt-outs and complaints', () => {
     await ContactService.unsubscribe(contact.id, {emailId: email.id});
 
     expect(await storedCount()).toBe(0);
-    expect((await CampaignService.getStats(projectId, campaignId)).unsubscribedCount).toBe(0);
+    expect((await CampaignService.getStats(workspaceId, campaignId)).unsubscribedCount).toBe(0);
   });
 
   it('does not count suppression from a complaint', async () => {
@@ -132,23 +132,23 @@ describe('CampaignService - opt-outs and complaints', () => {
     await ContactService.unsubscribe(contact.id, {emailId: email.id});
 
     expect(await storedCount()).toBe(0);
-    expect((await CampaignService.getStats(projectId, campaignId)).unsubscribedCount).toBe(0);
+    expect((await CampaignService.getStats(workspaceId, campaignId)).unsubscribedCount).toBe(0);
   });
 
   it('does not count an unsubscribe from another campaign', async () => {
-    const other = await factories.createCampaign({projectId, name: 'Other campaign'});
+    const other = await factories.createCampaign({workspaceId, name: 'Other campaign'});
     const {contact, email} = await sendTo('other@example.com', other.id);
 
     await ContactService.unsubscribe(contact.id, {emailId: email.id});
 
     expect(await storedCount()).toBe(0);
-    expect((await CampaignService.getStats(projectId, campaignId)).unsubscribedCount).toBe(0);
-    expect((await CampaignService.getStats(projectId, other.id)).unsubscribedCount).toBe(1);
+    expect((await CampaignService.getStats(workspaceId, campaignId)).unsubscribedCount).toBe(0);
+    expect((await CampaignService.getStats(workspaceId, other.id)).unsubscribedCount).toBe(1);
   });
 
   describe('the unsubscribe list', () => {
     const listed = async () => {
-      const result = await CampaignService.listRecipients(projectId, campaignId, 'unsubscribed');
+      const result = await CampaignService.listRecipients(workspaceId, campaignId, 'unsubscribed');
       return {emails: result.data.map(r => r.email), total: result.total};
     };
 
@@ -259,12 +259,12 @@ describe('CampaignService - opt-outs and complaints', () => {
 
     await prisma.campaign.update({where: {id: campaignId}, data: {unsubscribedCount: 99}});
 
-    expect((await CampaignService.getStats(projectId, campaignId)).unsubscribedCount).toBe(99);
+    expect((await CampaignService.getStats(workspaceId, campaignId)).unsubscribedCount).toBe(99);
   });
 
   /**
    * Every rate this endpoint returns divides by sentCount, which the API documents
-   * and the project-level complaint rate also uses. The bounce here makes sent and
+   * and the workspace-level complaint rate also uses. The bounce here makes sent and
    * delivered differ, so a rate computed against the wrong one fails.
    */
   it('reports the rate against sent mail', async () => {
@@ -280,7 +280,7 @@ describe('CampaignService - opt-outs and complaints', () => {
 
     await ContactService.unsubscribe(first.contact.id, {emailId: first.email.id});
 
-    const stats = await CampaignService.getStats(projectId, campaignId);
+    const stats = await CampaignService.getStats(workspaceId, campaignId);
     expect(stats.sentCount).toBe(4);
     expect(stats.deliveredCount).toBe(3);
     expect(stats.bouncedCount).toBe(1);
@@ -288,7 +288,7 @@ describe('CampaignService - opt-outs and complaints', () => {
   });
 
   it('reports a zero rate for a campaign with nothing sent', async () => {
-    const stats = await CampaignService.getStats(projectId, campaignId);
+    const stats = await CampaignService.getStats(workspaceId, campaignId);
 
     expect(stats.unsubscribedCount).toBe(0);
     expect(stats.unsubscribeRate).toBe(0);
@@ -307,7 +307,7 @@ describe('CampaignService - opt-outs and complaints', () => {
       await complain(first.email.id);
       await complain(second.email.id);
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
 
       expect(stats.complainedCount).toBe(2);
       expect(stats.complaintRate).toBeCloseTo((2 / 3) * 100);
@@ -320,13 +320,13 @@ describe('CampaignService - opt-outs and complaints', () => {
     });
 
     it('does not count a complaint from another campaign', async () => {
-      const other = await factories.createCampaign({projectId, name: 'Other campaign'});
+      const other = await factories.createCampaign({workspaceId, name: 'Other campaign'});
       const {email} = await sendTo('c-other@example.com', other.id);
 
       await complain(email.id);
 
-      expect((await CampaignService.getStats(projectId, campaignId)).complainedCount).toBe(0);
-      expect((await CampaignService.getStats(projectId, other.id)).complainedCount).toBe(1);
+      expect((await CampaignService.getStats(workspaceId, campaignId)).complainedCount).toBe(0);
+      expect((await CampaignService.getStats(workspaceId, other.id)).complainedCount).toBe(1);
     });
 
     /**
@@ -339,7 +339,7 @@ describe('CampaignService - opt-outs and complaints', () => {
 
       await ContactService.unsubscribe(contact.id, {emailId: email.id});
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.complainedCount).toBe(1);
       expect(stats.unsubscribedCount).toBe(0);
     });
@@ -347,7 +347,7 @@ describe('CampaignService - opt-outs and complaints', () => {
     it('reports zero for a campaign nobody reported', async () => {
       await sendTo('c5@example.com');
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
 
       expect(stats.complainedCount).toBe(0);
       expect(stats.complaintRate).toBe(0);

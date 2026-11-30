@@ -71,11 +71,11 @@ describe('send schema - delivery', () => {
     });
 
     it('reads the object form, with no window meaning once ever', () => {
-      const result = parse({throttle: {key: 'org_1', scope: 'project'}}, {template});
+      const result = parse({throttle: {key: 'org_1', scope: 'workspace'}}, {template});
       expect(result.success && result.data.delivery?.throttle).toEqual({
         windowSeconds: null,
         key: 'org_1',
-        scope: 'project',
+        scope: 'workspace',
       });
     });
 
@@ -133,7 +133,7 @@ describe('workflow throttle', () => {
   it('refuses a fixed value as the key, an empty object, scope and bad windows', () => {
     expect(parseThrottle({window: '24h', key: 'org_123'}).success).toBe(false);
     expect(parseThrottle({}).success).toBe(false);
-    expect(parseThrottle({window: '24h', scope: 'project'}).success).toBe(false);
+    expect(parseThrottle({window: '24h', scope: 'workspace'}).success).toBe(false);
     expect(parseThrottle('30s').success).toBe(false);
     expect(parseThrottle('400d').success).toBe(false);
   });

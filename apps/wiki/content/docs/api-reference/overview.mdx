@@ -168,8 +168,8 @@ A few endpoints (e.g. `GET /segments/:id/contacts`) use **page-based** paginatio
 
 Plunk enforces reasonable rate limits to ensure service quality:
 
-- **Email sending** — throttled per project to protect deliverability.
-- **API requests** — 1000 requests/minute per project.
+- **Email sending** — throttled per workspace to protect deliverability.
+- **API requests** — 1000 requests/minute per workspace.
 - **Bulk operations** — automatically queued for asynchronous processing.
 
 If you exceed limits, you'll receive a `429 Too Many Requests` response.
@@ -182,7 +182,7 @@ The API uses standard HTTP status codes along with machine-readable error codes:
 
 **401 Unauthorized** — Missing or invalid API key
 
-**403 Forbidden** — Not authorized to access this resource or project disabled
+**403 Forbidden** — Not authorized to access this resource or workspace disabled
 
 **404 Not Found** — Resource doesn't exist
 
@@ -222,7 +222,7 @@ The `/v1/*` endpoints are designed for use from your applications and accept sim
 | GET    | `/contacts/fields`                    | List standard and custom fields with inferred types and coverage percentages.                |
 | GET    | `/contacts/fields/:field/values`      | Distinct values for a custom field — used by segment / workflow filter UIs.                  |
 | GET    | `/contacts/fields/:field/usage`       | Where a custom field is referenced (segments, campaigns, workflows).                         |
-| DELETE | `/contacts/fields/:field`             | Delete a custom field across every contact in the project.                                   |
+| DELETE | `/contacts/fields/:field`             | Delete a custom field across every contact in the workspace.                                   |
 | **CSV import** |                               |                                                                                              |
 | POST   | `/contacts/import`                    | Upload a CSV file (multipart, ≤ 5 MB). Queued — returns a `jobId`.                           |
 | GET    | `/contacts/import/:jobId`             | Poll the status of a CSV import job.                                                         |
@@ -305,18 +305,18 @@ Each workflow consists of a **workflow** record, a graph of **steps**, **transit
 | Method | Path                          | Description                                                                                  |
 | ------ | ----------------------------- | -------------------------------------------------------------------------------------------- |
 | POST   | `/events/track`               | Internal alias for `/v1/track`, for dashboard use. Use `/v1/track` from your apps.           |
-| GET    | `/events`                     | List recent tracked events for a project.                                                    |
+| GET    | `/events`                     | List recent tracked events for a workspace.                                                    |
 | GET    | `/events/stats`               | Aggregated event statistics.                                                                 |
 | GET    | `/events/contact/:contactId`  | All events for a single contact.                                                             |
-| GET    | `/events/names`               | All distinct event names tracked in this project.                                            |
+| GET    | `/events/names`               | All distinct event names tracked in this workspace.                                            |
 | GET    | `/events/:eventName/usage`    | Where an event name is referenced (segment filters, workflow triggers, conditions).          |
-| DELETE | `/events/:eventName`          | Delete every event with the given name from the project.                                     |
+| DELETE | `/events/:eventName`          | Delete every event with the given name from the workspace.                                     |
 
 ### Domains
 
 | Method | Path                          | Description                                                                                  |
 | ------ | ----------------------------- | -------------------------------------------------------------------------------------------- |
-| GET    | `/domains/project/:projectId` | List domains configured for a project (verified and pending).                                |
+| GET    | `/domains/workspace/:workspaceId` | List domains configured for a workspace (verified and pending).                                |
 | POST   | `/domains`                    | Add a domain for verification. Returns the DNS records you need to add.                      |
 | GET    | `/domains/:id/verify`         | Force a verification check now (otherwise checked every 5 minutes in the background).        |
 | DELETE | `/domains/:id`                | Remove a domain.                                                                             |
@@ -328,14 +328,14 @@ Each workflow consists of a **workflow** record, a graph of **steps**, **transit
 | GET    | `/activity`                   | Cross-resource activity feed (sends, opens, clicks, bounces, complaints, inbound, etc.).      |
 | GET    | `/activity/stats`             | Aggregated counts for dashboard charts.                                                      |
 | GET    | `/activity/recent-count`      | Recent event count for the dashboard's "live" indicator.                                     |
-| GET    | `/activity/types`             | Distinct activity types in the project.                                                      |
+| GET    | `/activity/types`             | Distinct activity types in the workspace.                                                      |
 | GET    | `/activity/upcoming`          | Upcoming scheduled sends and active executions.                                              |
 | GET    | `/analytics/timeseries`       | Email send / open / click time-series.                                                       |
 | GET    | `/analytics/top-campaigns`    | Top-performing campaigns by metric.                                                          |
 | GET    | `/analytics/campaign-stats`   | Campaign-level breakdown.                                                                    |
 | GET    | `/analytics/top-events`       | Most frequent custom event names.                                                            |
-| GET    | `/analytics/global/overview`  | Totals, per-project rows and alerts across every project you are a member of (dashboard session only). |
-| GET    | `/analytics/global/timeseries`| Email volume over time summed across your projects (dashboard session only).                 |
+| GET    | `/analytics/global/overview`  | Totals, per-workspace rows and alerts across every workspace you are a member of (dashboard session only). |
+| GET    | `/analytics/global/timeseries`| Email volume over time summed across your workspaces (dashboard session only).                 |
 
 ### Uploads
 
@@ -350,7 +350,7 @@ The dashboard authenticates with JWT cookies; these endpoints mostly aren't usef
 | Method | Path                                                       | Description                                                  |
 | ------ | ---------------------------------------------------------- | ------------------------------------------------------------ |
 | POST   | `/auth/login`                                              | Email + password login. Sets a JWT cookie.                   |
-| POST   | `/auth/signup`                                             | Sign up a new user (subject to `DISABLE_SIGNUPS`).           |
+| POST   | `/auth/signup`                                             | Sign up with `{ email, password, inviteToken? }`. A valid invite for that email allows password signup when `DISABLE_SIGNUPS` is enabled. |
 | POST   | `/auth/logout`                                             | Clear the auth cookie.                                       |
 | GET    | `/auth/oauth-config`                                       | Which OAuth providers are configured.                        |
 | POST   | `/auth/verify-email`                                       | Verify an email with a token from an email link.             |
@@ -358,25 +358,34 @@ The dashboard authenticates with JWT cookies; these endpoints mostly aren't usef
 | POST   | `/auth/request-password-reset`                             | Send a password reset email.                                 |
 | POST   | `/auth/reset-password`                                     | Reset a password with a token.                               |
 | GET    | `/users/@me`                                               | Get the current user.                                        |
-| GET    | `/users/@me/projects`                                      | List the user's projects.                                    |
-| POST   | `/users/@me/projects`                                      | Create a project.                                            |
-| PATCH  | `/users/@me/projects/:id`                                  | Update project settings.                                     |
-| POST   | `/users/@me/projects/:id/regenerate-keys`                  | Rotate both API keys.                                        |
-| POST   | `/users/@me/projects/:id/checkout`                         | Create a Stripe Checkout session.                            |
-| POST   | `/users/@me/projects/:id/billing-portal`                   | Open the Stripe billing portal.                              |
-| GET    | `/users/@me/projects/:id/billing-limits`                   | Read per-category billing caps.                              |
-| PUT    | `/users/@me/projects/:id/billing-limits`                   | Update per-category billing caps.                            |
-| GET    | `/users/@me/projects/:id/billing-consumption`              | Current period consumption for the project.                  |
-| GET    | `/users/@me/projects/:id/billing-invoices`                 | Stripe invoices for the project.                             |
-| GET    | `/users/@me/projects/:id/security`                         | Security info — bounce/complaint rates, recent suspensions.  |
-| POST   | `/users/@me/projects/:id/reset`                            | Wipe project data (irreversible).                            |
-| DELETE | `/users/@me/projects/:id`                                  | Delete the project entirely.                                 |
-| GET    | `/projects/:id/setup-state`                                | Onboarding setup state.                                      |
-| GET    | `/projects/:id/security`                                   | Security state for a single project.                         |
-| GET    | `/projects/:id/members`                                    | Project team members.                                        |
-| POST   | `/projects/:id/members`                                    | Invite a team member.                                        |
-| PATCH  | `/projects/:id/members/:userId`                            | Change a member's role.                                      |
-| DELETE | `/projects/:id/members/:userId`                            | Remove a member.                                             |
+| GET    | `/users/@me/workspaces`                                      | List the user's workspaces.                                    |
+| POST   | `/users/@me/workspaces`                                      | Create a workspace.                                            |
+| PATCH  | `/users/@me/workspaces/:id`                                  | Update workspace settings.                                     |
+| POST   | `/users/@me/workspaces/:id/regenerate-keys`                  | Rotate both API keys.                                        |
+| POST   | `/users/@me/workspaces/:id/checkout`                         | Create a Stripe Checkout session.                            |
+| POST   | `/users/@me/workspaces/:id/billing-portal`                   | Open the Stripe billing portal.                              |
+| GET    | `/users/@me/workspaces/:id/billing-limits`                   | Read per-category billing caps.                              |
+| PUT    | `/users/@me/workspaces/:id/billing-limits`                   | Update per-category billing caps.                            |
+| GET    | `/users/@me/workspaces/:id/billing-consumption`              | Current period consumption for the workspace.                  |
+| GET    | `/users/@me/workspaces/:id/billing-invoices`                 | Stripe invoices for the workspace.                             |
+| GET    | `/users/@me/workspaces/:id/security`                         | Security info — bounce/complaint rates, recent suspensions.  |
+| POST   | `/users/@me/workspaces/:id/reset`                            | Wipe workspace data (irreversible).                            |
+| DELETE | `/users/@me/workspaces/:id`                                  | Delete the workspace entirely.                                 |
+| GET    | `/workspaces/:id/setup-state`                                | Onboarding setup state.                                      |
+| GET    | `/workspaces/:id/security`                                   | Security state for a single workspace.                         |
+| GET    | `/workspaces/:id/members`                                    | Workspace team members.                                        |
+| POST   | `/workspaces/:id/members`                                    | Add a team member who already has a Plunk account.            |
+| PATCH  | `/workspaces/:id/members/:userId`                            | Change a member's role.                                      |
+| DELETE | `/workspaces/:id/members/:userId`                            | Remove a member.                                             |
+| POST   | `/workspaces/:id/invitations`                                | Create a link with `{ email, role? }`. The role defaults to `MEMBER` and can also be `ADMIN`. Returns the invitation with `inviteUrl`. |
+| GET    | `/workspaces/:id/invitations`                                | List pending, unexpired invitations. Use `limit` (default 20, max 100) and the returned `cursor` when `hasMore` is true. |
+| DELETE | `/workspaces/:id/invitations/:invitationId`                   | Revoke a pending invitation. |
+| POST   | `/invitations/lookup`                                       | Public, rate-limited preview. Body `{ token }` (never in the URL, so it stays out of logs). Returns `email`, `workspaceName`, and `role`. An unusable token returns 404. |
+| POST   | `/invitations/accept`                                       | Accept with `{ token }` in a session with a verified email matching the invitation. Returns `workspaceId`, `workspaceName`, and `role`. |
+
+Workspace owners and admins can create, list, and revoke invitation links from **Settings → Team**. Copy the link and share it directly with the recipient. Links are single use and expire after 14 days. Creating another invitation for the same email replaces the previous link. The token sits in the URL fragment (`/auth/signup#invite=...`), so browsers never send it to the server. Pending links made by someone who is later removed from the workspace or demoted to member are revoked. Invitations cannot be created or accepted in a disabled workspace, and accepting never changes the role of someone who is already a member.
+
+New users can open the link and create a password-based account with the invited email. Existing users can sign in with that email and accept the invitation. If prompted to verify your email before accepting, reopen the invitation link after verification.
 
 ### Configuration
 

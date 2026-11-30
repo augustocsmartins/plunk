@@ -37,12 +37,12 @@ vi.mock('../../services/ses', () => ({
 }));
 
 describe('WorkflowExecutionService - Integration Tests', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   // ========================================
@@ -51,11 +51,11 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   describe('Conditional Branching', () => {
     it('should follow YES branch when condition evaluates to true', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {isPremium: true},
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -153,11 +153,11 @@ describe('WorkflowExecutionService - Integration Tests', () => {
 
     it('should follow NO branch when condition evaluates to false', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {isPremium: false},
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -242,11 +242,11 @@ describe('WorkflowExecutionService - Integration Tests', () => {
 
     it('should handle complex nested conditions', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {country: 'US', isPremium: true},
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -374,8 +374,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   // ========================================
   describe('Wait for Event', () => {
     it('should pause workflow execution when waiting for event', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -443,8 +443,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
     });
 
     it('should resume workflow when expected event arrives', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -500,7 +500,7 @@ describe('WorkflowExecutionService - Integration Tests', () => {
       expect(waitingExecution?.status).toBe(WorkflowExecutionStatus.WAITING);
 
       // Simulate event arrival by calling handleEvent
-      await WorkflowExecutionService.handleEvent(projectId, 'user.verified', contact.id, {verified: true});
+      await WorkflowExecutionService.handleEvent(workspaceId, 'user.verified', contact.id, {verified: true});
 
       // Verify step execution was resumed
       const waitStepExecution = await prisma.workflowStepExecution.findFirst({
@@ -515,8 +515,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
     });
 
     it('should wait with no time limit when the timeout is 0', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -555,7 +555,7 @@ describe('WorkflowExecutionService - Integration Tests', () => {
       expect(waiting.executeAfter).toBeNull();
       expect(QueueService.queueWorkflowTimeout).not.toHaveBeenCalled();
 
-      await WorkflowExecutionService.handleEvent(projectId, 'user.verified', contact.id, {verified: true});
+      await WorkflowExecutionService.handleEvent(workspaceId, 'user.verified', contact.id, {verified: true});
 
       const resumed = await prisma.workflowStepExecution.findUniqueOrThrow({where: {id: waiting.id}});
       expect(resumed.status).toBe(StepExecutionStatus.COMPLETED);
@@ -567,9 +567,9 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   // ========================================
   describe('Complex Multi-Step Workflows', () => {
     it('should execute linear workflow end-to-end', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -650,11 +650,11 @@ describe('WorkflowExecutionService - Integration Tests', () => {
 
     it('should handle workflows with multiple branches that converge', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {segment: 'A'},
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -759,8 +759,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   // ========================================
   describe('Error Handling', () => {
     it('should mark workflow as FAILED when step execution fails', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -804,11 +804,11 @@ describe('WorkflowExecutionService - Integration Tests', () => {
 
     it('should handle missing contact data gracefully in CONDITION steps', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {}, // No fields
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -877,8 +877,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   // ========================================
   describe('Exit Steps', () => {
     it('should complete workflow when EXIT step is reached', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
@@ -923,14 +923,14 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   describe('Non-Persistent Data in Workflow Context', () => {
     it('should make non-persistent event data available throughout entire workflow execution', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {
           firstName: 'Alice',
           plan: 'enterprise',
         },
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       const triggerStep = await factories.createWorkflowStep({
         workflowId: workflow.id,
@@ -1015,8 +1015,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
   // ========================================
   describe('Event Data in Workflow Conditions', () => {
     it('should evaluate conditions using event.* fields', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       const triggerStep = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: 'TRIGGER'},
@@ -1098,8 +1098,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
     });
 
     it('should evaluate conditions using event.subject field', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       const triggerStep = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: 'TRIGGER'},
@@ -1164,8 +1164,8 @@ describe('WorkflowExecutionService - Integration Tests', () => {
     });
 
     it('should handle numeric event fields in conditions', async () => {
-      const contact = await factories.createContact({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       const triggerStep = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: 'TRIGGER'},
@@ -1244,10 +1244,10 @@ describe('WorkflowExecutionService - Integration Tests', () => {
       global.fetch = mockFetch as unknown as typeof fetch;
 
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         email: 'test@example.com',
       });
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       const triggerStep = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: 'TRIGGER'},

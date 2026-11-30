@@ -9,7 +9,7 @@
  * itself collects nothing, so this is the only activation charge.
  *
  * It runs at activation and again whenever the customer changes card, so a card swapped in
- * after activation is held to the same bar, and a project paused for its card recovers as
+ * after activation is held to the same bar, and a workspace paused for its card recovers as
  * soon as the customer adds one that passes. Every verdict short of a pass pauses sending:
  * an account that has paid nothing does not get to send on an unproven card.
  *
@@ -19,7 +19,7 @@
  * authentication no one is present to complete.
  */
 
-import type {ProjectDisabledReason} from '@plunk/db';
+import type {WorkspaceDisabledReason} from '@plunk/db';
 import type {CardVerificationJobData} from '@plunk/types';
 import React from 'react';
 import signale from 'signale';
@@ -66,7 +66,7 @@ const HARD_DECLINE_CODES = new Set([
 ]);
 
 /** Disable reasons this service owns. It never overwrites, or lifts, a pause it did not set. */
-const VERIFICATION_REASONS: ProjectDisabledReason[] = ['CARD_VERIFICATION_FAILED', 'CARD_VERIFICATION_REQUIRED'];
+const VERIFICATION_REASONS: WorkspaceDisabledReason[] = ['CARD_VERIFICATION_FAILED', 'CARD_VERIFICATION_REQUIRED'];
 
 export type CardVerificationOutcome =
   /** Card accepted a merchant-initiated charge. */
@@ -84,37 +84,37 @@ export type CardVerificationOutcome =
 
 export class CardVerificationService {
   /**
-   * Run the off-session charge and apply its verdict to the project.
+   * Run the off-session charge and apply its verdict to the workspace.
    *
    * Throws only on infrastructure failures (network, Stripe 5xx, rate limits) so BullMQ
    * retries those. Every issuer response is resolved here instead, because retrying a
    * decline just asks the same question again.
    */
   public static async verify(data: CardVerificationJobData): Promise<CardVerificationOutcome> {
-    const {projectId, customerId, currency, attemptKey} = data;
+    const {workspaceId, customerId, currency, attemptKey} = data;
 
     if (!STRIPE_ENABLED || !stripe) {
       return {status: 'skipped', reason: 'billing disabled'};
     }
 
-    const project = await prisma.project.findUnique({where: {id: projectId}});
+    const workspace = await prisma.workspace.findUnique({where: {id: workspaceId}});
 
-    if (!project) {
-      return {status: 'skipped', reason: 'project not found'};
+    if (!workspace) {
+      return {status: 'skipped', reason: 'workspace not found'};
     }
 
     // A redelivered webhook or a replayed job must not charge twice. The Stripe idempotency
     // key below is the real guard; this just avoids the round trip.
-    if (project.cardVerification === 'VERIFIED' && project.cardVerificationSession === attemptKey) {
+    if (workspace.cardVerification === 'VERIFIED' && workspace.cardVerificationSession === attemptKey) {
       return {status: 'skipped', reason: 'already verified'};
     }
 
     // A newer card change superseded this attempt; its own job will test the newer card.
-    if (project.cardVerificationSession && project.cardVerificationSession !== attemptKey) {
+    if (workspace.cardVerificationSession && workspace.cardVerificationSession !== attemptKey) {
       return {status: 'skipped', reason: 'superseded by a newer attempt'};
     }
 
-    const paymentMethod = await this.getPaymentMethod(data, project.subscription);
+    const paymentMethod = await this.getPaymentMethod(data, workspace.subscription);
 
     if (!paymentMethod) {
       return this.resolve(data, {status: 'skipped', reason: 'no default payment method'}, null);
@@ -150,7 +150,7 @@ export class CardVerificationService {
           confirm: true,
           description: 'Card verification',
           metadata: {
-            plunk_project_id: projectId,
+            plunk_workspace_id: workspaceId,
             plunk_purpose: 'card_verification',
           },
         },
@@ -173,8 +173,8 @@ export class CardVerificationService {
   /**
    * React to the customer choosing a different default card, normally in the billing portal.
    *
-   * A project paused for a failed renewal gets its outstanding invoices paid on the new card
-   * straight away, and `invoice.paid` lifts the pause. Any other project has the new card
+   * A workspace paused for a failed renewal gets its outstanding invoices paid on the new card
+   * straight away, and `invoice.paid` lifts the pause. Any other workspace has the new card
    * verified, which lifts a verification pause on success and catches a good card being
    * swapped for a bad one after activation.
    */
@@ -183,19 +183,19 @@ export class CardVerificationService {
       return;
     }
 
-    const project = await prisma.project.findUnique({where: {customer: customerId}});
+    const workspace = await prisma.workspace.findUnique({where: {customer: customerId}});
 
     // Without a subscription there is nothing to bill the card for. Starting one goes through
     // Checkout, which verifies the card itself.
-    if (!project?.subscription) {
+    if (!workspace?.subscription) {
       return;
     }
 
     // One change in the portal fires several webhooks, and this method's own subscription
     // update fires another. Claiming the column makes exactly one of them act.
-    const claim = await prisma.project.updateMany({
+    const claim = await prisma.workspace.updateMany({
       where: {
-        id: project.id,
+        id: workspace.id,
         OR: [{cardVerificationPaymentMethod: null}, {cardVerificationPaymentMethod: {not: paymentMethodId}}],
       },
       data: {cardVerificationPaymentMethod: paymentMethodId},
@@ -207,16 +207,16 @@ export class CardVerificationService {
 
     // Checkout pins its card on the subscription, and a card pinned there wins over the
     // customer default — so without this, renewals would keep charging the old card.
-    const subscription = await stripe.subscriptions.update(project.subscription, {
+    const subscription = await stripe.subscriptions.update(workspace.subscription, {
       default_payment_method: paymentMethodId,
     });
 
-    if (project.disabled && project.disabledReason === 'PAYMENT_FAILED') {
+    if (workspace.disabled && workspace.disabledReason === 'PAYMENT_FAILED') {
       // Paying the debt on the new card is itself an off-session charge, so it is the
       // verification. Nothing else needed: `invoice.paid` re-enables once the debt is clear.
       const result = await OutstandingInvoiceService.payWith(customerId, paymentMethodId);
       signale.info(
-        `[CARD-VERIFICATION] Card changed on project ${project.id} with failed payment: ${result.paid} invoice(s) paid, ${result.failed} declined`,
+        `[CARD-VERIFICATION] Card changed on workspace ${workspace.id} with failed payment: ${result.paid} invoice(s) paid, ${result.failed} declined`,
       );
       return;
     }
@@ -225,12 +225,12 @@ export class CardVerificationService {
     const fingerprint = paymentMethod.card?.fingerprint ?? null;
 
     // The same physical card re-added under a new id has already proven itself.
-    if (project.cardVerification === 'VERIFIED' && fingerprint && fingerprint === project.cardVerificationFingerprint) {
+    if (workspace.cardVerification === 'VERIFIED' && fingerprint && fingerprint === workspace.cardVerificationFingerprint) {
       return;
     }
 
-    await prisma.project.update({
-      where: {id: project.id},
+    await prisma.workspace.update({
+      where: {id: workspace.id},
       data: {
         cardVerification: 'PENDING',
         cardVerificationAt: new Date(),
@@ -240,14 +240,14 @@ export class CardVerificationService {
     });
 
     await QueueService.queueCardVerification({
-      projectId: project.id,
+      workspaceId: workspace.id,
       customerId,
       currency: subscription.currency,
       attemptKey: paymentMethodId,
       paymentMethodId,
     });
 
-    signale.info(`[CARD-VERIFICATION] Card changed on project ${project.id}, verification queued`);
+    signale.info(`[CARD-VERIFICATION] Card changed on workspace ${workspace.id}, verification queued`);
   }
 
   /**
@@ -315,21 +315,21 @@ export class CardVerificationService {
     outcome: CardVerificationOutcome,
     paymentMethod: Stripe.PaymentMethod | null,
   ): Promise<CardVerificationOutcome> {
-    const {projectId, attemptKey, promoCode} = data;
-    const project = await prisma.project.findUnique({where: {id: projectId}});
+    const {workspaceId, attemptKey, promoCode} = data;
+    const workspace = await prisma.workspace.findUnique({where: {id: workspaceId}});
 
-    if (!project) {
+    if (!workspace) {
       return outcome;
     }
 
-    const ownsPause = project.disabled && VERIFICATION_REASONS.includes(project.disabledReason as ProjectDisabledReason);
-    // Pausing is only ours to do if nothing else has already paused the project.
-    const mayPause = !project.disabled || ownsPause;
+    const ownsPause = workspace.disabled && VERIFICATION_REASONS.includes(workspace.disabledReason as WorkspaceDisabledReason);
+    // Pausing is only ours to do if nothing else has already paused the workspace.
+    const mayPause = !workspace.disabled || ownsPause;
 
     switch (outcome.status) {
       case 'verified': {
-        await prisma.project.update({
-          where: {id: projectId},
+        await prisma.workspace.update({
+          where: {id: workspaceId},
           data: {
             cardVerification: 'VERIFIED',
             cardVerificationIntent: outcome.paymentIntentId,
@@ -341,14 +341,14 @@ export class CardVerificationService {
 
         // Invoice before crediting: the credit would otherwise sit on the balance at the moment
         // the invoice finalises and be applied to it.
-        await this.issueInvoice(project.customer, data, outcome.paymentIntentId);
-        await this.applyCredit(project.customer, data.currency, attemptKey, VERIFICATION_AMOUNT, promoCode);
+        await this.issueInvoice(workspace.customer, data, outcome.paymentIntentId);
+        await this.applyCredit(workspace.customer, data.currency, attemptKey, VERIFICATION_AMOUNT, promoCode);
 
         if (ownsPause) {
-          signale.success(`[CARD-VERIFICATION] Project ${project.name} (${projectId}) verified, sending resumed`);
-          await NtfyService.notifyCardVerificationRecovered(project.name, projectId);
+          signale.success(`[CARD-VERIFICATION] Workspace ${workspace.name} (${workspaceId}) verified, sending resumed`);
+          await NtfyService.notifyCardVerificationRecovered(workspace.name, workspaceId);
         } else {
-          signale.success(`[CARD-VERIFICATION] Project ${project.name} (${projectId}) verified`);
+          signale.success(`[CARD-VERIFICATION] Workspace ${workspace.name} (${workspaceId}) verified`);
         }
         break;
       }
@@ -359,8 +359,8 @@ export class CardVerificationService {
 
         // Recorded as REQUIRES_ACTION rather than left PENDING so the sweep does not retry a
         // check that will come out identically every time.
-        await prisma.project.update({
-          where: {id: projectId},
+        await prisma.workspace.update({
+          where: {id: workspaceId},
           data: {
             cardVerification: 'REQUIRES_ACTION',
             cardVerificationIntent: outcome.status === 'requires_action' ? outcome.paymentIntentId : null,
@@ -370,20 +370,20 @@ export class CardVerificationService {
         });
 
         // Nothing was collected, so only the promo credit (if any) applies.
-        await this.applyCredit(project.customer, data.currency, attemptKey, 0, promoCode);
+        await this.applyCredit(workspace.customer, data.currency, attemptKey, 0, promoCode);
 
-        signale.warn(`[CARD-VERIFICATION] Project ${project.name} (${projectId}) paused, needs attention: ${reason}`);
-        await NtfyService.notifyCardVerificationRequiresAction(project.name, projectId, reason);
+        signale.warn(`[CARD-VERIFICATION] Workspace ${workspace.name} (${workspaceId}) paused, needs attention: ${reason}`);
+        await NtfyService.notifyCardVerificationRequiresAction(workspace.name, workspaceId, reason);
 
         if (mayPause) {
-          await this.notifyMembers(projectId, project.name, 'action_required');
+          await this.notifyMembers(workspaceId, workspace.name, 'action_required');
         }
         break;
       }
 
       case 'failed': {
-        await prisma.project.update({
-          where: {id: projectId},
+        await prisma.workspace.update({
+          where: {id: workspaceId},
           data: {
             cardVerification: 'FAILED',
             cardVerificationIntent: outcome.paymentIntentId,
@@ -394,11 +394,11 @@ export class CardVerificationService {
 
         // Nothing was collected and nothing is refunded. The subscription is kept so the
         // customer can fix the card in the portal; the sweep cancels it if they never do.
-        signale.warn(`[CARD-VERIFICATION] Project ${project.name} (${projectId}) paused: ${outcome.declineCode}`);
-        await NtfyService.notifyCardVerificationFailed(project.name, projectId, outcome.declineCode);
+        signale.warn(`[CARD-VERIFICATION] Workspace ${workspace.name} (${workspaceId}) paused: ${outcome.declineCode}`);
+        await NtfyService.notifyCardVerificationFailed(workspace.name, workspaceId, outcome.declineCode);
 
         if (mayPause) {
-          await this.notifyMembers(projectId, project.name, 'declined');
+          await this.notifyMembers(workspaceId, workspace.name, 'declined');
         }
         break;
       }
@@ -426,7 +426,7 @@ export class CardVerificationService {
       return;
     }
 
-    const {attemptKey, currency, projectId} = data;
+    const {attemptKey, currency, workspaceId} = data;
     let invoiceId: string | undefined;
 
     try {
@@ -452,7 +452,7 @@ export class CardVerificationService {
           auto_advance: false,
           pending_invoice_items_behavior: 'exclude',
           description: 'Card verification. Credited in full to your account balance and applied to your usage.',
-          metadata: {plunk_project_id: projectId, plunk_purpose: 'card_verification'},
+          metadata: {plunk_workspace_id: workspaceId, plunk_purpose: 'card_verification'},
         },
         {idempotencyKey: `card-verification-invoice-${attemptKey}`},
       );
@@ -526,30 +526,30 @@ export class CardVerificationService {
   }
 
   /**
-   * Cancel the subscription of a project that stayed paused for its card past the grace
+   * Cancel the subscription of a workspace that stayed paused for its card past the grace
    * period. Called by the sweep; the `customer.subscription.deleted` webhook clears the column.
    */
-  public static async cancelAbandonedSubscription(subscriptionId: string, projectId: string): Promise<void> {
+  public static async cancelAbandonedSubscription(subscriptionId: string, workspaceId: string): Promise<void> {
     if (!stripe) {
       return;
     }
 
     try {
       await stripe.subscriptions.cancel(subscriptionId);
-      await prisma.project.update({where: {id: projectId}, data: {subscription: null}});
-      signale.info(`[CARD-VERIFICATION] Cancelled abandoned subscription ${subscriptionId} (project ${projectId})`);
+      await prisma.workspace.update({where: {id: workspaceId}, data: {subscription: null}});
+      signale.info(`[CARD-VERIFICATION] Cancelled abandoned subscription ${subscriptionId} (workspace ${workspaceId})`);
     } catch (error) {
       signale.error(`[CARD-VERIFICATION] Failed to cancel subscription ${subscriptionId}:`, error);
     }
   }
 
   private static async notifyMembers(
-    projectId: string,
-    projectName: string,
+    workspaceId: string,
+    workspaceName: string,
     variant: 'declined' | 'action_required',
   ): Promise<void> {
     try {
-      const members = await MembershipService.getMembers(projectId);
+      const members = await MembershipService.getMembers(workspaceId);
       const emails = members.map(m => m.email);
 
       if (emails.length === 0) {
@@ -557,8 +557,8 @@ export class CardVerificationService {
       }
 
       const template = React.createElement(CardVerificationFailedEmail, {
-        projectName,
-        projectId,
+        workspaceName,
+        workspaceId,
         variant,
         dashboardUrl: DASHBOARD_URI,
         landingUrl: LANDING_URI,

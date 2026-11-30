@@ -188,7 +188,7 @@ export default function TermsOfService() {
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Multiple Users</h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">
-                  Projects support multiple members with role-based access. Each member must have their own account.
+                  Workspaces support multiple members with role-based access. Each member must have their own account.
                 </p>
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Account Information</h3>
@@ -278,11 +278,11 @@ export default function TermsOfService() {
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Sender Reputation Monitoring</h3>
                 <p className="mb-4 leading-relaxed text-neutral-700">
                   Plunk monitors email bounce and complaint rates to maintain service quality and sender reputation.
-                  Projects with excessive bounce or complaint rates may receive warnings or be automatically suspended
+                  Workspaces with excessive bounce or complaint rates may receive warnings or be automatically suspended
                   to protect our email infrastructure and delivery capabilities.
                 </p>
 
-                <p className="mb-4 leading-relaxed text-neutral-700">If your project is suspended:</p>
+                <p className="mb-4 leading-relaxed text-neutral-700">If your workspace is suspended:</p>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
                   <li>Email sending is immediately disabled</li>
                   <li>You will receive notification at your registered email</li>
@@ -355,7 +355,7 @@ export default function TermsOfService() {
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Usage Limits</h3>
                 <ul className="mb-4 ml-6 list-disc space-y-2 text-neutral-700">
                   <li>Rate limits apply to protect service stability</li>
-                  <li>Projects may be throttled if limits are exceeded</li>
+                  <li>Workspaces may be throttled if limits are exceeded</li>
                   <li>Contact legal@useplunk.com for quota increases</li>
                 </ul>
 
@@ -462,7 +462,7 @@ export default function TermsOfService() {
                   <li>Rate limits apply to protect service stability</li>
                   <li>Storage limits may apply</li>
                   <li>API rate limiting to prevent abuse</li>
-                  <li>Bounce/complaint monitoring may suspend projects</li>
+                  <li>Bounce/complaint monitoring may suspend workspaces</li>
                 </ul>
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Force Majeure</h3>

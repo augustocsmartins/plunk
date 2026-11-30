@@ -25,22 +25,22 @@ function quotaExceeded(): Error {
   return error;
 }
 
-let projectId: string;
+let workspaceId: string;
 let campaignId: string;
 
 /** A SENDING campaign with one PENDING email per recipient, as `processBatch` leaves it */
 async function sendingCampaign(recipients: number): Promise<string[]> {
-  const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+  const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
   campaignId = campaign.id;
   // `startSending` stamps sentAt when the send begins
   await prisma.campaign.update({where: {id: campaignId}, data: {totalRecipients: recipients, sentAt: new Date()}});
 
   const emailIds: string[] = [];
   for (let i = 0; i < recipients; i++) {
-    const contact = await factories.createContact({projectId, email: `r${i}@acme.test`, subscribed: true});
+    const contact = await factories.createContact({workspaceId, email: `r${i}@acme.test`, subscribed: true});
     const email = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId,
         subject: 'Hello',
@@ -67,8 +67,8 @@ async function runJob(emailId: string): Promise<void> {
  */
 describe('Campaign with failed sends', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
     // `clearAllMocks` keeps implementations, so a test that makes every send fail would
     // otherwise leak into the next one
@@ -173,7 +173,7 @@ describe('Campaign with failed sends', () => {
     }
 
     const groupBy = vi.spyOn(prisma.email, 'groupBy');
-    const stats = await CampaignService.getStats(projectId, campaignId);
+    const stats = await CampaignService.getStats(workspaceId, campaignId);
     expect(stats.sentCount).toBe(1);
     expect(stats.failedCount).toBe(3);
     expect(stats.failureReasons).toEqual([
@@ -212,7 +212,7 @@ describe('Campaign with failed sends', () => {
     await CampaignService.finalizeIfDone(campaignId);
     await prisma.campaign.update({where: {id: campaignId}, data: {status: CampaignStatus.CANCELLED}});
 
-    expect(await CampaignService.completeCancelRevert(projectId, campaignId)).toBe(CampaignStatus.DRAFT);
+    expect(await CampaignService.completeCancelRevert(workspaceId, campaignId)).toBe(CampaignStatus.DRAFT);
 
     const campaign = await prisma.campaign.findUniqueOrThrow({where: {id: campaignId}});
     expect(campaign.failedCount).toBe(0);
@@ -228,7 +228,7 @@ describe('Campaign with failed sends', () => {
 
     await CampaignService.finalizeIfDone(campaignId);
 
-    const stats = await CampaignService.getStats(projectId, campaignId);
+    const stats = await CampaignService.getStats(workspaceId, campaignId);
     expect(stats.sentCount).toBe(1);
     expect(stats.failedCount).toBe(0);
     expect(stats.failureReasons).toEqual([]);
@@ -326,7 +326,7 @@ describe('Campaign with failed sends', () => {
       await sendingCampaign(1);
       await redis.set(Keys.Campaign.sentProgress(campaignId), '7');
 
-      const {data} = await CampaignService.list(projectId);
+      const {data} = await CampaignService.list(workspaceId);
 
       expect(data.find(c => c.id === campaignId)?.sentCount).toBe(7);
       await redis.del(Keys.Campaign.sentProgress(campaignId));
@@ -338,7 +338,7 @@ describe('Campaign with failed sends', () => {
 
       const {rows} = await AnalyticsService.getLeaderboard(
         {
-          projectId,
+          workspaceId,
           from: new Date(Date.now() - 60 * 60 * 1000),
           to: new Date(Date.now() + 60 * 60 * 1000),
           tz: 'UTC',
@@ -356,7 +356,7 @@ describe('Campaign with failed sends', () => {
       await prisma.campaign.update({where: {id: campaignId}, data: {sentCount: 2}});
       const mget = vi.spyOn(redis, 'mget').mockRejectedValueOnce(new Error('connection refused'));
 
-      const {data} = await CampaignService.list(projectId);
+      const {data} = await CampaignService.list(workspaceId);
 
       expect(data.find(c => c.id === campaignId)?.sentCount).toBe(2);
       mget.mockRestore();

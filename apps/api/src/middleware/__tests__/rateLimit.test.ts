@@ -12,11 +12,11 @@ import {rateLimit} from '../rateLimit.js';
  * the same token. A mocked client would only assert that we call it.
  */
 
-function createResponse(projectId?: string) {
+function createResponse(workspaceId?: string) {
   const headers: Record<string, string> = {};
 
   const res = {
-    locals: {auth: projectId ? {type: 'apiKey', projectId} : undefined},
+    locals: {auth: workspaceId ? {type: 'apiKey', workspaceId} : undefined},
     set(field: string | Record<string, string>, value?: string) {
       if (typeof field === 'string') {
         headers[field] = value as string;
@@ -42,10 +42,10 @@ function run(middleware: ReturnType<typeof rateLimit>, res: Response): Promise<u
 describe('Rate Limit Middleware', () => {
   it('allows requests up to the burst ceiling and reports the remaining budget', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 3});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
     for (let i = 0; i < 3; i++) {
-      const {res, headers} = createResponse(projectId);
+      const {res, headers} = createResponse(workspaceId);
 
       expect(await run(limiter, res)).toBeUndefined();
       expect(headers['RateLimit-Limit']).toBe('3');
@@ -55,12 +55,12 @@ describe('Rate Limit Middleware', () => {
 
   it('refuses the request once the burst is spent, with a retry hint', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 2});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
-    await run(limiter, createResponse(projectId).res);
-    await run(limiter, createResponse(projectId).res);
+    await run(limiter, createResponse(workspaceId).res);
+    await run(limiter, createResponse(workspaceId).res);
 
-    const {res, headers} = createResponse(projectId);
+    const {res, headers} = createResponse(workspaceId);
     const error = await run(limiter, res);
 
     expect(error).toBeInstanceOf(HttpException);
@@ -74,58 +74,58 @@ describe('Rate Limit Middleware', () => {
   it('refills over time so a throttled caller recovers without resetting the bucket', async () => {
     // 20/s refills a single token in ~50ms, keeping the test honest but quick.
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 20, burst: 1});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
-    expect(await run(limiter, createResponse(projectId).res)).toBeUndefined();
-    expect(await run(limiter, createResponse(projectId).res)).toBeInstanceOf(HttpException);
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeUndefined();
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeInstanceOf(HttpException);
 
     await new Promise(resolve => setTimeout(resolve, 150));
 
-    expect(await run(limiter, createResponse(projectId).res)).toBeUndefined();
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeUndefined();
   });
 
   it('never refills past the burst ceiling while idle', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 100, burst: 2});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
-    await run(limiter, createResponse(projectId).res);
+    await run(limiter, createResponse(workspaceId).res);
     // Long enough at 100/s to have accrued far more than the ceiling.
     await new Promise(resolve => setTimeout(resolve, 100));
 
-    expect(await run(limiter, createResponse(projectId).res)).toBeUndefined();
-    expect(await run(limiter, createResponse(projectId).res)).toBeUndefined();
-    expect(await run(limiter, createResponse(projectId).res)).toBeInstanceOf(HttpException);
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeUndefined();
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeUndefined();
+    expect(await run(limiter, createResponse(workspaceId).res)).toBeInstanceOf(HttpException);
   });
 
-  it('gives each project its own budget', async () => {
+  it('gives each workspace its own budget', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 1});
     const noisy = randomUUID();
 
     await run(limiter, createResponse(noisy).res);
     expect(await run(limiter, createResponse(noisy).res)).toBeInstanceOf(HttpException);
 
-    // A different project is unaffected by the first one exhausting its bucket.
+    // A different workspace is unaffected by the first one exhausting its bucket.
     expect(await run(limiter, createResponse(randomUUID()).res)).toBeUndefined();
   });
 
-  it('gives each bucket its own budget for the same project', async () => {
-    const projectId = randomUUID();
+  it('gives each bucket its own budget for the same workspace', async () => {
+    const workspaceId = randomUUID();
     const first = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 1});
     const second = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 1});
 
-    await run(first, createResponse(projectId).res);
-    expect(await run(first, createResponse(projectId).res)).toBeInstanceOf(HttpException);
+    await run(first, createResponse(workspaceId).res);
+    expect(await run(first, createResponse(workspaceId).res)).toBeInstanceOf(HttpException);
 
     // Saturating contact sync must not also block transactional sends.
-    expect(await run(second, createResponse(projectId).res)).toBeUndefined();
+    expect(await run(second, createResponse(workspaceId).res)).toBeUndefined();
   });
 
   it('is disabled when the bucket rate is zero', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 0, burst: 0});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
     for (let i = 0; i < 5; i++) {
-      const {res, headers} = createResponse(projectId);
+      const {res, headers} = createResponse(workspaceId);
 
       expect(await run(limiter, res)).toBeUndefined();
       // A disabled bucket costs nothing and advertises nothing.
@@ -133,7 +133,7 @@ describe('Rate Limit Middleware', () => {
     }
   });
 
-  it('passes through a request with no resolved project', async () => {
+  it('passes through a request with no resolved workspace', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 1});
 
     for (let i = 0; i < 3; i++) {
@@ -143,10 +143,10 @@ describe('Rate Limit Middleware', () => {
 
   it('does not let concurrent requests overspend the bucket', async () => {
     const limiter = rateLimit({name: `test:${randomUUID()}`, refillPerSecond: 1, burst: 5});
-    const projectId = randomUUID();
+    const workspaceId = randomUUID();
 
     const results = await Promise.all(
-      Array.from({length: 20}, () => run(limiter, createResponse(projectId).res)),
+      Array.from({length: 20}, () => run(limiter, createResponse(workspaceId).res)),
     );
 
     // Exactly the burst is granted; a read-then-write check would let more through.

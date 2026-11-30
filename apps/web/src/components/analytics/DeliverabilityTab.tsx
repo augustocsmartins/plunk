@@ -71,7 +71,7 @@ export function DeliverabilityTab({filters}: {filters: AnalyticsFilters}) {
           <Panel
             key={def.key}
             title={`${def.label} ${series.data?.granularity === 'hour' ? 'by hour' : 'by day'}`}
-            description={t('Plunk warns at {value} and can disable the project at {value2}, measured over 7 days.', {value: formatRate(def.thresholds!.warning), value2: formatRate(
+            description={t('Plunk warns at {value} and can disable the workspace at {value2}, measured over 7 days.', {value: formatRate(def.thresholds!.warning), value2: formatRate(
               def.thresholds!.critical,
             )})}
           >

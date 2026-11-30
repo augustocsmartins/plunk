@@ -8,7 +8,7 @@ import {JWT_SECRET, PLUNK_ENABLED} from '../app/constants.js';
 import {isAllowedOrigin} from '../app/origins.js';
 import {ErrorCode, HttpException, NotAllowed, NotAuthenticated} from '../exceptions/index.js';
 import {MembershipService} from '../services/MembershipService.js';
-import {ProjectService} from '../services/ProjectService.js';
+import {WorkspaceService} from '../services/WorkspaceService.js';
 import {UserService} from '../services/UserService.js';
 
 /**
@@ -106,7 +106,7 @@ export function parseJwt(request: Request): string {
 
 /**
  * Middleware to require public API key authentication (for /v1/track endpoint only)
- * Validates that the request has a valid public key and sets the project
+ * Validates that the request has a valid public key and sets the workspace
  * @param req
  * @param res
  * @param next
@@ -136,10 +136,10 @@ export const requirePublicKey = async (req: Request, res: Response, next: NextFu
       throw new HttpException(401, 'API key is required in Authorization header', ErrorCode.MISSING_AUTH);
     }
 
-    // Look up project by public key only
-    const project = await ProjectService.public(apiKey);
+    // Look up workspace by public key only
+    const workspace = await WorkspaceService.public(apiKey);
 
-    if (!project) {
+    if (!workspace) {
       throw new HttpException(
         401,
         'Invalid public API key. Ensure you are using a public key (pk_*) for this endpoint.',
@@ -147,22 +147,22 @@ export const requirePublicKey = async (req: Request, res: Response, next: NextFu
       );
     }
 
-    // Set auth response with project ID (before disabled check so it's available for logging)
+    // Set auth response with workspace ID (before disabled check so it's available for logging)
     res.locals.auth = {
       type: 'apiKey',
-      projectId: project.id,
+      workspaceId: workspace.id,
     };
 
-    // Check if project is disabled - block write operations
-    if (project.disabled) {
+    // Check if workspace is disabled - block write operations
+    if (workspace.disabled) {
       const method = req.method.toUpperCase();
       const isWriteOperation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
       if (isWriteOperation) {
         throw new HttpException(
           403,
-          'This project has been disabled. Please contact support for assistance.',
-          ErrorCode.PROJECT_DISABLED,
+          'This workspace has been disabled. Please contact support for assistance.',
+          ErrorCode.WORKSPACE_DISABLED,
         );
       }
     }
@@ -175,7 +175,7 @@ export const requirePublicKey = async (req: Request, res: Response, next: NextFu
 
 /**
  * Middleware to require secret API key authentication
- * Validates that the request has a valid secret key and sets the project
+ * Validates that the request has a valid secret key and sets the workspace
  * @param req
  * @param res
  * @param next
@@ -205,10 +205,10 @@ export const requireSecretKey = async (req: Request, res: Response, next: NextFu
       throw new HttpException(401, 'API key is required in Authorization header', ErrorCode.MISSING_AUTH);
     }
 
-    // Look up project by secret key only
-    const project = await ProjectService.secret(apiKey);
+    // Look up workspace by secret key only
+    const workspace = await WorkspaceService.secret(apiKey);
 
-    if (!project) {
+    if (!workspace) {
       throw new HttpException(
         401,
         'Invalid secret API key. This endpoint requires a secret key (sk_*), not a public key.',
@@ -216,22 +216,22 @@ export const requireSecretKey = async (req: Request, res: Response, next: NextFu
       );
     }
 
-    // Set auth response with project ID (before disabled check so it's available for logging)
+    // Set auth response with workspace ID (before disabled check so it's available for logging)
     res.locals.auth = {
       type: 'apiKey',
-      projectId: project.id,
+      workspaceId: workspace.id,
     };
 
-    // Check if project is disabled - block write operations
-    if (project.disabled) {
+    // Check if workspace is disabled - block write operations
+    if (workspace.disabled) {
       const method = req.method.toUpperCase();
       const isWriteOperation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
       if (isWriteOperation) {
         throw new HttpException(
           403,
-          'This project has been disabled. Please contact support for assistance.',
-          ErrorCode.PROJECT_DISABLED,
+          'This workspace has been disabled. Please contact support for assistance.',
+          ErrorCode.WORKSPACE_DISABLED,
         );
       }
     }
@@ -244,8 +244,8 @@ export const requireSecretKey = async (req: Request, res: Response, next: NextFu
 
 /**
  * Middleware to require authentication - supports both JWT and secret API key
- * For JWT: requires X-Project-Id header and validates user has access to the project
- * For API key: only accepts secret keys (sk_*), derives project from the key
+ * For JWT: requires X-Workspace-Id header and validates user has access to the workspace
+ * For API key: only accepts secret keys (sk_*), derives workspace from the key
  * @param req
  * @param res
  * @param next
@@ -272,10 +272,10 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       if (!apiKey) {
         throw new HttpException(401, 'API key is required in Authorization header', ErrorCode.MISSING_AUTH);
       }
-      // Look up project by secret key only (public keys not allowed)
-      const project = await ProjectService.secret(apiKey);
+      // Look up workspace by secret key only (public keys not allowed)
+      const workspace = await WorkspaceService.secret(apiKey);
 
-      if (!project) {
+      if (!workspace) {
         throw new HttpException(
           401,
           'Invalid secret API key. This endpoint requires a secret key (sk_*), not a public key.',
@@ -283,22 +283,22 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
         );
       }
 
-      // Set auth response with project ID (before disabled check so it's available for logging)
+      // Set auth response with workspace ID (before disabled check so it's available for logging)
       res.locals.auth = {
         type: 'apiKey',
-        projectId: project.id,
+        workspaceId: workspace.id,
       } as AuthResponse;
 
-      // Check if project is disabled - block write operations
-      if (project.disabled) {
+      // Check if workspace is disabled - block write operations
+      if (workspace.disabled) {
         const method = req.method.toUpperCase();
         const isWriteOperation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
         if (isWriteOperation) {
           throw new HttpException(
             403,
-            'This project has been disabled. Please contact support for assistance.',
-            ErrorCode.PROJECT_DISABLED,
+            'This workspace has been disabled. Please contact support for assistance.',
+            ErrorCode.WORKSPACE_DISABLED,
           );
         }
       }
@@ -309,40 +309,40 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
     // Otherwise, use JWT authentication
     const userId = parseJwt(req);
 
-    // Get project ID from header (required for JWT auth)
-    const projectId = req.headers['x-project-id'] as string | undefined;
+    // Get workspace ID from header (required for JWT auth)
+    const workspaceId = req.headers['x-workspace-id'] as string | undefined;
 
-    if (!projectId) {
-      throw new HttpException(400, 'Project ID is required in X-Project-Id header', ErrorCode.BAD_REQUEST);
+    if (!workspaceId) {
+      throw new HttpException(400, 'Workspace ID is required in X-Workspace-Id header', ErrorCode.BAD_REQUEST);
     }
 
-    // Verify user has access to this project and get project status
-    const [membership, project] = await Promise.all([
-      MembershipService.getMembership(userId, projectId),
-      ProjectService.id(projectId),
+    // Verify user has access to this workspace and get workspace status
+    const [membership, workspace] = await Promise.all([
+      MembershipService.getMembership(userId, workspaceId),
+      WorkspaceService.id(workspaceId),
     ]);
 
     if (!membership) {
-      throw new HttpException(403, 'You do not have access to this project', ErrorCode.PROJECT_ACCESS_DENIED);
+      throw new HttpException(403, 'You do not have access to this workspace', ErrorCode.WORKSPACE_ACCESS_DENIED);
     }
 
-    // Set auth response with project ID (before disabled check so it's available for logging)
+    // Set auth response with workspace ID (before disabled check so it's available for logging)
     res.locals.auth = {
       type: 'jwt',
       userId,
-      projectId,
+      workspaceId,
     };
 
-    // Check if project is disabled - block write operations
-    if (project?.disabled) {
+    // Check if workspace is disabled - block write operations
+    if (workspace?.disabled) {
       const method = req.method.toUpperCase();
       const isWriteOperation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
       if (isWriteOperation) {
         throw new HttpException(
           403,
-          'This project has been disabled. Please contact support for assistance.',
-          ErrorCode.PROJECT_DISABLED,
+          'This workspace has been disabled. Please contact support for assistance.',
+          ErrorCode.WORKSPACE_DISABLED,
         );
       }
     }
@@ -355,7 +355,7 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
 
 /**
  * Middleware to require email verification
- * Must be used AFTER isAuthenticated or requireProjectAccess
+ * Must be used AFTER isAuthenticated or requireWorkspaceAccess
  * @param req
  * @param res
  * @param next

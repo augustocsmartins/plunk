@@ -196,7 +196,9 @@ services:
       PLUNK_FROM_ADDRESS: ${PLUNK_FROM_ADDRESS:-}
 
       # Security
-      AUTO_PROJECT_DISABLE: ${AUTO_PROJECT_DISABLE:-false}
+      # One proxy (the bundled nginx) sits in front of the API; raise it for each extra proxy
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      AUTO_WORKSPACE_DISABLE: ${AUTO_WORKSPACE_DISABLE:-false}
 
       # Self-hosting user management (documented in .env.self-host.example
       # and read by apps/api/src/app/constants.ts at import time)

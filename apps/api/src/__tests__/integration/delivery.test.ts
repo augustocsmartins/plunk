@@ -21,7 +21,7 @@ vi.mock('../../services/SESService.js', () => ({
 const prisma = getPrismaClient();
 const HOUR = 60 * 60 * 1000;
 
-let projectId: string;
+let workspaceId: string;
 let from: string;
 let templateId: string;
 
@@ -29,7 +29,7 @@ let templateId: string;
 function send(body: Record<string, unknown>): Promise<{emails: SendEmailResult[]}> {
   return new Promise((resolve, reject) => {
     const res = {
-      locals: {auth: {type: 'secret', projectId}},
+      locals: {auth: {type: 'secret', workspaceId}},
       status: () => res,
       json: (payload: {data: {emails: SendEmailResult[]}}) => resolve(payload.data),
     } as unknown as Response;
@@ -44,7 +44,7 @@ const sendTemplate = (to: string, delivery?: Record<string, unknown>, extra: Rec
 
 const inHours = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
 
-const emailsTo = (address: string) => prisma.email.findMany({where: {projectId, contact: {email: address}}});
+const emailsTo = (address: string) => prisma.email.findMany({where: {workspaceId, contact: {email: address}}});
 
 /**
  * `delivery` on POST /v1/send, end to end: the handler, the claim table, the email processor
@@ -52,14 +52,14 @@ const emailsTo = (address: string) => prisma.email.findMany({where: {projectId, 
  */
 describe('Transactional delivery', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
-    const domain = `p${project.id.slice(0, 8)}.plunk.test`;
-    await factories.createDomain({projectId, domain});
+    const domain = `p${workspace.id.slice(0, 8)}.plunk.test`;
+    await factories.createDomain({workspaceId, domain});
     from = `hello@${domain}`;
 
-    const template = await factories.createTemplate({projectId, from, type: TemplateType.TRANSACTIONAL});
+    const template = await factories.createTemplate({workspaceId, from, type: TemplateType.TRANSACTIONAL});
     templateId = template.id;
   });
 
@@ -78,18 +78,18 @@ describe('Transactional delivery', () => {
 
     it('writes nothing for a throttled recipient, not even the contact data', async () => {
       await sendTemplate('ana@acme.test', {throttle: '24h'}, {data: {plan: 'free'}});
-      const before = await prisma.contact.findFirstOrThrow({where: {projectId, email: 'ana@acme.test'}});
+      const before = await prisma.contact.findFirstOrThrow({where: {workspaceId, email: 'ana@acme.test'}});
 
       await sendTemplate('ana@acme.test', {throttle: '24h'}, {data: {plan: 'pro'}});
 
-      const after = await prisma.contact.findFirstOrThrow({where: {projectId, email: 'ana@acme.test'}});
+      const after = await prisma.contact.findFirstOrThrow({where: {workspaceId, email: 'ana@acme.test'}});
       expect(after.updatedAt).toEqual(before.updatedAt);
       expect(after.data).toEqual(before.data);
     });
 
     it('sends again once the window has run out', async () => {
       await sendTemplate('ana@acme.test', {throttle: '24h'});
-      await prisma.throttleClaim.updateMany({where: {projectId}, data: {expiresAt: new Date(Date.now() - 1000)}});
+      await prisma.throttleClaim.updateMany({where: {workspaceId}, data: {expiresAt: new Date(Date.now() - 1000)}});
 
       const again = await sendTemplate('ana@acme.test', {throttle: '24h'});
 
@@ -111,8 +111,8 @@ describe('Transactional delivery', () => {
       expect([orgA.emails[0]!.status, orgB.emails[0]!.status]).toEqual(['queued', 'queued']);
     });
 
-    it('holds a project-scoped notification for every recipient', async () => {
-      const result = await sendTemplate('ana@acme.test', {throttle: {window: '24h', scope: 'project'}}, {
+    it('holds a workspace-scoped notification for every recipient', async () => {
+      const result = await sendTemplate('ana@acme.test', {throttle: {window: '24h', scope: 'workspace'}}, {
         to: ['ana@acme.test', 'tom@acme.test'],
       });
 
@@ -120,7 +120,7 @@ describe('Transactional delivery', () => {
     });
 
     it('lets exactly one of several concurrent sends through', async () => {
-      await factories.createContact({projectId, email: 'ana@acme.test', subscribed: true});
+      await factories.createContact({workspaceId, email: 'ana@acme.test', subscribed: true});
 
       const results = await Promise.all(Array.from({length: 5}, () => sendTemplate('ana@acme.test', {throttle: '24h'})));
 
@@ -130,34 +130,34 @@ describe('Transactional delivery', () => {
     });
 
     it('releases the claim when the send is refused', async () => {
-      const marketing = await factories.createTemplate({projectId, from, type: TemplateType.MARKETING});
-      await factories.createContact({projectId, email: 'ana@acme.test', subscribed: false});
+      const marketing = await factories.createTemplate({workspaceId, from, type: TemplateType.MARKETING});
+      await factories.createContact({workspaceId, email: 'ana@acme.test', subscribed: false});
 
       await expect(
         send({to: 'ana@acme.test', template: marketing.id, from, delivery: {throttle: '24h'}}),
       ).rejects.toBeInstanceOf(HttpException);
 
-      expect(await prisma.throttleClaim.count({where: {projectId}})).toBe(0);
+      expect(await prisma.throttleClaim.count({where: {workspaceId}})).toBe(0);
     });
 
     it('measures the window from the actual send', async () => {
       const {emails} = await sendTemplate('ana@acme.test', {throttle: '1h'});
       // Pretend the email sat in the queue for a while before going out
-      await prisma.throttleClaim.updateMany({where: {projectId}, data: {expiresAt: new Date(Date.now() + 60 * 1000)}});
+      await prisma.throttleClaim.updateMany({where: {workspaceId}, data: {expiresAt: new Date(Date.now() + 60 * 1000)}});
 
       await processEmailJob(emails[0]!.email!);
 
-      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {projectId}});
+      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {workspaceId}});
       expect(claim.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 59 * 60 * 1000);
     });
 
     it('releases the claim when the email fails before sending', async () => {
       const {emails} = await sendTemplate('ana@acme.test', {throttle: '24h'});
-      await prisma.project.update({where: {id: projectId}, data: {disabled: true}});
+      await prisma.workspace.update({where: {id: workspaceId}, data: {disabled: true}});
 
       await processEmailJob(emails[0]!.email!);
 
-      expect(await prisma.throttleClaim.count({where: {projectId}})).toBe(0);
+      expect(await prisma.throttleClaim.count({where: {workspaceId}})).toBe(0);
     });
   });
 
@@ -192,7 +192,7 @@ describe('Transactional delivery', () => {
       const {emails} = await sendTemplate('ana@acme.test', {at: inHours(2)});
       const id = emails[0]!.email!;
 
-      const cancelled = await EmailService.cancelScheduled(projectId, id);
+      const cancelled = await EmailService.cancelScheduled(workspaceId, id);
       expect(cancelled.status).toBe(EmailStatus.CANCELLED);
       expect(await emailQueue.getJob(`email-${id}`)).toBeUndefined();
 
@@ -205,11 +205,11 @@ describe('Transactional delivery', () => {
       const {emails} = await sendTemplate('ana@acme.test');
       const id = emails[0]!.email!;
 
-      await expect(EmailService.cancelScheduled(projectId, id)).rejects.toMatchObject({
+      await expect(EmailService.cancelScheduled(workspaceId, id)).rejects.toMatchObject({
         code: 409,
         errorCode: ErrorCode.EMAIL_NOT_SCHEDULED,
       });
-      await expect(EmailService.reschedule(projectId, id, new Date(Date.now() + HOUR))).rejects.toMatchObject({
+      await expect(EmailService.reschedule(workspaceId, id, new Date(Date.now() + HOUR))).rejects.toMatchObject({
         code: 409,
       });
     });
@@ -219,7 +219,7 @@ describe('Transactional delivery', () => {
       const id = emails[0]!.email!;
       const later = new Date(Date.now() + 5 * HOUR);
 
-      const moved = await EmailService.reschedule(projectId, id, later);
+      const moved = await EmailService.reschedule(workspaceId, id, later);
 
       expect(moved.scheduledFor?.getTime()).toBe(later.getTime());
       const job = await emailQueue.getJob(`email-${id}`);
@@ -227,12 +227,12 @@ describe('Transactional delivery', () => {
     });
 
     it('cancels an email whose marketing template the contact unsubscribed from while it waited', async () => {
-      const marketing = await factories.createTemplate({projectId, from, type: TemplateType.MARKETING});
-      await factories.createContact({projectId, email: 'ana@acme.test', subscribed: true});
+      const marketing = await factories.createTemplate({workspaceId, from, type: TemplateType.MARKETING});
+      await factories.createContact({workspaceId, email: 'ana@acme.test', subscribed: true});
       const {emails} = await send({to: 'ana@acme.test', template: marketing.id, from, delivery: {at: inHours(1)}});
       const id = emails[0]!.email!;
 
-      await prisma.contact.updateMany({where: {projectId}, data: {subscribed: false}});
+      await prisma.contact.updateMany({where: {workspaceId}, data: {subscribed: false}});
       await prisma.email.update({where: {id}, data: {scheduledFor: new Date(Date.now() - 1000)}});
       await processEmailJob(id);
 
@@ -251,25 +251,25 @@ describe('Transactional delivery', () => {
       expect(await emailQueue.getJob(`email-sweep-${id}`)).toBeDefined();
     });
 
-    it('is cancelled, with its claim released, when the project is disabled', async () => {
+    it('is cancelled, with its claim released, when the workspace is disabled', async () => {
       const {emails} = await sendTemplate('ana@acme.test', {at: inHours(2), throttle: '24h'});
 
-      await QueueService.cancelAllProjectJobs(projectId);
+      await QueueService.cancelAllWorkspaceJobs(workspaceId);
 
       const email = await prisma.email.findUniqueOrThrow({where: {id: emails[0]!.email!}});
       expect(email.status).toBe(EmailStatus.CANCELLED);
-      expect(await prisma.throttleClaim.count({where: {projectId}})).toBe(0);
+      expect(await prisma.throttleClaim.count({where: {workspaceId}})).toBe(0);
     });
 
     it('does not count a cancelled email towards usage', async () => {
       const {emails} = await sendTemplate('ana@acme.test', {at: inHours(2)});
-      await BillingLimitService.invalidateCache(projectId);
-      const before = await BillingLimitService.getUsage(projectId, EmailSourceType.TRANSACTIONAL);
+      await BillingLimitService.invalidateCache(workspaceId);
+      const before = await BillingLimitService.getUsage(workspaceId, EmailSourceType.TRANSACTIONAL);
 
-      await EmailService.cancelScheduled(projectId, emails[0]!.email!);
-      await BillingLimitService.invalidateCache(projectId);
+      await EmailService.cancelScheduled(workspaceId, emails[0]!.email!);
+      await BillingLimitService.invalidateCache(workspaceId);
 
-      expect(await BillingLimitService.getUsage(projectId, EmailSourceType.TRANSACTIONAL)).toBe(before - 1);
+      expect(await BillingLimitService.getUsage(workspaceId, EmailSourceType.TRANSACTIONAL)).toBe(before - 1);
     });
   });
 
@@ -279,11 +279,11 @@ describe('Transactional delivery', () => {
     for (let i = 0; i < 3; i++) {
       const scheduled = await sendTemplate(`queue${i}@acme.test`, {at: inHours(2)});
       if (i === 0) {
-        await EmailService.cancelScheduled(projectId, scheduled.emails[0]!.email!);
+        await EmailService.cancelScheduled(workspaceId, scheduled.emails[0]!.email!);
       }
     }
 
-    const status = await SecurityService.getSecurityStatus(projectId);
+    const status = await SecurityService.getSecurityStatus(workspaceId);
 
     expect(status.sevenDay.total).toBe(1);
     expect(status.sevenDay.bounces).toBe(1);
@@ -299,7 +299,7 @@ describe('Transactional delivery', () => {
       const statuses = results.map(r => r.emails[0]!.status);
       expect(statuses).toEqual(['scheduled', 'throttled', 'throttled', 'throttled', 'throttled']);
 
-      await EmailService.cancelScheduled(projectId, results[0]!.emails[0]!.email!);
+      await EmailService.cancelScheduled(workspaceId, results[0]!.emails[0]!.email!);
 
       const afterCancel = await sendTemplate('ana@acme.test', {throttle: '24h'});
       expect(afterCancel.emails[0]!.status).toBe('queued');
@@ -309,9 +309,9 @@ describe('Transactional delivery', () => {
       const {emails} = await sendTemplate('ana@acme.test', {at: inHours(1), throttle: '1h'});
       const later = new Date(Date.now() + 10 * HOUR);
 
-      await EmailService.reschedule(projectId, emails[0]!.email!, later);
+      await EmailService.reschedule(workspaceId, emails[0]!.email!, later);
 
-      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {projectId}});
+      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {workspaceId}});
       expect(claim.expiresAt!.getTime()).toBe(later.getTime() + HOUR);
     });
   });

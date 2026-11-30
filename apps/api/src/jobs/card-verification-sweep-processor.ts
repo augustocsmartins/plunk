@@ -2,16 +2,16 @@
  * Background Job: Card Verification Sweep
  *
  * Card verification is only a control if it always reaches a verdict. Several things can
- * strand a project short of one: the worker being down when the job is enqueued, Redis losing
+ * strand a workspace short of one: the worker being down when the job is enqueued, Redis losing
  * it, the job exhausting its retries during a Stripe outage, or a verdict that needed a human
- * and never got one. In every case the project stays enabled and sending, which is precisely
+ * and never got one. In every case the workspace stays enabled and sending, which is precisely
  * the state the verification exists to prevent — and nothing else in the system notices,
  * because the status column is otherwise only ever written.
  *
  * This sweep is what makes the mechanism fail loudly instead of silently. It retries what can
  * be retried and escalates the rest.
  *
- * It deliberately does NOT disable stale projects on its own. Everything it sees is equally
+ * It deliberately does NOT disable stale workspaces on its own. Everything it sees is equally
  * consistent with a Stripe or Redis outage, so auto-disabling would take out paying customers
  * during exactly the incidents that produce the backlog. Recovery is automatic; judgment is
  * escalated.
@@ -33,14 +33,14 @@ import {NtfyService} from '../services/NtfyService.js';
 import {cardVerificationSweepQueue, QueueService} from '../services/QueueService.js';
 
 /**
- * How long a project may sit without a verdict before the sweep intervenes. Comfortably past
+ * How long a workspace may sit without a verdict before the sweep intervenes. Comfortably past
  * the verification job's own retry budget (4 attempts over ~70s), so a job still working
  * through its backoff is never double-enqueued.
  */
 const STALE_AFTER_MS = 30 * 60 * 1000;
 
 /**
- * Retries spent before a project is escalated instead. Bounded because some causes never
+ * Retries spent before a workspace is escalated instead. Bounded because some causes never
  * resolve on their own — a customer with no default payment method would otherwise be retried
  * forever, and resetting the clock each time means it would never age into escalation either.
  */
@@ -49,7 +49,7 @@ const MAX_RETRIES = 5;
 /** Bounded so one sweep cannot fan out into hundreds of Stripe calls. */
 const BATCH_SIZE = 100;
 
-/** How long a project may stay paused for its card before its subscription is cancelled. */
+/** How long a workspace may stay paused for its card before its subscription is cancelled. */
 const ABANDON_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 async function processSweep(
@@ -62,15 +62,15 @@ async function processSweep(
   const now = Date.now();
   const cancelled = await cancelAbandoned(now);
 
-  const stale = await prisma.project.findMany({
+  const stale = await prisma.workspace.findMany({
     where: {
       // PENDING covers the stalled paths; an unpaused REQUIRES_ACTION is one this sweep parked
       // earlier. A REQUIRES_ACTION verdict from the job pauses sending and waits on the
-      // customer, so it is not stale. NULL is excluded on purpose — that is how every project
+      // customer, so it is not stale. NULL is excluded on purpose — that is how every workspace
       // predating this feature looks, and they must not be swept.
       OR: [{cardVerification: 'PENDING'}, {cardVerification: 'REQUIRES_ACTION', disabled: false}],
       cardVerificationAt: {lt: new Date(now - STALE_AFTER_MS)},
-      // Past the retry budget means escalation already fired. The project stays visible in
+      // Past the retry budget means escalation already fired. The workspace stays visible in
       // this state for a support query, but must not alert on every sweep forever.
       cardVerificationAttempts: {lte: MAX_RETRIES},
     },
@@ -93,30 +93,30 @@ async function processSweep(
     return {retried: 0, escalated: 0, cancelled};
   }
 
-  signale.warn(`[CARD-VERIFICATION-SWEEP] ${stale.length} project(s) without a verification verdict`);
+  signale.warn(`[CARD-VERIFICATION-SWEEP] ${stale.length} workspace(s) without a verification verdict`);
 
   let retried = 0;
   let escalated = 0;
 
-  for (const project of stale) {
-    const stalledForMs = now - (project.cardVerificationAt?.getTime() ?? now);
+  for (const workspace of stale) {
+    const stalledForMs = now - (workspace.cardVerificationAt?.getTime() ?? now);
 
     // REQUIRES_ACTION already carries an issuer verdict — an SCA challenge, a soft decline, or
     // a payment method we cannot test. Re-charging resolves none of those, so it only escalates.
     const retryable =
-      project.cardVerification === 'PENDING' &&
-      project.customer &&
-      project.cardVerificationSession &&
-      project.cardVerificationAttempts < MAX_RETRIES;
+      workspace.cardVerification === 'PENDING' &&
+      workspace.customer &&
+      workspace.cardVerificationSession &&
+      workspace.cardVerificationAttempts < MAX_RETRIES;
 
     if (retryable) {
       const requeued = await requeueVerification(
-        project.id,
-        project.customer as string,
-        project.subscription,
-        project.cardVerificationSession as string,
-        project.cardVerificationPaymentMethod,
-        project.cardVerificationAttempts,
+        workspace.id,
+        workspace.customer as string,
+        workspace.subscription,
+        workspace.cardVerificationSession as string,
+        workspace.cardVerificationPaymentMethod,
+        workspace.cardVerificationAttempts,
       );
 
       if (requeued) {
@@ -126,17 +126,17 @@ async function processSweep(
     }
 
     await NtfyService.notifyCardVerificationStalled(
-      project.name,
-      project.id,
-      project.cardVerification ?? 'UNKNOWN',
+      workspace.name,
+      workspace.id,
+      workspace.cardVerification ?? 'UNKNOWN',
       Math.round(stalledForMs / 60000),
-      project.cardVerificationAttempts >= MAX_RETRIES,
+      workspace.cardVerificationAttempts >= MAX_RETRIES,
     );
 
     // Park it past the retry budget so this alert fires once rather than every sweep. The row
     // keeps the state, so `cardVerification = 'REQUIRES_ACTION'` remains the support query.
-    await prisma.project.update({
-      where: {id: project.id},
+    await prisma.workspace.update({
+      where: {id: workspace.id},
       data: {
         cardVerification: 'REQUIRES_ACTION',
         cardVerificationAttempts: MAX_RETRIES + 1,
@@ -153,11 +153,11 @@ async function processSweep(
 }
 
 /**
- * Cancel subscriptions on projects that have stayed paused for their card past the grace
- * period. Clearing `subscription` takes the project out of this query on the next run.
+ * Cancel subscriptions on workspaces that have stayed paused for their card past the grace
+ * period. Clearing `subscription` takes the workspace out of this query on the next run.
  */
 async function cancelAbandoned(now: number): Promise<number> {
-  const abandoned = await prisma.project.findMany({
+  const abandoned = await prisma.workspace.findMany({
     where: {
       cardVerification: {in: ['FAILED', 'REQUIRES_ACTION']},
       cardVerificationAt: {lt: new Date(now - ABANDON_AFTER_MS)},
@@ -169,8 +169,8 @@ async function cancelAbandoned(now: number): Promise<number> {
     take: BATCH_SIZE,
   });
 
-  for (const project of abandoned) {
-    await CardVerificationService.cancelAbandonedSubscription(project.subscription as string, project.id);
+  for (const workspace of abandoned) {
+    await CardVerificationService.cancelAbandonedSubscription(workspace.subscription as string, workspace.id);
   }
 
   return abandoned.length;
@@ -187,7 +187,7 @@ async function cancelAbandoned(now: number): Promise<number> {
  * succeeded but we failed to record it.
  */
 async function requeueVerification(
-  projectId: string,
+  workspaceId: string,
   customerId: string,
   subscriptionId: string | null,
   attemptKey: string,
@@ -210,14 +210,14 @@ async function requeueVerification(
     } else if (subscriptionId) {
       currency = (await stripe.subscriptions.retrieve(subscriptionId)).currency;
     } else {
-      // A card-change attempt on a project whose subscription has since gone has nothing
+      // A card-change attempt on a workspace whose subscription has since gone has nothing
       // left to verify; escalating it is the right outcome.
       return false;
     }
 
     await QueueService.queueCardVerification(
       {
-        projectId,
+        workspaceId,
         customerId,
         currency,
         attemptKey,
@@ -232,16 +232,16 @@ async function requeueVerification(
     );
 
     // Spend the attempt and reset the clock, giving this try room to finish before the next
-    // sweep considers the project stale again.
-    await prisma.project.update({
-      where: {id: projectId},
+    // sweep considers the workspace stale again.
+    await prisma.workspace.update({
+      where: {id: workspaceId},
       data: {cardVerificationAttempts: attemptsSoFar + 1, cardVerificationAt: new Date()},
     });
 
-    signale.info(`[CARD-VERIFICATION-SWEEP] Re-queued verification for project ${projectId}`);
+    signale.info(`[CARD-VERIFICATION-SWEEP] Re-queued verification for workspace ${workspaceId}`);
     return true;
   } catch (error) {
-    signale.error(`[CARD-VERIFICATION-SWEEP] Failed to re-queue verification for project ${projectId}:`, error);
+    signale.error(`[CARD-VERIFICATION-SWEEP] Failed to re-queue verification for workspace ${workspaceId}:`, error);
     return false;
   }
 }
@@ -249,7 +249,7 @@ async function requeueVerification(
 export function createCardVerificationSweepWorker(): Worker<CardVerificationSweepJobData> {
   const worker = new Worker<CardVerificationSweepJobData>(cardVerificationSweepQueue.name, processSweep, {
     connection: cardVerificationSweepQueue.opts.connection,
-    concurrency: 1, // One sweep at a time, so two runs cannot re-queue the same project
+    concurrency: 1, // One sweep at a time, so two runs cannot re-queue the same workspace
   });
 
   worker.on('completed', job => {

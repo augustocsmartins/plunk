@@ -10,7 +10,7 @@ import {WorkflowExecutionService} from './WorkflowExecutionService.js';
 
 type EntryWorkflow = Pick<
   Workflow,
-  'id' | 'projectId' | 'allowReentry' | 'throttleWindowSeconds' | 'throttleKey'
+  'id' | 'workspaceId' | 'allowReentry' | 'throttleWindowSeconds' | 'throttleKey'
 >;
 
 export type EntryResult = {entered: true; execution: WorkflowExecution} | {entered: false; refusal: WorkflowEntryRefusal};
@@ -58,7 +58,7 @@ export class WorkflowEntryService {
       }
     } else if (this.isThrottled(workflow)) {
       const keyValue = await this.resolveKey(workflow.throttleKey, contactId, context);
-      const identity = ThrottleService.workflowIdentity(workflow.projectId, workflow.id, keyValue, contactId);
+      const identity = ThrottleService.workflowIdentity(workflow.workspaceId, workflow.id, keyValue, contactId);
 
       // Read-only first: a hot event that is held writes nothing
       const held = await ThrottleService.heldUntil(identity);

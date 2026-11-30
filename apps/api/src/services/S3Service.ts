@@ -119,7 +119,7 @@ interface UploadFileParams {
   file: Buffer;
   filename: string;
   contentType: string;
-  projectId: string;
+  workspaceId: string;
 }
 
 interface UploadFileResult {
@@ -135,13 +135,13 @@ export async function uploadFile(params: UploadFileParams): Promise<UploadFileRe
     throw new Error('S3 is not enabled');
   }
 
-  const {file, filename, contentType, projectId} = params;
+  const {file, filename, contentType, workspaceId} = params;
 
   // Generate a unique key for the file
   const timestamp = Date.now();
   const randomString = crypto.randomBytes(8).toString('hex');
   const extension = filename.split('.').pop();
-  const key = `${KEY_PREFIX}${projectId}/${timestamp}-${randomString}.${extension}`;
+  const key = `${KEY_PREFIX}${workspaceId}/${timestamp}-${randomString}.${extension}`;
 
   // Upload to S3/Minio
   await s3Client.send(

@@ -61,26 +61,26 @@ describe('loadConfig', () => {
   });
 });
 
-describe('loadConfig with several projects', () => {
-  it('reads PLUNK_API_KEY_<NAME> keys into named projects', () => {
+describe('loadConfig with several workspaces', () => {
+  it('reads PLUNK_API_KEY_<NAME> keys into named workspaces', () => {
     const config = loadConfig({PLUNK_API_KEY_ACME: 'sk_a', PLUNK_API_KEY_BETA_EU: 'sk_b'}, []);
 
-    expect(config.projects).toEqual({acme: {apiKey: 'sk_a'}, beta_eu: {apiKey: 'sk_b'}});
+    expect(config.workspaces).toEqual({acme: {apiKey: 'sk_a'}, beta_eu: {apiKey: 'sk_b'}});
     expect(config.apiKey).toBeUndefined();
   });
 
-  it('pairs PLUNK_PUBLIC_KEY_<NAME> with the matching project', () => {
+  it('pairs PLUNK_PUBLIC_KEY_<NAME> with the matching workspace', () => {
     const config = loadConfig({PLUNK_API_KEY_ACME: 'sk_a', PLUNK_PUBLIC_KEY_ACME: 'pk_a'}, []);
 
-    expect(config.projects).toEqual({acme: {apiKey: 'sk_a', publicKey: 'pk_a'}});
+    expect(config.workspaces).toEqual({acme: {apiKey: 'sk_a', publicKey: 'pk_a'}});
   });
 
   it('ignores a bare PLUNK_API_KEY once named keys exist', () => {
     // On a self-hosted box that is the API server's own platform key — adding it
-    // as a silent extra project would expose a project nobody asked for.
+    // as a silent extra workspace would expose a workspace nobody asked for.
     const config = loadConfig({PLUNK_API_KEY: 'sk_platform', PLUNK_API_KEY_ACME: 'sk_a'}, []);
 
-    expect(config.projects).toEqual({acme: {apiKey: 'sk_a'}});
+    expect(config.workspaces).toEqual({acme: {apiKey: 'sk_a'}});
   });
 
   it('rejects PLUNK_MCP_API_KEY or PLUNK_PUBLIC_KEY alongside named keys', () => {
@@ -105,7 +105,7 @@ describe('loadConfig with several projects', () => {
   it('skips empty named keys', () => {
     const config = loadConfig({PLUNK_API_KEY: 'sk_main', PLUNK_API_KEY_ACME: '  '}, []);
 
-    expect(config.projects).toBeUndefined();
+    expect(config.workspaces).toBeUndefined();
     expect(config.apiKey).toBe('sk_main');
   });
 });

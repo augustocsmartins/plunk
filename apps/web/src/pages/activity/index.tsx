@@ -5,7 +5,7 @@ import {ActivityFeed} from '../../components/ActivityFeed';
 import {ContactFilter} from '../../components/ContactFilter';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {FilterPill} from '../../components/data-table';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t as tx} from '../../lib/i18n';
 
 const CATEGORIES = [
@@ -52,7 +52,7 @@ function resolveTypes(categories: Category[], statuses: EmailStatus[]): string |
 }
 
 export default function ActivityPage() {
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const [filters, setFilters] = useQueryStates(
     {
       type: parseAsArrayOf(parseAsStringLiteral(CATEGORIES.map(c => c.value))).withDefault([]),
@@ -85,7 +85,7 @@ export default function ActivityPage() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{tx('Activity')}</h1>
             <p className="mt-2 text-sm text-neutral-500">
-              {tx('Every email, event and workflow run in this project, newest first. Open a row for the details.')}
+              {tx('Every email, event and workflow run in this workspace, newest first. Open a row for the details.')}
             </p>
           </div>
 
@@ -115,10 +115,10 @@ export default function ActivityPage() {
           </div>
 
           <section className="overflow-clip rounded-lg border border-neutral-200 bg-white">
-            {activeProject && (
+            {activeWorkspace && (
               <ActivityFeed
-                // A different project or filter is a different feed, not an update to this one
-                key={`${activeProject.id}:${types ?? 'all'}:${filters.contact ?? ''}`}
+                // A different workspace or filter is a different feed, not an update to this one
+                key={`${activeWorkspace.id}:${types ?? 'all'}:${filters.contact ?? ''}`}
                 typeFilter={types}
                 contactId={filters.contact ?? undefined}
                 showScheduled={showScheduled}

@@ -45,7 +45,7 @@ function readSourceEmailId(req: Request): string | undefined {
 export class Contacts {
   /**
    * GET /contacts
-   * List all contacts for the authenticated project with cursor-based pagination
+   * List all contacts for the authenticated workspace with cursor-based pagination
    */
   @Get('')
   @Middleware([requireAuth, requireEmailVerified])
@@ -71,7 +71,7 @@ export class Contacts {
     const dirParam = req.query.dir as string | undefined;
     const dir = dirParam === 'asc' ? 'asc' : dirParam === 'desc' ? 'desc' : undefined;
 
-    const result = await ContactService.list(auth.projectId!, limit, cursor, search, {
+    const result = await ContactService.list(auth.workspaceId!, limit, cursor, search, {
       status,
       subscribed,
       sort,
@@ -93,7 +93,7 @@ export class Contacts {
     const auth = res.locals.auth;
 
     try {
-      return res.status(200).json(await ContactFieldService.list(auth.projectId!));
+      return res.status(200).json(await ContactFieldService.list(auth.workspaceId!));
     } catch (error) {
       signale.error('[CONTACTS] Failed to get available fields:', error);
       return res.status(500).json({
@@ -120,7 +120,7 @@ export class Contacts {
     }
 
     try {
-      const values = await ContactService.getUniqueFieldValues(auth.projectId!, field, limit);
+      const values = await ContactService.getUniqueFieldValues(auth.workspaceId!, field, limit);
 
       return res.status(200).json({
         field,
@@ -151,7 +151,7 @@ export class Contacts {
       return res.status(400).json({error: 'Contact ID is required'});
     }
 
-    const contact = await ContactService.get(auth.projectId!, contactId);
+    const contact = await ContactService.get(auth.workspaceId!, contactId);
 
     return res.status(200).json(contact);
   }
@@ -172,10 +172,10 @@ export class Contacts {
     }
 
     // Check if contact exists before upserting
-    const existingContact = await ContactService.findByEmail(auth.projectId!, email);
+    const existingContact = await ContactService.findByEmail(auth.workspaceId!, email);
     const isUpdate = !!existingContact;
 
-    const contact = await ContactService.upsert(auth.projectId!, email, data, subscribed);
+    const contact = await ContactService.upsert(auth.workspaceId!, email, data, subscribed);
 
     return res.status(isUpdate ? 200 : 201).json({
       ...contact,
@@ -202,7 +202,7 @@ export class Contacts {
       return res.status(400).json({error: 'Contact ID is required'});
     }
 
-    const contact = await ContactService.update(auth.projectId!, contactId, {email, data, subscribed});
+    const contact = await ContactService.update(auth.workspaceId!, contactId, {email, data, subscribed});
 
     return res.status(200).json(contact);
   }
@@ -222,7 +222,7 @@ export class Contacts {
       return res.status(400).json({error: 'Contact ID is required'});
     }
 
-    await ContactService.delete(auth.projectId!, contactId);
+    await ContactService.delete(auth.workspaceId!, contactId);
 
     return res.status(204).send();
   }
@@ -242,17 +242,17 @@ export class Contacts {
 
     const contact = await ContactService.getById(contactId);
 
-    // Fetch project to get language preference and the sender name the pages print
-    const project = await ContactService.getProjectByContactId(contactId);
+    // Fetch workspace to get language preference and the sender name the pages print
+    const workspace = await ContactService.getWorkspaceByContactId(contactId);
 
-    // A contact always belongs to a project, so this only happens if the contact was deleted
+    // A contact always belongs to a workspace, so this only happens if the contact was deleted
     // between the two lookups. Report it as gone rather than rendering a sentence with an empty
     // sender ("emails from  at ...").
-    if (!project) {
+    if (!workspace) {
       throw new HttpException(404, 'Contact not found');
     }
 
-    // Get contact-level locale (overrides project language)
+    // Get contact-level locale (overrides workspace language)
     const contactLocale =
       contact.data &&
       typeof contact.data === 'object' &&
@@ -272,8 +272,8 @@ export class Contacts {
       // Names the sender inside the hosted pages' copy, so a recipient can see who they are
       // opting out of before they act. Already printed in the footer of every marketing email
       // this contact received, so it discloses nothing the link holder has not seen.
-      projectName: project.name,
-      language: contactLocale || project.language || 'en',
+      workspaceName: workspace.name,
+      language: contactLocale || workspace.language || 'en',
     });
   }
 
@@ -362,7 +362,7 @@ export class Contacts {
 
   /**
    * POST /contacts/lookup
-   * Bulk-check which emails already exist in the project (max 500)
+   * Bulk-check which emails already exist in the workspace (max 500)
    */
   @Post('lookup')
   @Middleware([requireAuth, requireEmailVerified])
@@ -379,7 +379,7 @@ export class Contacts {
       return res.status(400).json({error: 'Maximum 500 emails per lookup'});
     }
 
-    const result = await ContactService.lookup(auth.projectId!, emails);
+    const result = await ContactService.lookup(auth.workspaceId!, emails);
 
     return res.status(200).json(result);
   }
@@ -404,7 +404,7 @@ export class Contacts {
       const filename = req.file.originalname;
 
       // Queue import job
-      const job = await QueueService.queueImport(auth.projectId!, csvData, filename);
+      const job = await QueueService.queueImport(auth.workspaceId!, csvData, filename);
 
       return res.status(202).json({
         message: 'Import queued successfully',
@@ -434,7 +434,7 @@ export class Contacts {
     }
 
     try {
-      const status = await QueueService.getImportJobStatus(jobId, auth.projectId!);
+      const status = await QueueService.getImportJobStatus(jobId, auth.workspaceId!);
 
       if (!status) {
         return res.status(404).json({error: 'Import job not found'});
@@ -466,7 +466,7 @@ export class Contacts {
     }
 
     try {
-      const usage = await ContactService.getFieldUsage(auth.projectId!, field);
+      const usage = await ContactService.getFieldUsage(auth.workspaceId!, field);
       return res.status(200).json(usage);
     } catch (error) {
       signale.error('[CONTACTS] Failed to get field usage:', error);
@@ -493,7 +493,7 @@ export class Contacts {
     }
 
     try {
-      const result = await ContactService.deleteField(auth.projectId!, field);
+      const result = await ContactService.deleteField(auth.workspaceId!, field);
       return res.status(200).json(result);
     } catch (error) {
       signale.error('[CONTACTS] Failed to delete field:', error);
@@ -552,7 +552,7 @@ export class Contacts {
     }
 
     try {
-      const status = await QueueService.getBulkActionJobStatus(jobId, auth.projectId!);
+      const status = await QueueService.getBulkActionJobStatus(jobId, auth.workspaceId!);
 
       if (!status) {
         return res.status(404).json({error: 'Bulk action job not found'});
@@ -588,7 +588,7 @@ async function queueBulkAction(
       : {mode: 'query', filter: parsed.data.filter, excludeIds: parsed.data.excludeIds};
 
   try {
-    const job = await QueueService.queueBulkContactAction(auth.projectId!, selector, operation);
+    const job = await QueueService.queueBulkContactAction(auth.workspaceId!, selector, operation);
     return res.status(202).json({
       message: `Bulk ${operation} queued successfully`,
       jobId: job.id,

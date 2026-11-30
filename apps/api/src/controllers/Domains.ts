@@ -14,21 +14,21 @@ import {CatchAsync} from '../utils/asyncHandler.js';
 @Controller('domains')
 export class Domains {
   /**
-   * Get all domains for a project
+   * Get all domains for a workspace
    */
-  @Get('project/:projectId')
+  @Get('workspace/:workspaceId')
   @Middleware([requireAuth, requireEmailVerified])
   @CatchAsync
-  public async getProjectDomains(_req: Request, res: Response, _next: NextFunction) {
+  public async getWorkspaceDomains(_req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
 
-    const domains = await DomainService.getProjectDomains(auth.projectId!);
+    const domains = await DomainService.getWorkspaceDomains(auth.workspaceId!);
 
     return res.status(200).json(domains);
   }
 
   /**
-   * Add a new domain to a project
+   * Add a new domain to a workspace
    */
   @Post('')
   @Middleware([requireAuth, requireEmailVerified])
@@ -36,22 +36,22 @@ export class Domains {
   public async addDomain(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {domain} = DomainSchemas.create.parse(req.body);
-    const projectId = auth.projectId!;
+    const workspaceId = auth.workspaceId!;
 
-    // Require admin role for JWT users (API keys bypass — project-scoped by design)
+    // Require admin role for JWT users (API keys bypass — workspace-scoped by design)
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, projectId);
+      await MembershipService.requireAdminAccess(auth.userId!, workspaceId);
     }
 
-    // Block domain changes on disabled projects
-    const isDisabled = await SecurityService.isProjectDisabled(projectId);
+    // Block domain changes on disabled workspaces
+    const isDisabled = await SecurityService.isWorkspaceDisabled(workspaceId);
     if (isDisabled) {
       throw new NotAllowed(
-        'This project has been disabled. Please contact support for assistance.',
+        'This workspace has been disabled. Please contact support for assistance.',
       );
     }
 
-    // Block subdomains whose root domain belongs to a disabled project
+    // Block subdomains whose root domain belongs to a disabled workspace
     const rootCheck = await DomainService.checkSubdomainOfDisabledRoot(domain);
     if (rootCheck.blocked) {
       throw new NotAllowed(
@@ -59,33 +59,33 @@ export class Domains {
       );
     }
 
-    // Check if domain is already linked to another project
+    // Check if domain is already linked to another workspace
     const ownershipCheck = await DomainService.checkDomainOwnership(domain, auth.userId);
 
     if (ownershipCheck.exists) {
-      if (ownershipCheck.projectId === projectId) {
+      if (ownershipCheck.workspaceId === workspaceId) {
         return res.status(400).json({
-          error: 'This domain is already linked to this project.',
+          error: 'This domain is already linked to this workspace.',
         });
       }
 
-      // If domain exists and user is a member of that project, allow it
+      // If domain exists and user is a member of that workspace, allow it
       if (ownershipCheck.isMember) {
         return res.status(400).json({
-          error: `This domain is already linked to project "${ownershipCheck.projectName}". You are a member of that project, so you can use the domain from there.`,
+          error: `This domain is already linked to workspace "${ownershipCheck.workspaceName}". You are a member of that workspace, so you can use the domain from there.`,
         });
       }
 
       // Domain exists but user is not a member - deny access
       return res.status(403).json({
-        error: 'This domain is already linked to another project. Only members of that project can use this domain.',
+        error: 'This domain is already linked to another workspace. Only members of that workspace can use this domain.',
       });
     }
 
     try {
-      const newDomain = await DomainService.addDomain(projectId, domain);
+      const newDomain = await DomainService.addDomain(workspaceId, domain);
 
-      await redis.del(Keys.Domain.project(projectId));
+      await redis.del(Keys.Domain.workspace(workspaceId));
 
       return res.status(201).json(newDomain);
     } catch (error) {
@@ -108,7 +108,7 @@ export class Domains {
 
     const domain = await DomainService.id(id);
 
-    if (!domain || domain.projectId !== auth.projectId) {
+    if (!domain || domain.workspaceId !== auth.workspaceId) {
       throw new NotFound('Domain not found');
     }
 
@@ -116,13 +116,13 @@ export class Domains {
 
     // Invalidate cache if status changed
     await redis.del(Keys.Domain.id(id));
-    await redis.del(Keys.Domain.project(domain.projectId));
+    await redis.del(Keys.Domain.workspace(domain.workspaceId));
 
     return res.status(200).json(verificationStatus);
   }
 
   /**
-   * Remove a domain from a project
+   * Remove a domain from a workspace
    */
   @Delete(':id')
   @Middleware([requireAuth, requireEmailVerified])
@@ -133,27 +133,27 @@ export class Domains {
 
     const domain = await DomainService.id(id);
 
-    if (!domain || domain.projectId !== auth.projectId) {
+    if (!domain || domain.workspaceId !== auth.workspaceId) {
       throw new NotFound('Domain not found');
     }
 
-    // Require admin role for JWT users (API keys bypass — project-scoped by design)
+    // Require admin role for JWT users (API keys bypass — workspace-scoped by design)
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, domain.projectId);
+      await MembershipService.requireAdminAccess(auth.userId!, domain.workspaceId);
     }
 
-    // Block domain changes on disabled projects
-    const isDisabled = await SecurityService.isProjectDisabled(domain.projectId);
+    // Block domain changes on disabled workspaces
+    const isDisabled = await SecurityService.isWorkspaceDisabled(domain.workspaceId);
     if (isDisabled) {
       throw new NotAllowed(
-        'This project has been disabled. Please contact support for assistance.',
+        'This workspace has been disabled. Please contact support for assistance.',
       );
     }
 
     await DomainService.removeDomain(id);
 
     await redis.del(Keys.Domain.id(id));
-    await redis.del(Keys.Domain.project(domain.projectId));
+    await redis.del(Keys.Domain.workspace(domain.workspaceId));
 
     return res.status(200).json({success: true});
   }

@@ -195,7 +195,7 @@ export function InboundFragment() {
   );
 }
 
-/** Where the data lives, as the project's data-residency row shows it. */
+/** Where the data lives, as the workspace's data-residency row shows it. */
 function EuFragment() {
   return (
     <UICard className={'w-full max-w-xs p-4'}>

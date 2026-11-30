@@ -3,8 +3,8 @@
  *
  * Read-only on purpose. `POST /domains` and `DELETE /domains/:id` deliberately
  * skip the admin-role check when the caller authenticates with an API key
- * ("project-scoped by design"), so wrapping them would hand an agent authority
- * that a non-admin human member of the same project does not have. Listing and
+ * ("workspace-scoped by design"), so wrapping them would hand an agent authority
+ * that a non-admin human member of the same workspace does not have. Listing and
  * verification status carry none of that, and they are the half that actually
  * prevents failed sends.
  */
@@ -28,13 +28,13 @@ export function registerDomainTools(ctx: ToolContext, client: PlunkClient): void
     {
       title: 'List sender domains',
       description: [
-        '**Purpose:** List the domains registered for the project and whether each one is verified.',
+        '**Purpose:** List the domains registered for the workspace and whether each one is verified.',
         'A `from` address is only accepted if its domain appears here **and** is verified.',
         '',
         '**NOT for:** Checking whether a recipient address is deliverable — that is `plunk_verify_email`.',
         'This is about the addresses you can send *from*, not the ones you send *to*.',
         '',
-        '**Returns:** The project domains, each with `id`, `domain` and `verified`.',
+        '**Returns:** The workspace domains, each with `id`, `domain` and `verified`.',
         '',
         '**When to use:**',
         '- Before `plunk_send_email`, `plunk_create_campaign` or `plunk_create_template`, when you are',
@@ -48,11 +48,11 @@ export function registerDomainTools(ctx: ToolContext, client: PlunkClient): void
     },
     async () =>
       runTool(async () => {
-        // The route carries a `:projectId` segment that the handler ignores —
-        // it resolves the project from the API key instead. The segment still
+        // The route carries a `:workspaceId` segment that the handler ignores —
+        // it resolves the workspace from the API key instead. The segment still
         // has to be non-empty to match, so this passes a self-describing
         // placeholder rather than inventing an ID that looks real.
-        const domains = await client.request<Domain[]>({path: '/domains/project/current'});
+        const domains = await client.request<Domain[]>({path: '/domains/workspace/current'});
 
         const verified = domains.filter((entry) => entry.verified).map((entry) => entry.domain);
 

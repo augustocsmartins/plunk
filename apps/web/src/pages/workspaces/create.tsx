@@ -1,6 +1,6 @@
 import {zodResolver} from '@hookform/resolvers/zod';
-import type {Project} from '@plunk/db';
-import {ProjectSchemas} from '@plunk/shared';
+import type {Workspace} from '@plunk/db';
+import {WorkspaceSchemas} from '@plunk/shared';
 import {
   Button,
   Card,
@@ -24,20 +24,20 @@ import React, {useState} from 'react';
 import {useForm} from 'react-hook-form';
 import type {z} from 'zod';
 
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useLogout} from '../../lib/hooks/useLogout';
-import {useProjects} from '../../lib/hooks/useProject';
+import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {network} from '../../lib/network';
 import {t} from '../../lib/i18n';
 
-export default function CreateProject() {
-  const {mutate: projectsMutate} = useProjects();
-  const {setActiveProject} = useActiveProject();
+export default function CreateWorkspace() {
+  const {mutate: workspacesMutate} = useWorkspaces();
+  const {setActiveWorkspace} = useActiveWorkspace();
   const router = useRouter();
   const logout = useLogout();
 
-  const form = useForm<z.infer<typeof ProjectSchemas.create>>({
-    resolver: zodResolver(ProjectSchemas.create),
+  const form = useForm<z.infer<typeof WorkspaceSchemas.create>>({
+    resolver: zodResolver(WorkspaceSchemas.create),
     defaultValues: {
       name: '',
     },
@@ -45,21 +45,21 @@ export default function CreateProject() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function onSubmit(values: z.infer<typeof ProjectSchemas.create>) {
+  async function onSubmit(values: z.infer<typeof WorkspaceSchemas.create>) {
     try {
-      const newProject = await network.fetch<Project, typeof ProjectSchemas.create>(
+      const newWorkspace = await network.fetch<Workspace, typeof WorkspaceSchemas.create>(
         'POST',
-        '/users/@me/projects',
+        '/users/@me/workspaces',
         values,
       );
 
-      // Refresh the projects list
-      await projectsMutate();
+      // Refresh the workspaces list
+      await workspacesMutate();
 
-      // Set the newly created project as active
-      setActiveProject(newProject);
+      // Set the newly created workspace as active
+      setActiveWorkspace(newWorkspace);
 
-      // Redirect into onboarding for this project
+      // Redirect into onboarding for this workspace
       await router.push('/onboarding');
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : t('Something went wrong'));
@@ -68,9 +68,9 @@ export default function CreateProject() {
 
   return (
     <>
-      <NextSeo title={t('Create project')} />
+      <NextSeo title={t('Create workspace')} />
       {/* Same ground, lockup and card rhythm as the auth screens, so signup into first
-          project reads as one continuous surface. */}
+          workspace reads as one continuous surface. */}
       <div
         className="min-h-[100dvh] flex items-center justify-center py-12"
         style={{
@@ -99,9 +99,9 @@ export default function CreateProject() {
                 >
                   <div className="flex flex-col gap-6">
                     <div className="flex flex-col gap-1.5">
-                      <h1 className="text-2xl font-bold tracking-tight">{t('Create a project')}</h1>
+                      <h1 className="text-2xl font-bold tracking-tight">{t('Create a workspace')}</h1>
                       <p className="text-sm text-neutral-500">
-                        {t('A project keeps its own contacts, templates and campaigns. Most teams need only one.')}
+                        {t('A workspace keeps its own contacts, templates and campaigns. Most teams need only one.')}
                       </p>
                     </div>
 
@@ -110,7 +110,7 @@ export default function CreateProject() {
                       name="name"
                       render={({field}) => (
                         <FormItem>
-                          <FormLabel>{t('Project name')}</FormLabel>
+                          <FormLabel>{t('Workspace name')}</FormLabel>
                           <FormControl>
                             <Input placeholder={t('e.g. Northwind Coffee')} autoFocus {...field} />
                           </FormControl>
@@ -141,7 +141,7 @@ export default function CreateProject() {
                             {t('Creating…')}
                           </>
                         ) : (
-                          t('Create project')
+                          t('Create workspace')
                         )}
                       </Button>
                     </motion.div>
@@ -155,8 +155,8 @@ export default function CreateProject() {
             </CardContent>
           </Card>
 
-          {/* The only navigation on this page. Without a project the sidebar never renders,
-              so this is a zero-project user's sole route to their account or to signing out. */}
+          {/* The only navigation on this page. Without a workspace the sidebar never renders,
+              so this is a zero-workspace user's sole route to their account or to signing out. */}
           <div className="flex items-center justify-center gap-3 text-sm">
             <Link href="/account" className="text-neutral-500 hover:text-neutral-900 transition-colors">
               {t('Account settings')}

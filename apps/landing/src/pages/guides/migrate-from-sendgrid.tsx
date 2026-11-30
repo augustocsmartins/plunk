@@ -152,7 +152,7 @@ export default function MigrateFromSendGrid() {
             ['attachments[] {content, filename, type, content_id}', 'attachments[] {content, filename, contentType, contentId}', ''],
             ['headers', 'headers', ''],
             ['cc, bcc, send_at, categories, custom_args, asm, ip_pool_name', '(none)', 'Not supported on the send endpoint'],
-            ['tracking_settings', '(project setting)', 'Track all email, marketing only, or nothing'],
+            ['tracking_settings', '(workspace setting)', 'Track all email, marketing only, or nothing'],
           ]}
         />
         <GuideCode

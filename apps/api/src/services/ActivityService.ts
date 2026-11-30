@@ -66,7 +66,7 @@ export class ActivityService {
   };
 
   /**
-   * Get unified activity feed for a project
+   * Get unified activity feed for a workspace
    *
    * Performance: O(n log n) where n = limit
    * - Fetches up to `limit` items from 3 tables in parallel
@@ -93,7 +93,7 @@ export class ActivityService {
    * - Separate pagination per activity type
    */
   public static async getActivities(
-    projectId: string,
+    workspaceId: string,
     limit = this.DEFAULT_LIMIT,
     cursor?: string,
     types?: ActivityType[],
@@ -113,7 +113,7 @@ export class ActivityService {
     // to allow users to paginate back beyond the initial date range.
     //
     // Contact-scoped feeds are exempt from the default 30-day floor: a single contact's
-    // history is naturally bounded (not the project-wide firehose the floor guards against),
+    // history is naturally bounded (not the workspace-wide firehose the floor guards against),
     // and older contacts whose newest event predates 30 days would otherwise show an empty
     // first page with no "Load More" button to reach their history.
     const now = new Date();
@@ -138,9 +138,9 @@ export class ActivityService {
     // Fetch activities from different sources in parallel
     // Each source fetches up to fetchLimit items
     const [events, emails, workflows] = await Promise.all([
-      this.fetchEvents(projectId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
-      this.fetchEmailActivities(projectId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
-      this.fetchWorkflowActivities(projectId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
+      this.fetchEvents(workspaceId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
+      this.fetchEmailActivities(workspaceId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
+      this.fetchWorkflowActivities(workspaceId, fetchLimit, dateFilter, cursorTimestamp, cursorId, contactId, types),
     ]);
 
     // Merge all activities
@@ -173,9 +173,9 @@ export class ActivityService {
    * Kept out of the feed itself: bodies are full HTML documents, the feed repeats each
    * email once per lifecycle step, and it is polled. Only the preview reads a body.
    */
-  public static async getEmailBody(projectId: string, emailId: string): Promise<{body: string}> {
+  public static async getEmailBody(workspaceId: string, emailId: string): Promise<{body: string}> {
     const email = await prisma.email.findFirst({
-      where: {id: emailId, projectId},
+      where: {id: emailId, workspaceId},
       select: {body: true},
     });
 
@@ -187,14 +187,14 @@ export class ActivityService {
   }
 
   /**
-   * Get activity statistics for a project
+   * Get activity statistics for a workspace
    *
    * Performance: Uses Redis cache with 5-minute TTL
    * Falls back to database aggregation if cache miss
    */
-  public static async getStats(projectId: string, startDate?: Date, endDate?: Date): Promise<ActivityStats> {
+  public static async getStats(workspaceId: string, startDate?: Date, endDate?: Date): Promise<ActivityStats> {
     // Try to get from cache
-    const cacheKey = Keys.Activity.stats(projectId, startDate?.getTime() || 'all', endDate?.getTime() || 'now');
+    const cacheKey = Keys.Activity.stats(workspaceId, startDate?.getTime() || 'all', endDate?.getTime() || 'now');
 
     try {
       const cached = await redis.get(cacheKey);
@@ -218,7 +218,7 @@ export class ActivityService {
       // Count total events
       prisma.event.count({
         where: {
-          projectId,
+          workspaceId,
           createdAt: dateFilter,
         },
       }),
@@ -226,10 +226,10 @@ export class ActivityService {
       // Aggregate email stats
       prisma.email.aggregate({
         where: {
-          projectId,
+          workspaceId,
           createdAt: dateFilter,
         },
-        // _all rather than id: COUNT(*) can be served from emails_projectId_createdAt_stats_idx
+        // _all rather than id: COUNT(*) can be served from emails_workspaceId_createdAt_stats_idx
         // alone, COUNT("id") would need every row fetched since id is not in that index
         _count: {
           _all: true,
@@ -243,7 +243,7 @@ export class ActivityService {
     const totalWorkflowsStarted = await prisma.workflowExecution.count({
       where: {
         workflow: {
-          projectId,
+          workspaceId,
         },
         startedAt: dateFilter,
       },
@@ -274,13 +274,13 @@ export class ActivityService {
   }
 
   /**
-   * Invalidate activity stats cache for a project
+   * Invalidate activity stats cache for a workspace
    * Should be called when new activities are created
    */
-  public static async invalidateStatsCache(projectId: string): Promise<void> {
+  public static async invalidateStatsCache(workspaceId: string): Promise<void> {
     try {
-      // Delete all cache keys for this project
-      const pattern = `activity:stats:${projectId}:*`;
+      // Delete all cache keys for this workspace
+      const pattern = `activity:stats:${workspaceId}:*`;
       const keys = await redis.keys(pattern);
 
       if (keys.length > 0) {
@@ -307,8 +307,8 @@ export class ActivityService {
    * three COUNT queries against the events, emails, and workflow_executions
    * tables.
    */
-  public static async getRecentActivityCount(projectId: string, minutes = 5): Promise<number> {
-    const cacheKey = Keys.Activity.recentCount(projectId, minutes);
+  public static async getRecentActivityCount(workspaceId: string, minutes = 5): Promise<number> {
+    const cacheKey = Keys.Activity.recentCount(workspaceId, minutes);
 
     try {
       const cached = await redis.get(cacheKey);
@@ -324,14 +324,14 @@ export class ActivityService {
 
     const [eventCount, emailCount, workflowCount] = await Promise.all([
       prisma.event.count({
-        where: {projectId, createdAt: dateFilter},
+        where: {workspaceId, createdAt: dateFilter},
       }),
       prisma.email.count({
-        where: {projectId, createdAt: dateFilter},
+        where: {workspaceId, createdAt: dateFilter},
       }),
       prisma.workflowExecution.count({
         where: {
-          workflow: {projectId},
+          workflow: {workspaceId},
           startedAt: dateFilter,
         },
       }),
@@ -349,17 +349,17 @@ export class ActivityService {
   }
 
   /**
-   * Get upcoming scheduled activities for a project
+   * Get upcoming scheduled activities for a workspace
    *
    * Fetches scheduled campaigns, workflow step executions and transactional
    * emails (`delivery.at`) that are scheduled to send in the future.
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @param limit - Max number of items to return (default 50)
    * @param daysAhead - How many days into the future to look (default 30)
    */
   public static async getUpcomingActivities(
-    projectId: string,
+    workspaceId: string,
     limit = this.DEFAULT_LIMIT,
     daysAhead = this.DEFAULT_DAYS_BACK,
   ): Promise<Activity[]> {
@@ -374,9 +374,9 @@ export class ActivityService {
 
     // Fetch scheduled items in parallel
     const [scheduledCampaigns, scheduledWorkflowSteps, scheduledEmails] = await Promise.all([
-      this.fetchScheduledCampaigns(projectId, effectiveLimit, dateFilter),
-      this.fetchScheduledWorkflowSteps(projectId, effectiveLimit, dateFilter),
-      this.fetchScheduledTransactionalEmails(projectId, effectiveLimit, dateFilter),
+      this.fetchScheduledCampaigns(workspaceId, effectiveLimit, dateFilter),
+      this.fetchScheduledWorkflowSteps(workspaceId, effectiveLimit, dateFilter),
+      this.fetchScheduledTransactionalEmails(workspaceId, effectiveLimit, dateFilter),
     ]);
 
     // Merge all scheduled activities
@@ -393,7 +393,7 @@ export class ActivityService {
    * Fetch event activities
    */
   private static async fetchEvents(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
     cursorTimestamp?: Date,
@@ -414,7 +414,7 @@ export class ActivityService {
     }
 
     // Translate the requested types into a name filter. Both branches hit the
-    // (projectId, name, createdAt) index when a name predicate is present.
+    // (workspaceId, name, createdAt) index when a name predicate is present.
     const excludedSubscriptionNames = Object.keys(this.SUBSCRIPTION_ACTIVITY_TYPES).filter(
       name => !requestedSubscriptionNames.includes(name),
     );
@@ -425,11 +425,11 @@ export class ActivityService {
       : {in: requestedSubscriptionNames};
 
     const where: Prisma.EventWhereInput = {
-      projectId,
+      workspaceId,
       ...(nameFilter ? {name: nameFilter} : {}),
       // Plunk records every email open, click, bounce and delivery as an email.* event too.
       // The feed already shows those as email activities, from the email rows, so listing the
-      // events as well would show each open twice and bury the project's own events.
+      // events as well would show each open twice and bury the workspace's own events.
       NOT: {name: {startsWith: 'email.'}},
       createdAt: cursorTimestamp
         ? {
@@ -440,12 +440,12 @@ export class ActivityService {
       ...(contactId ? {contactId} : {}),
     };
 
-    // A project's own events, unfiltered by name, go through the partial index instead. A
+    // A workspace's own events, unfiltered by name, go through the partial index instead. A
     // contact's events and a filter on subscription names are served by ordinary indexes.
     const ids =
       includeTriggered && !contactId
         ? await this.fetchRecentCustomEventIds(
-            projectId,
+            workspaceId,
             limit,
             where.createdAt as Prisma.DateTimeFilter,
             excludedSubscriptionNames,
@@ -498,17 +498,17 @@ export class ActivityService {
   }
 
   /**
-   * Ids of a project's most recent events, leaving out Plunk's own email.* events.
+   * Ids of a workspace's most recent events, leaving out Plunk's own email.* events.
    *
-   * Those make up nearly all of a sending project's events, so walking the
-   * (projectId, createdAt) index and filtering them out can read a month of email events
-   * to find a page of the project's own, or none at all on a transactional-only project.
-   * The partial index events_projectId_createdAt_custom_idx holds only the rows this feed
+   * Those make up nearly all of a sending workspace's events, so walking the
+   * (workspaceId, createdAt) index and filtering them out can read a month of email events
+   * to find a page of the workspace's own, or none at all on a transactional-only workspace.
+   * The partial index events_workspaceId_createdAt_custom_idx holds only the rows this feed
    * shows. Raw SQL because Postgres only matches a partial index against a literal
    * predicate, and Prisma would send the LIKE pattern as a parameter.
    */
   private static async fetchRecentCustomEventIds(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     createdAt: Prisma.DateTimeFilter,
     excludedNames: string[],
@@ -516,7 +516,7 @@ export class ActivityService {
     const rows = await prisma.$queryRaw<{id: string}[]>`
       SELECT id
       FROM "events"
-      WHERE "projectId" = ${projectId}
+      WHERE "workspaceId" = ${workspaceId}
         AND "name" NOT LIKE 'email.%'
         ${excludedNames.length > 0 ? Prisma.sql`AND "name" NOT IN (${Prisma.join(excludedNames)})` : Prisma.empty}
         ${timeRange(Prisma.raw('"createdAt"'), createdAt)}
@@ -565,7 +565,7 @@ export class ActivityService {
    * Fetch email activities (sent, delivered, opened, clicked, bounced)
    */
   private static async fetchEmailActivities(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
     cursorTimestamp?: Date,
@@ -585,7 +585,7 @@ export class ActivityService {
     }
 
     const where: Prisma.EmailWhereInput = {
-      projectId,
+      workspaceId,
       ...(contactId ? {contactId} : {}),
       // Apply cursor-based pagination filter on createdAt
       // This is critical for pagination to work correctly
@@ -891,7 +891,7 @@ export class ActivityService {
    * Fetch workflow activities
    */
   private static async fetchWorkflowActivities(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
     cursorTimestamp?: Date,
@@ -909,16 +909,16 @@ export class ActivityService {
     const startedAt: Prisma.DateTimeFilter = cursorTimestamp ? {...dateFilter, lt: cursorTimestamp} : dateFilter;
 
     // A contact's executions are few and served by the (contactId, status) index. A whole
-    // project's are not: they are found through its workflows, so they go through the
+    // workspace's are not: they are found through its workflows, so they go through the
     // per-workflow lookup below rather than Prisma's relation filter.
-    const ids = contactId ? undefined : await this.fetchRecentWorkflowExecutionIds(projectId, limit, startedAt);
+    const ids = contactId ? undefined : await this.fetchRecentWorkflowExecutionIds(workspaceId, limit, startedAt);
 
     if (ids?.length === 0) {
       return [];
     }
 
     const executions = await prisma.workflowExecution.findMany({
-      where: ids ? {id: {in: ids}} : {workflow: {projectId}, contactId, startedAt},
+      where: ids ? {id: {in: ids}} : {workflow: {workspaceId}, contactId, startedAt},
       orderBy: {startedAt: 'desc'},
       take: limit,
       include: {
@@ -975,17 +975,17 @@ export class ActivityService {
   }
 
   /**
-   * Ids of a project's most recently started workflow executions.
+   * Ids of a workspace's most recently started workflow executions.
    *
-   * Executions carry no projectId, so Prisma's `workflow: {projectId}` filter becomes
+   * Executions carry no workspaceId, so Prisma's `workflow: {workspaceId}` filter becomes
    * `workflowId IN (...)`, which Postgres answers by loading every execution of every
-   * workflow in the project and sorting them: hundreds of milliseconds on a project with a
+   * workflow in the workspace and sorting them: hundreds of milliseconds on a workspace with a
    * long history. Here each workflow contributes only its newest `limit` executions, read
    * in order from the (workflowId, startedAt) index, and those are merged. The cost is
-   * bounded by workflows × limit, however many executions the project has.
+   * bounded by workflows × limit, however many executions the workspace has.
    */
   private static async fetchRecentWorkflowExecutionIds(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     startedAt: Prisma.DateTimeFilter,
   ): Promise<string[]> {
@@ -999,7 +999,7 @@ export class ActivityService {
         ORDER BY we."startedAt" DESC
         LIMIT ${limit}
       ) recent
-      WHERE w."projectId" = ${projectId}
+      WHERE w."workspaceId" = ${workspaceId}
       ORDER BY recent."startedAt" DESC
       LIMIT ${limit}
     `;
@@ -1011,13 +1011,13 @@ export class ActivityService {
    * Fetch scheduled campaigns
    */
   private static async fetchScheduledCampaigns(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
   ): Promise<Activity[]> {
     const campaigns = await prisma.campaign.findMany({
       where: {
-        projectId,
+        workspaceId,
         status: 'SCHEDULED',
         scheduledFor: dateFilter,
       },
@@ -1051,13 +1051,13 @@ export class ActivityService {
    * partial index on SCHEDULED emails, which holds only the ones still waiting.
    */
   private static async fetchScheduledTransactionalEmails(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
   ): Promise<Activity[]> {
     const emails = await prisma.email.findMany({
       where: {
-        projectId,
+        workspaceId,
         status: EmailStatus.SCHEDULED,
         scheduledFor: dateFilter,
       },
@@ -1098,7 +1098,7 @@ export class ActivityService {
    * Fetch scheduled workflow step executions (emails with delays)
    */
   private static async fetchScheduledWorkflowSteps(
-    projectId: string,
+    workspaceId: string,
     limit: number,
     dateFilter: Prisma.DateTimeFilter,
   ): Promise<Activity[]> {
@@ -1106,7 +1106,7 @@ export class ActivityService {
       where: {
         execution: {
           workflow: {
-            projectId,
+            workspaceId,
           },
         },
         status: 'PENDING',

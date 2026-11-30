@@ -10,7 +10,7 @@ import {ApiKeyDisplay} from '../../components/ApiKeyDisplay';
 import {CodeTabs, type CodeSnippet} from '../../components/onboarding/CodeTabs';
 import {OnboardingLayout} from '../../components/onboarding/OnboardingLayout';
 import {API_URI} from '../../lib/constants';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingGate} from '../../lib/hooks/useOnboardingGate';
 import {useOnboardingPath} from '../../lib/hooks/useOnboardingPath';
 import {t} from '../../lib/i18n';
@@ -110,18 +110,18 @@ curl_exec($ch);`;
 
 export default function OnboardingWorkflows() {
   const router = useRouter();
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const {state} = useOnboardingGate();
-  const {path, setPath} = useOnboardingPath(activeProject?.id);
+  const {path, setPath} = useOnboardingPath(activeWorkspace?.id);
 
   const snippets = useMemo(
-    () => buildTrackSnippets(API_URI, activeProject?.public ?? 'pk_your_public_key'),
-    [activeProject?.public],
+    () => buildTrackSnippets(API_URI, activeWorkspace?.public ?? 'pk_your_public_key'),
+    [activeWorkspace?.public],
   );
 
   useEffect(() => {
-    if (activeProject && !path) setPath('workflows');
-  }, [activeProject, path, setPath]);
+    if (activeWorkspace && !path) setPath('workflows');
+  }, [activeWorkspace, path, setPath]);
 
   if (state !== 'show') return null;
 
@@ -195,10 +195,10 @@ export default function OnboardingWorkflows() {
 
                   {step.id === 'track' && (
                     <div className="flex flex-col gap-3 border-t border-neutral-100 pt-4">
-                      {activeProject ? (
+                      {activeWorkspace ? (
                         <ApiKeyDisplay
                           label={t('Public key')}
-                          value={activeProject.public}
+                          value={activeWorkspace.public}
                           description={t('Use this key to track events from browsers or clients.')}
                         />
                       ) : (

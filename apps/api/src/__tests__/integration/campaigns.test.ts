@@ -7,7 +7,7 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
 // 2. For now, these tests demonstrate the pattern for integration testing
 
 describe('Campaigns API Integration Tests', () => {
-  let projectId: string;
+  let workspaceId: string;
   let _authToken: string;
   let _apiUrl: string;
   const prisma = getPrismaClient();
@@ -20,8 +20,8 @@ describe('Campaigns API Integration Tests', () => {
   });
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
     // Generate auth token (you'd need to implement this based on your auth system)
     // This is a placeholder - adjust based on your actual auth implementation
@@ -53,7 +53,7 @@ describe('Campaigns API Integration Tests', () => {
 
       // For now, just verify the factory can create the data
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         ...campaignData,
       });
 
@@ -83,7 +83,7 @@ describe('Campaigns API Integration Tests', () => {
     it('should list campaigns with pagination', async () => {
       // Create test campaigns using bulk insert to avoid memory issues
       const campaignData = Array.from({length: 25}, (_, i) => ({
-        projectId,
+        workspaceId,
         name: `Campaign ${i}`,
         subject: 'Test Subject',
         body: '<p>Test Body</p>',
@@ -107,7 +107,7 @@ describe('Campaigns API Integration Tests', () => {
       */
 
       const campaigns = await prisma.campaign.findMany({
-        where: {projectId},
+        where: {workspaceId},
         take: 10,
       });
 
@@ -115,8 +115,8 @@ describe('Campaigns API Integration Tests', () => {
     });
 
     it('should filter campaigns by status', async () => {
-      await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      await factories.createCampaign({projectId, status: CampaignStatus.COMPLETED});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.COMPLETED});
 
       // When integrated:
       /*
@@ -130,7 +130,7 @@ describe('Campaigns API Integration Tests', () => {
       */
 
       const draftCampaigns = await prisma.campaign.findMany({
-        where: {projectId, status: CampaignStatus.DRAFT},
+        where: {workspaceId, status: CampaignStatus.DRAFT},
       });
 
       expect(draftCampaigns.every(c => c.status === CampaignStatus.DRAFT)).toBe(true);
@@ -140,7 +140,7 @@ describe('Campaigns API Integration Tests', () => {
   describe('PUT /campaigns/:id', () => {
     it('should update a draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         name: 'Original Name',
       });
@@ -166,7 +166,7 @@ describe('Campaigns API Integration Tests', () => {
 
     it('should not update a completed campaign', async () => {
       const _campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.COMPLETED,
       });
 
@@ -184,7 +184,7 @@ describe('Campaigns API Integration Tests', () => {
   describe('DELETE /campaigns/:id', () => {
     it('should delete a draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
       });
 

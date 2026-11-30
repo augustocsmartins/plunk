@@ -1,5 +1,5 @@
 /**
- * Security and project health types
+ * Security and workspace health types
  */
 
 export interface SecurityRateData {
@@ -11,13 +11,13 @@ export interface SecurityRateData {
 }
 
 export interface SecurityStatus {
-  projectId: string;
+  workspaceId: string;
   isHealthy: boolean;
   shouldDisable: boolean;
   twentyFourHour: SecurityRateData;
   sevenDay: SecurityRateData;
   allTime: SecurityRateData;
-  isNewProject: boolean;
+  isNewWorkspace: boolean;
   violations: string[];
   warnings: string[];
 }
@@ -31,7 +31,7 @@ export interface SecurityMetricLevels {
   complaintAllTime: SecurityLevel;
 }
 
-export interface ProjectSecurityMetrics {
+export interface WorkspaceSecurityMetrics {
   status: SecurityStatus;
   levels: SecurityMetricLevels;
   isDisabled: boolean;

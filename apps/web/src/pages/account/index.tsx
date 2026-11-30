@@ -3,7 +3,7 @@ import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
 import type {AuthMethod, Role} from '@plunk/db';
 import {UserSchemas} from '@plunk/shared';
-import type {AccountUser, ProjectWithRole} from '@plunk/types';
+import type {AccountUser, WorkspaceWithRole} from '@plunk/types';
 import {
   Badge,
   Button,
@@ -31,7 +31,7 @@ import {z} from 'zod';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {LanguageSettings} from '../../components/LanguageSettings';
 import {avatarGradient} from '../../lib/avatar';
-import {useProjects} from '../../lib/hooks/useProject';
+import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {useUser} from '../../lib/hooks/useUser';
 import {network} from '../../lib/network';
 import {t} from '../../lib/i18n';
@@ -67,16 +67,16 @@ type ChangePasswordForm = z.infer<typeof changePasswordForm>;
 
 /**
  * What is standing between this user and account deletion, phrased for the danger zone.
- * The projects list above already names each project and role, so this only has to
+ * The workspaces list above already names each workspace and role, so this only has to
  * summarise rather than repeat it.
  */
-function blockingSummary(projects: ProjectWithRole[]): string {
-  const owned = projects.filter(project => project.role === 'OWNER').length;
-  const joined = projects.length - owned;
+function blockingSummary(workspaces: WorkspaceWithRole[]): string {
+  const owned = workspaces.filter(workspace => workspace.role === 'OWNER').length;
+  const joined = workspaces.length - owned;
 
   const parts: string[] = [];
   if (owned > 0) {
-    parts.push(t('delete the {value}', {value: owned === 1 ? t('project you own') : `${owned} projects you own`}));
+    parts.push(t('delete the {value}', {value: owned === 1 ? t('workspace you own') : `${owned} workspaces you own`}));
   }
   if (joined > 0) {
     parts.push(
@@ -194,7 +194,7 @@ function ChangePasswordCard() {
 
 export default function Account() {
   const {data: user, mutate: mutateUser} = useUser();
-  const {data: projects} = useProjects();
+  const {data: workspaces} = useWorkspaces();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -204,7 +204,7 @@ export default function Account() {
     try {
       await network.fetch('DELETE', '/users/@me');
       localStorage.removeItem('token');
-      localStorage.removeItem('activeProjectId');
+      localStorage.removeItem('activeWorkspaceId');
       await mutateUser(null, false);
       // A hard navigation, so no SWR state survives into the login page.
       window.location.href = '/auth/login';
@@ -215,7 +215,7 @@ export default function Account() {
     }
   };
 
-  if (!user || !projects) {
+  if (!user || !workspaces) {
     return (
       <DashboardLayout>
         <LoadingState message={t('Loading your account…')} />
@@ -223,8 +223,8 @@ export default function Account() {
     );
   }
 
-  const canDelete = projects.length === 0;
-  const sortedProjects = [...projects].sort((a, b) => a.name.localeCompare(b.name));
+  const canDelete = workspaces.length === 0;
+  const sortedWorkspaces = [...workspaces].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <>
@@ -233,7 +233,7 @@ export default function Account() {
         <div className="space-y-8">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{t('Account')}</h1>
-            <p className="text-neutral-500 mt-2">{t('Your personal account, separate from any project')}</p>
+            <p className="text-neutral-500 mt-2">{t('Your personal account, separate from any workspace')}</p>
           </div>
 
           <div className="max-w-2xl space-y-6">
@@ -241,27 +241,27 @@ export default function Account() {
 
             <LanguageSettings />
 
-            {/* Projects. Also the reference for the danger zone below, which is why it
+            {/* Workspaces. Also the reference for the danger zone below, which is why it
                 carries the role: it is the list you work through to unblock deletion. */}
             <Card>
               <CardHeader>
-                <CardTitle>{t('Projects')}</CardTitle>
+                <CardTitle>{t('Workspaces')}</CardTitle>
                 <CardDescription>
-                  {projects.length === 0
-                    ? t('You are not a member of any project.')
-                    : t('You are a member of {value}.', {value: projects.length === 1 ? '1 project' : `${projects.length} projects`})}
+                  {workspaces.length === 0
+                    ? t('You are not a member of any workspace.')
+                    : t('You are a member of {value}.', {value: workspaces.length === 1 ? '1 workspace' : `${workspaces.length} workspaces`})}
                 </CardDescription>
               </CardHeader>
-              {projects.length > 0 && (
+              {workspaces.length > 0 && (
                 <CardContent className="p-0">
                   <ul className="divide-y divide-neutral-100 border-t border-neutral-100">
-                    {sortedProjects.map(project => (
-                      <li key={project.id} className="flex items-center gap-3 px-6 py-3">
+                    {sortedWorkspaces.map(workspace => (
+                      <li key={workspace.id} className="flex items-center gap-3 px-6 py-3">
                         <div className="h-6 w-6 shrink-0 rounded-md bg-neutral-100 text-neutral-700 flex items-center justify-center text-[11px] font-medium">
-                          {project.name.charAt(0).toUpperCase()}
+                          {workspace.name.charAt(0).toUpperCase()}
                         </div>
-                        <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">{project.name}</span>
-                        <span className="shrink-0 text-xs text-neutral-500">{ROLE_LABELS[project.role]}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">{workspace.name}</span>
+                        <span className="shrink-0 text-xs text-neutral-500">{ROLE_LABELS[workspace.role]}</span>
                       </li>
                     ))}
                   </ul>
@@ -291,7 +291,7 @@ export default function Account() {
                     <p className="mt-1 text-sm text-red-800">
                       {t('Permanently delete your Plunk account. This')}{' '}<strong>{t('cannot be undone')}</strong>.
                     </p>
-                    {!canDelete && <p className="mt-2 text-sm text-neutral-600">{blockingSummary(projects)}</p>}
+                    {!canDelete && <p className="mt-2 text-sm text-neutral-600">{blockingSummary(workspaces)}</p>}
                   </div>
                   <Button
                     type="button"

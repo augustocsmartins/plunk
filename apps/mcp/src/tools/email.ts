@@ -40,9 +40,9 @@ const delivery = z
               'Narrows the notification beyond its template, e.g. an organisation id. Required without a template.',
             ),
           scope: z
-            .enum(['recipient', 'project'])
+            .enum(['recipient', 'workspace'])
             .optional()
-            .describe('"recipient" (default) holds it per person; "project" holds it once for everyone.'),
+            .describe('"recipient" (default) holds it per person; "workspace" holds it once for everyone.'),
         }),
       ])
       .optional(),

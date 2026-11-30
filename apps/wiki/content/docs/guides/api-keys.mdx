@@ -4,11 +4,11 @@ description: How Plunk's two-key model works and how to use, rotate, and revoke 
 icon: Key
 ---
 
-Every project in Plunk has exactly two API keys: a **public** key and a **secret** key. Both authenticate requests to the same API but cover different surfaces.
+Every workspace in Plunk has exactly two API keys: a **public** key and a **secret** key. Both authenticate requests to the same API but cover different surfaces.
 
 ## Where to find your keys
 
-In the dashboard, open your project and go to **Settings → API Keys**. Both keys are visible — copy them and store them in environment variables (never commit them to source control).
+In the dashboard, open your workspace and go to **Settings → API Keys**. Both keys are visible — copy them and store them in environment variables (never commit them to source control).
 
 ## The two keys
 
@@ -17,9 +17,9 @@ In the dashboard, open your project and go to **Settings → API Keys**. Both ke
 | Public     | `pk_`  | `POST /v1/track` only                                                              | Client-side code (browser, mobile apps) |
 | Secret     | `sk_`  | Every other endpoint — sending email, contacts, segments, campaigns, templates, workflows, domains, billing | Server-side only                  |
 
-The public key is intentionally limited so you can call `/v1/track` from a browser or mobile app to record events without exposing your project's full API surface. Anything beyond event tracking — sending emails, reading contacts, creating campaigns — requires the secret key.
+The public key is intentionally limited so you can call `/v1/track` from a browser or mobile app to record events without exposing your workspace's full API surface. Anything beyond event tracking — sending emails, reading contacts, creating campaigns — requires the secret key.
 
-The project a request belongs to is derived from the key automatically. There's no separate project ID parameter on API requests.
+The workspace a request belongs to is derived from the key automatically. There's no separate workspace ID parameter on API requests.
 
 ## Authenticating requests
 
@@ -97,7 +97,7 @@ When to rotate:
 
 To rotate:
 
-1. Open **Settings → API Keys** in the dashboard, or call `POST /users/@me/projects/:id/regenerate-keys`.
+1. Open **Settings → API Keys** in the dashboard, or call `POST /users/@me/workspaces/:id/regenerate-keys`.
 2. Confirm the rotation. The old keys stop working immediately.
 3. Update every consumer (your backend env vars, client-side bundles, third-party integrations).
 
@@ -107,7 +107,7 @@ There's no grace period — plan a brief deployment window if you have multiple 
 
 - **Server keys (`sk_`)** belong in environment variables on the server (`.env.local` for development, your platform's secret store for production). Never bundle them into a frontend build.
 - **Client keys (`pk_`)** can be shipped in browser code, but treat them as semi-sensitive — rotate if a malicious actor abuses your tracking endpoint.
-- Use separate Plunk projects for staging and production so a leaked staging key can't touch production data.
+- Use separate Plunk workspaces for staging and production so a leaked staging key can't touch production data.
 
 ## If a key is compromised
 
@@ -118,4 +118,4 @@ There's no grace period — plan a brief deployment window if you have multiple 
 
 ## API reference
 
-- `POST /users/@me/projects/:id/regenerate-keys` — regenerate both keys for a project. The response includes the new keys.
+- `POST /users/@me/workspaces/:id/regenerate-keys` — regenerate both keys for a workspace. The response includes the new keys.

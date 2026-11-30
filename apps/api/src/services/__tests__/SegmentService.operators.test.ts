@@ -15,11 +15,11 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  * - Temporal: within
  */
 describe('SegmentService - Comprehensive Operator Tests', () => {
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   // ========================================
@@ -29,76 +29,76 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('equals operator', () => {
       it('should match exact string values in JSON data fields', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'premium'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'basic'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.plan', operator: 'equals', value: 'premium'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match exact string values in standard fields (case-insensitive)', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@example.com',
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'other@example.com',
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'email', operator: 'equals', value: 'USER@EXAMPLE.COM'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match boolean values', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'subscribed', operator: 'equals', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match numeric values as strings in JSON fields', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {userId: '12345'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {userId: '67890'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.userId', operator: 'equals', value: '12345'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -107,61 +107,61 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('notEquals operator', () => {
       it('should exclude exact matches in JSON data fields', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'premium'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'basic'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.plan', operator: 'notEquals', value: 'basic'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should exclude boolean false values', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'subscribed', operator: 'notEquals', value: false}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should NOT include contacts where field does not exist (only excludes matching values)', async () => {
         const withMatchingField = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'basic'},
         });
         const withDifferentValue = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'premium'},
         });
         const withoutField = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {other: 'value'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.plan', operator: 'notEquals', value: 'basic'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         // notEquals only matches where field exists and has different value
         expect(ids).toContain(withDifferentValue.id);
@@ -173,42 +173,42 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('contains operator', () => {
       it('should match substring in JSON data fields', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Corporation'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Other Industries'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'contains', value: 'Acme'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match substring in email field (case-insensitive)', async () => {
         const match1 = await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@company.com',
         });
         const match2 = await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'admin@COMPANY.org',
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@example.com',
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'email', operator: 'contains', value: 'company'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match1.id);
         expect(ids).toContain(match2.id);
@@ -217,33 +217,33 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
       it('should not match when field does not exist', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {other: 'value'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'contains', value: 'Acme'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should match partial domain in email', async () => {
         const gmailUser = await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@gmail.com',
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@hotmail.com',
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'email', operator: 'contains', value: 'gmail'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(gmailUser.id);
       });
@@ -252,42 +252,42 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('notContains operator', () => {
       it('should exclude substring matches in JSON data fields', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Other Industries'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Corporation'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'notContains', value: 'Acme'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should NOT include contacts where field does not exist (only excludes matching substrings)', async () => {
         const withoutField = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {other: 'value'},
         });
         const withMatchingSubstring = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Corporation'},
         });
         const withDifferentValue = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Other Industries'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'notContains', value: 'Acme'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         // notContains only matches where field exists and doesn't contain substring
         expect(ids).toContain(withDifferentValue.id);
@@ -297,23 +297,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
       it('should exclude email domains (case-insensitive)', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@example.com',
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'user@GMAIL.com',
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           email: 'admin@gmail.org',
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'email', operator: 'notContains', value: 'gmail'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -327,23 +327,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('greaterThan operator', () => {
       it('should match values greater than threshold', async () => {
         const high = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 100},
         });
         const veryHigh = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 200},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'greaterThan', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(high.id);
         expect(ids).toContain(veryHigh.id);
@@ -352,52 +352,52 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
       it('should exclude values equal to threshold', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'greaterThan', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should work with negative numbers', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {temperature: 5},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {temperature: -10},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.temperature', operator: 'greaterThan', value: 0}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should work with decimal values', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {rating: 4.5},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {rating: 3.2},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.rating', operator: 'greaterThan', value: 4.0}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -406,23 +406,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('greaterThanOrEqual operator', () => {
       it('should match values greater than or equal to threshold', async () => {
         const equal = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
         const greater = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 100},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 25},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'greaterThanOrEqual', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(equal.id);
         expect(ids).toContain(greater.id);
@@ -433,23 +433,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('lessThan operator', () => {
       it('should match values less than threshold', async () => {
         const low = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 25},
         });
         const veryLow = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 10},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'lessThan', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(low.id);
         expect(ids).toContain(veryLow.id);
@@ -458,15 +458,15 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
       it('should exclude values equal to threshold', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'lessThan', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
     });
@@ -474,23 +474,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('lessThanOrEqual operator', () => {
       it('should match values less than or equal to threshold', async () => {
         const equal = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 50},
         });
         const less = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 25},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 100},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'lessThanOrEqual', value: 50}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(equal.id);
         expect(ids).toContain(less.id);
@@ -502,38 +502,38 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should handle zero values correctly', async () => {
         // Create a contact with balance 0 (should NOT match greaterThan 0)
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {balance: 0},
         });
         const positive = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {balance: 100},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.balance', operator: 'greaterThan', value: 0}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(positive.id);
       });
 
       it('should handle very large numbers', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {views: 1000000},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {views: 500000},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.views', operator: 'greaterThanOrEqual', value: 1000000}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -547,83 +547,83 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('exists operator', () => {
       it('should match contacts where field exists and is not null', async () => {
         const withField = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Inc'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {name: 'John'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'exists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withField.id);
       });
 
       it('should exclude contacts where field is null', async () => {
         const withValue = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Inc'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: null},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'exists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withValue.id);
       });
 
       it('should match fields with empty string values', async () => {
         const withEmptyString = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {notes: ''},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.notes', operator: 'exists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withEmptyString.id);
       });
 
       it('should match fields with zero values', async () => {
         const withZero = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 0},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'exists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withZero.id);
       });
 
       it('should match fields with boolean false values', async () => {
         const withFalse = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {verified: false},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.verified', operator: 'exists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withFalse.id);
       });
@@ -632,67 +632,67 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('notExists operator', () => {
       it('should match contacts where field does not exist', async () => {
         const withoutField = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {name: 'John'},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Inc'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'notExists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withoutField.id);
       });
 
       it('should match contacts where field is null', async () => {
         const withNull = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: null},
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {company: 'Acme Inc'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.company', operator: 'notExists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(withNull.id);
       });
 
       it('should exclude fields with empty string values', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {notes: ''},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.notes', operator: 'notExists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should exclude fields with zero values', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {score: 0},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'data.score', operator: 'notExists', value: true}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
     });
@@ -704,9 +704,9 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
   describe('Temporal Operators', () => {
     describe('within operator', () => {
       it('should match contacts created within specified days', async () => {
-        const recent = await factories.createContact({projectId});
+        const recent = await factories.createContact({workspaceId});
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'createdAt',
@@ -717,15 +717,15 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(recent.id);
       });
 
       it('should match contacts created within specified hours', async () => {
-        const veryRecent = await factories.createContact({projectId});
+        const veryRecent = await factories.createContact({workspaceId});
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'createdAt',
@@ -736,15 +736,15 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(veryRecent.id);
       });
 
       it('should match contacts created within specified minutes', async () => {
-        const justNow = await factories.createContact({projectId});
+        const justNow = await factories.createContact({workspaceId});
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'createdAt',
@@ -755,7 +755,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(justNow.id);
       });
@@ -766,7 +766,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         // Create contact with recent date in JSON field
         const recentDate = new Date();
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: recentDate.toISOString(),
           },
@@ -776,13 +776,13 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         const oldDate = new Date();
         oldDate.setDate(oldDate.getDate() - 10);
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: oldDate.toISOString(),
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -793,7 +793,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -801,13 +801,13 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should match contacts with JSON date field within specified hours', async () => {
         const recentDate = new Date();
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             lastLoginAt: recentDate.toISOString(),
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.lastLoginAt',
@@ -818,7 +818,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -826,13 +826,13 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should match contacts with JSON date field within specified minutes', async () => {
         const justNow = new Date();
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             verifiedAt: justNow.toISOString(),
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.verifiedAt',
@@ -843,7 +843,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -852,13 +852,13 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         const oldDate = new Date();
         oldDate.setDate(oldDate.getDate() - 10);
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: oldDate.toISOString(),
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -869,19 +869,19 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should NOT match contacts where JSON date field does not exist', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             otherField: 'value',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -892,19 +892,19 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should handle null values in JSON date fields gracefully', async () => {
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: null,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -915,14 +915,14 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should work correctly with combined filters (AND logic)', async () => {
         const recentDate = new Date();
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           data: {
             plan: 'premium',
@@ -931,7 +931,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         });
 
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           data: {
             plan: 'premium',
@@ -939,7 +939,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {field: 'subscribed', operator: 'equals', value: true},
             {field: 'data.plan', operator: 'equals', value: 'premium'},
@@ -952,14 +952,14 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should require unit parameter for within operator', async () => {
         await expect(
-          SegmentService.create(projectId, {
+          SegmentService.create(workspaceId, {
             name: 'Invalid Segment',
             condition: {
               logic: 'AND',
@@ -987,11 +987,11 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
   // ========================================
   describe('Date Comparison Operators', () => {
     it('should support greaterThan for dates', async () => {
-      const older = await factories.createContact({projectId});
+      const older = await factories.createContact({workspaceId});
       await new Promise(resolve => setTimeout(resolve, 10));
-      const newer = await factories.createContact({projectId});
+      const newer = await factories.createContact({workspaceId});
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         filters: [
           {
             field: 'createdAt',
@@ -1001,20 +1001,20 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         ],
       });
 
-      const result = await SegmentService.getContacts(projectId, segment.id);
+      const result = await SegmentService.getContacts(workspaceId, segment.id);
       const ids = result.data.map(c => c.id);
       expect(ids).toContain(newer.id);
       expect(ids).not.toContain(older.id);
     });
 
     it('should support lessThanOrEqual for dates', async () => {
-      const first = await factories.createContact({projectId});
+      const first = await factories.createContact({workspaceId});
       await new Promise(resolve => setTimeout(resolve, 10));
-      const second = await factories.createContact({projectId});
+      const second = await factories.createContact({workspaceId});
       await new Promise(resolve => setTimeout(resolve, 10));
-      const third = await factories.createContact({projectId});
+      const third = await factories.createContact({workspaceId});
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         filters: [
           {
             field: 'createdAt',
@@ -1024,7 +1024,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         ],
       });
 
-      const result = await SegmentService.getContacts(projectId, segment.id);
+      const result = await SegmentService.getContacts(workspaceId, segment.id);
       const ids = result.data.map(c => c.id);
       expect(ids).toContain(first.id);
       expect(ids).toContain(second.id);
@@ -1040,25 +1040,25 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should match contacts with date on the same day (equals) - ignoring time', async () => {
         const targetDate = '2025-01-15';
         const match1 = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-15T08:30:00.000Z', // Morning
           },
         });
         const match2 = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-15T18:45:30.000Z', // Evening
           },
         });
         const noMatch = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-16T00:00:00.000Z', // Next day
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -1068,7 +1068,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match1.id);
         expect(ids).toContain(match2.id);
@@ -1078,25 +1078,25 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should exclude contacts with date on the specified day (notEquals)', async () => {
         const targetDate = '2025-01-15';
         const match1 = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-14T23:59:59.999Z', // Day before
           },
         });
         const match2 = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-16T00:00:00.000Z', // Day after
           },
         });
         const noMatch = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-15T12:00:00.000Z', // Same day
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -1106,7 +1106,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match1.id);
         expect(ids).toContain(match2.id);
@@ -1116,13 +1116,13 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should handle date string with time component (extracts date only)', async () => {
         const targetDate = '2025-01-15T00:00:00.000Z'; // Has time component
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             subscriptionEndDate: '2025-01-15T23:59:59.999Z', // End of day
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.subscriptionEndDate',
@@ -1132,26 +1132,26 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match.id);
       });
 
       it('should still do exact match for non-date strings', async () => {
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             plan: 'premium',
           },
         });
         await factories.createContact({
-          projectId,
+          workspaceId,
           data: {
             plan: 'basic',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'data.plan',
@@ -1161,7 +1161,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -1176,25 +1176,25 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         const prisma = getPrismaClient();
 
-        const match1 = await factories.createContact({projectId});
+        const match1 = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: match1.id},
           data: {createdAt: jan15Morning},
         });
 
-        const match2 = await factories.createContact({projectId});
+        const match2 = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: match2.id},
           data: {createdAt: jan15Evening},
         });
 
-        const noMatch = await factories.createContact({projectId});
+        const noMatch = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: noMatch.id},
           data: {createdAt: jan16},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'createdAt',
@@ -1204,7 +1204,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match1.id);
         expect(ids).toContain(match2.id);
@@ -1218,25 +1218,25 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         const prisma = getPrismaClient();
 
-        const match1 = await factories.createContact({projectId});
+        const match1 = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: match1.id},
           data: {createdAt: jan14},
         });
 
-        const match2 = await factories.createContact({projectId});
+        const match2 = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: match2.id},
           data: {createdAt: jan16},
         });
 
-        const noMatch = await factories.createContact({projectId});
+        const noMatch = await factories.createContact({workspaceId});
         await prisma.contact.update({
           where: {id: noMatch.id},
           data: {createdAt: jan15},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {
               field: 'createdAt',
@@ -1246,7 +1246,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         const ids = result.data.map(c => c.id);
         expect(ids).toContain(match1.id);
         expect(ids).toContain(match2.id);
@@ -1261,7 +1261,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
   describe('Multiple Operators Combined', () => {
     it('should apply AND logic across different operator types', async () => {
       const match = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {
           plan: 'premium',
@@ -1271,24 +1271,24 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       });
 
       await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: false,
         data: {plan: 'premium', score: 85, company: 'Acme Inc'},
       });
 
       await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {plan: 'basic', score: 85, company: 'Acme Inc'},
       });
 
       await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {plan: 'premium', score: 50, company: 'Acme Inc'},
       });
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         filters: [
           {field: 'subscribed', operator: 'equals', value: true},
           {field: 'data.plan', operator: 'equals', value: 'premium'},
@@ -1297,14 +1297,14 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         ],
       });
 
-      const result = await SegmentService.getContacts(projectId, segment.id);
+      const result = await SegmentService.getContacts(workspaceId, segment.id);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].id).toBe(match.id);
     });
 
     it('should combine existence checks with value comparisons', async () => {
       const match = await factories.createContact({
-        projectId,
+        workspaceId,
         data: {
           company: 'Tech Corp',
           revenue: 100000,
@@ -1312,23 +1312,23 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       });
 
       await factories.createContact({
-        projectId,
+        workspaceId,
         data: {company: 'Tech Corp'}, // Missing revenue
       });
 
       await factories.createContact({
-        projectId,
+        workspaceId,
         data: {revenue: 100000}, // Missing company
       });
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         filters: [
           {field: 'data.company', operator: 'exists', value: true},
           {field: 'data.revenue', operator: 'greaterThanOrEqual', value: 100000},
         ],
       });
 
-      const result = await SegmentService.getContacts(projectId, segment.id);
+      const result = await SegmentService.getContacts(workspaceId, segment.id);
       expect(result.data).toHaveLength(1);
       expect(result.data[0].id).toBe(match.id);
     });
@@ -1341,65 +1341,65 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('triggered operator', () => {
       it('should match contacts who have triggered the event', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
 
         // Create event for match contact
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'purchase',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should not match contacts who have not triggered the event', async () => {
         const prisma = getPrismaClient();
-        const contact1 = await factories.createContact({projectId});
+        const contact1 = await factories.createContact({workspaceId});
 
         // Create different event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: contact1.id,
             name: 'signup',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should match contacts with multiple occurrences of the same event', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
 
         // Create multiple events
         await prisma.event.createMany({
           data: [
-            {projectId, contactId: match.id, name: 'purchase'},
-            {projectId, contactId: match.id, name: 'purchase'},
-            {projectId, contactId: match.id, name: 'purchase'},
+            {workspaceId, contactId: match.id, name: 'purchase'},
+            {workspaceId, contactId: match.id, name: 'purchase'},
+            {workspaceId, contactId: match.id, name: 'purchase'},
           ],
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -1408,8 +1408,8 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('triggeredWithin operator', () => {
       it('should match contacts with event within time range (days)', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
-        const noMatch = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
+        const noMatch = await factories.createContact({workspaceId});
 
         const now = new Date();
         const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
@@ -1418,7 +1418,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         // Recent event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'purchase',
             createdAt: twoDaysAgo,
@@ -1428,26 +1428,26 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         // Old event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: noMatch.id,
             name: 'purchase',
             createdAt: eightDaysAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggeredWithin', value: 7, unit: 'days'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match contacts with event within time range (hours)', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
-        const noMatch = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
+        const noMatch = await factories.createContact({workspaceId});
 
         const now = new Date();
         const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
@@ -1455,7 +1455,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'login',
             createdAt: twoHoursAgo,
@@ -1464,26 +1464,26 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: noMatch.id,
             name: 'login',
             createdAt: sixHoursAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.login', operator: 'triggeredWithin', value: 4, unit: 'hours'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should match contacts with event within time range (minutes)', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
-        const noMatch = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
+        const noMatch = await factories.createContact({workspaceId});
 
         const now = new Date();
         const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
@@ -1491,7 +1491,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'click',
             createdAt: fiveMinutesAgo,
@@ -1500,74 +1500,74 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: noMatch.id,
             name: 'click',
             createdAt: twentyMinutesAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.click', operator: 'triggeredWithin', value: 10, unit: 'minutes'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should handle events at exact boundary', async () => {
         const prisma = getPrismaClient();
-        const contact = await factories.createContact({projectId});
+        const contact = await factories.createContact({workspaceId});
 
         const now = new Date();
         const exactlySevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: contact.id,
             name: 'purchase',
             createdAt: exactlySevenDaysAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggeredWithin', value: 7, unit: 'days'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         // Should not match because events at exact boundary are excluded
         expect(result.data).toHaveLength(0);
       });
 
       it('should not match contacts with event outside time range', async () => {
         const prisma = getPrismaClient();
-        const contact = await factories.createContact({projectId});
+        const contact = await factories.createContact({workspaceId});
 
         const now = new Date();
         const tenDaysAgo = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000);
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: contact.id,
             name: 'purchase',
             createdAt: tenDaysAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggeredWithin', value: 7, unit: 'days'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should match contact if any of their events is within range', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
 
         const now = new Date();
         const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
@@ -1576,7 +1576,7 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         // Old event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'purchase',
             createdAt: thirtyDaysAgo,
@@ -1586,18 +1586,18 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
         // Recent event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: match.id,
             name: 'purchase',
             createdAt: twoDaysAgo,
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'triggeredWithin', value: 7, unit: 'days'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -1606,64 +1606,64 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
     describe('notTriggered operator', () => {
       it('should match contacts who have never triggered the event', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
-        const noMatch = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
+        const noMatch = await factories.createContact({workspaceId});
 
         // Only noMatch has the event
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: noMatch.id,
             name: 'purchase',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'notTriggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should not match contacts who have triggered the event', async () => {
         const prisma = getPrismaClient();
-        const contact = await factories.createContact({projectId});
+        const contact = await factories.createContact({workspaceId});
 
         await prisma.event.create({
           data: {
-            projectId,
+            workspaceId,
             contactId: contact.id,
             name: 'purchase',
           },
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'notTriggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(0);
       });
 
       it('should match contacts with other events but not the target event', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
 
         // Create different events
         await prisma.event.createMany({
           data: [
-            {projectId, contactId: match.id, name: 'signup'},
-            {projectId, contactId: match.id, name: 'login'},
+            {workspaceId, contactId: match.id, name: 'signup'},
+            {workspaceId, contactId: match.id, name: 'login'},
           ],
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [{field: 'event.purchase', operator: 'notTriggered'}],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
@@ -1673,60 +1673,60 @@ describe('SegmentService - Comprehensive Operator Tests', () => {
       it('should combine event filter with contact field filter (AND)', async () => {
         const prisma = getPrismaClient();
         const match = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'premium'},
         });
         const noMatch1 = await factories.createContact({
-          projectId,
+          workspaceId,
           data: {plan: 'basic'},
         });
 
         // match and noMatch1 have the event, but only match has premium plan
         await prisma.event.create({
-          data: {projectId, contactId: match.id, name: 'purchase'},
+          data: {workspaceId, contactId: match.id, name: 'purchase'},
         });
         await prisma.event.create({
-          data: {projectId, contactId: noMatch1.id, name: 'purchase'},
+          data: {workspaceId, contactId: noMatch1.id, name: 'purchase'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {field: 'event.purchase', operator: 'triggered'},
             {field: 'data.plan', operator: 'equals', value: 'premium'},
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });
 
       it('should combine multiple event filters', async () => {
         const prisma = getPrismaClient();
-        const match = await factories.createContact({projectId});
-        const noMatch = await factories.createContact({projectId});
+        const match = await factories.createContact({workspaceId});
+        const noMatch = await factories.createContact({workspaceId});
 
         // match has both events
         await prisma.event.createMany({
           data: [
-            {projectId, contactId: match.id, name: 'signup'},
-            {projectId, contactId: match.id, name: 'purchase'},
+            {workspaceId, contactId: match.id, name: 'signup'},
+            {workspaceId, contactId: match.id, name: 'purchase'},
           ],
         });
 
         // noMatch only has signup
         await prisma.event.create({
-          data: {projectId, contactId: noMatch.id, name: 'signup'},
+          data: {workspaceId, contactId: noMatch.id, name: 'signup'},
         });
 
-        const segment = await factories.createSegment(projectId, {
+        const segment = await factories.createSegment(workspaceId, {
           filters: [
             {field: 'event.signup', operator: 'triggered'},
             {field: 'event.purchase', operator: 'triggered'},
           ],
         });
 
-        const result = await SegmentService.getContacts(projectId, segment.id);
+        const result = await SegmentService.getContacts(workspaceId, segment.id);
         expect(result.data).toHaveLength(1);
         expect(result.data[0].id).toBe(match.id);
       });

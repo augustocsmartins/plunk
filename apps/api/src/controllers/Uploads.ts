@@ -73,7 +73,7 @@ export class Uploads {
         file: req.file.buffer,
         filename: req.file.originalname,
         contentType: req.file.mimetype,
-        projectId: auth.projectId!,
+        workspaceId: auth.workspaceId!,
       });
 
       return res.status(200).json({

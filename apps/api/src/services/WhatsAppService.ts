@@ -63,7 +63,7 @@ type EvolutionMethod = 'GET' | 'POST' | 'DELETE';
 /**
  * WhatsApp through Evolution API.
  *
- * Each project gets its own Evolution instance (one WhatsApp number), created with the shared
+ * Each workspace gets its own Evolution instance (one WhatsApp number), created with the shared
  * admin token. The per-instance token Evolution returns is stored encrypted and used for every
  * instance call. Messages are transactional only (public API and workflow steps): they are
  * written as WhatsAppMessage rows, delivered by the `whatsapp` queue, and their delivery status
@@ -82,12 +82,12 @@ export class WhatsAppService {
    * Current connection state for the dashboard, refreshed from Evolution. Provisions the
    * instance on first use, so opening the settings tab is enough to get a QR code.
    */
-  public static async getConnectionInfo(projectId: string): Promise<WhatsAppConnectionInfo> {
+  public static async getConnectionInfo(workspaceId: string): Promise<WhatsAppConnectionInfo> {
     if (!WHATSAPP_ENABLED) {
       return {enabled: false, status: 'DISCONNECTED', phone: null, connectedAt: null, qrCode: null};
     }
 
-    let connection = await this.provision(projectId);
+    let connection = await this.provision(workspaceId);
     let qrCode: string | null = null;
 
     try {
@@ -105,9 +105,9 @@ export class WhatsAppService {
   }
 
   /** Asks Evolution for a fresh pairing QR code. */
-  public static async connect(projectId: string): Promise<WhatsAppConnectionInfo> {
+  public static async connect(workspaceId: string): Promise<WhatsAppConnectionInfo> {
     this.assertEnabled();
-    const connection = await this.provision(projectId);
+    const connection = await this.provision(workspaceId);
     const qrCode = await this.fetchQrCode(connection);
     const updated = await prisma.whatsAppConnection.update({
       where: {id: connection.id},
@@ -117,9 +117,9 @@ export class WhatsAppService {
   }
 
   /** Logs the number out of the instance; the instance itself is kept for a later reconnect. */
-  public static async disconnect(projectId: string): Promise<WhatsAppConnectionInfo> {
+  public static async disconnect(workspaceId: string): Promise<WhatsAppConnectionInfo> {
     this.assertEnabled();
-    const connection = await prisma.whatsAppConnection.findUnique({where: {projectId}});
+    const connection = await prisma.whatsAppConnection.findUnique({where: {workspaceId}});
     if (!connection) {
       return {enabled: true, status: 'DISCONNECTED', phone: null, connectedAt: null, qrCode: null};
     }
@@ -141,11 +141,11 @@ export class WhatsAppService {
   }
 
   /**
-   * Ensures the project has an Evolution instance with its status webhook registered.
+   * Ensures the workspace has an Evolution instance with its status webhook registered.
    * Idempotent: instanceName and webhookRegisteredAt record what was already done.
    */
-  private static async provision(projectId: string): Promise<WhatsAppConnection> {
-    let connection = await prisma.whatsAppConnection.findUnique({where: {projectId}});
+  private static async provision(workspaceId: string): Promise<WhatsAppConnection> {
+    let connection = await prisma.whatsAppConnection.findUnique({where: {workspaceId}});
 
     if (!connection) {
       const instanceName = `plunk-${randomBytes(6).toString('hex')}`;
@@ -158,7 +158,7 @@ export class WhatsAppService {
 
       connection = await prisma.whatsAppConnection.create({
         data: {
-          projectId,
+          workspaceId,
           instanceName,
           tokenEncrypted: token ? this.encrypt(token) : null,
           webhookSecret: randomBytes(24).toString('hex'),
@@ -260,7 +260,7 @@ export class WhatsAppService {
    * (API, workflow, test) gets the same rules; an unusable number is rejected up front.
    */
   public static async queueMessage(input: {
-    projectId: string;
+    workspaceId: string;
     phone: string;
     body: string;
     sourceType: WhatsAppSourceType;
@@ -276,16 +276,16 @@ export class WhatsAppService {
     }
 
     const connection = await prisma.whatsAppConnection.findUnique({
-      where: {projectId: input.projectId},
+      where: {workspaceId: input.workspaceId},
       select: {status: true},
     });
     if (connection?.status !== WhatsAppConnectionStatus.CONNECTED) {
-      throw new BadRequest('WhatsApp is not connected for this project. Connect a number in Settings → WhatsApp.');
+      throw new BadRequest('WhatsApp is not connected for this workspace. Connect a number in Settings → WhatsApp.');
     }
 
     const message = await prisma.whatsAppMessage.create({
       data: {
-        projectId: input.projectId,
+        workspaceId: input.workspaceId,
         contactId: input.contactId ?? null,
         phone,
         body: input.body,
@@ -306,19 +306,19 @@ export class WhatsAppService {
   public static async deliver(messageId: string, isLastAttempt: boolean): Promise<void> {
     const message = await prisma.whatsAppMessage.findUnique({
       where: {id: messageId},
-      include: {project: {select: {disabled: true, whatsappConnection: true}}},
+      include: {workspace: {select: {disabled: true, whatsappConnection: true}}},
     });
 
     // Already sent (a retried or duplicated job) or gone
     if (!message || message.status !== WhatsAppMessageStatus.QUEUED || message.externalId) return;
 
-    const connection = message.project.whatsappConnection;
-    if (message.project.disabled) {
-      await this.markFailed(message.id, 'Project is disabled');
+    const connection = message.workspace.whatsappConnection;
+    if (message.workspace.disabled) {
+      await this.markFailed(message.id, 'Workspace is disabled');
       return;
     }
     if (!connection || connection.status !== WhatsAppConnectionStatus.CONNECTED) {
-      await this.markFailed(message.id, 'WhatsApp is not connected for this project');
+      await this.markFailed(message.id, 'WhatsApp is not connected for this workspace');
       return;
     }
 
@@ -346,11 +346,11 @@ export class WhatsAppService {
   }
 
   public static async listMessages(
-    projectId: string,
+    workspaceId: string,
     {cursor, limit}: {cursor?: string; limit: number},
   ): Promise<{items: WhatsAppMessageItem[]; nextCursor: string | null}> {
     const rows = await prisma.whatsAppMessage.findMany({
-      where: {projectId},
+      where: {workspaceId},
       orderBy: [{createdAt: 'desc'}, {id: 'desc'}],
       take: limit + 1,
       ...(cursor ? {cursor: {id: cursor}, skip: 1} : {}),
@@ -406,7 +406,7 @@ export class WhatsAppService {
     if (eventName === 'messagesupdate') {
       const entries = Array.isArray(data) ? data : [data];
       for (const entry of entries) {
-        await this.applyMessageUpdate(connection.projectId, entry);
+        await this.applyMessageUpdate(connection.workspaceId, entry);
       }
     } else if (eventName === 'connectionupdate') {
       await this.applyConnectionUpdate(connection, data);
@@ -415,7 +415,7 @@ export class WhatsAppService {
     return true;
   }
 
-  private static async applyMessageUpdate(projectId: string, entry: unknown): Promise<void> {
+  private static async applyMessageUpdate(workspaceId: string, entry: unknown): Promise<void> {
     if (!entry || typeof entry !== 'object') return;
     const record = entry as Record<string, unknown>;
     const key = record.key as {id?: unknown} | undefined;
@@ -429,7 +429,7 @@ export class WhatsAppService {
     if (!status) return;
 
     const message = await prisma.whatsAppMessage.findFirst({
-      where: {projectId, externalId},
+      where: {workspaceId, externalId},
       select: {id: true, status: true},
     });
     if (!message) return;

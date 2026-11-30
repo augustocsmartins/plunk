@@ -30,14 +30,14 @@ const TYPE_LABELS: Record<ContactField['type'], string> = {
   date: t('date'),
 };
 
-// Set from the component once the project's fields have loaded.
+// Set from the component once the workspace's fields have loaded.
 let contactFields: ContactField[] = [];
 
 export function setAvailableVariables(fields: ContactField[]) {
   contactFields = fields || [];
 }
 
-/** The project's fields, runtime variables first. Shared with the `{%` logic menu. */
+/** The workspace's fields, runtime variables first. Shared with the `{%` logic menu. */
 export function getSuggestionFields(): ContactField[] {
   const seen = new Set(RUNTIME_FIELDS.map(field => field.field));
   return [...RUNTIME_FIELDS, ...contactFields.filter(field => !seen.has(field.field))];

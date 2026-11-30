@@ -83,7 +83,7 @@ export default function SegmentsPage() {
   const [columnVisibility, setColumnVisibility] = useColumnVisibility(COLUMNS_STORAGE_KEY, DEFAULT_COLUMN_VISIBILITY);
 
   // Resolves "member of segment" filters to names. The list endpoint returns every segment in the
-  // project, so this is complete.
+  // workspace, so this is complete.
   const segmentNames = useMemo(() => new Map((segments ?? []).map(s => [s.id, s.name])), [segments]);
 
   const filteredSegments = useMemo(() => {

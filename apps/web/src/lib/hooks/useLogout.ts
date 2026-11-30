@@ -1,5 +1,6 @@
 import {useCallback} from 'react';
 
+import {setOAuthInvitation} from '../invitationLink';
 import {network} from '../network';
 
 import {useUser} from './useUser';
@@ -10,7 +11,7 @@ import {useUser} from './useUser';
  * The local teardown runs even when the API call fails, so a logout always takes
  * effect client-side.
  */
-export function useLogout() {
+export function useLogout(returnTo = '/auth/login') {
   const {mutate: mutateUser} = useUser();
 
   return useCallback(async () => {
@@ -21,11 +22,12 @@ export function useLogout() {
     }
 
     localStorage.removeItem('token');
-    localStorage.removeItem('activeProjectId');
+    localStorage.removeItem('activeWorkspaceId');
+    setOAuthInvitation(undefined);
     await mutateUser(null, false);
     // A hard navigation, so no SWR state survives into the login page. Otherwise the next
-    // sign-in reuses the cached project list and the active project id is not stored again;
+    // sign-in reuses the cached workspace list and the active workspace id is not stored again;
     // another user signing in would also see this one's cached data at first.
-    window.location.href = '/auth/login';
-  }, [mutateUser]);
+    window.location.href = returnTo;
+  }, [mutateUser, returnTo]);
 }

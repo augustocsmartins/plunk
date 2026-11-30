@@ -29,17 +29,17 @@ export const Keys = {
     },
   },
   RateLimit: {
-    /** Per-project token bucket for an API endpoint group. See middleware/rateLimit.ts. */
-    bucket(name: string, projectId: string): string {
-      return `ratelimit:${name}:${projectId}`;
+    /** Per-workspace token bucket for an API endpoint group. See middleware/rateLimit.ts. */
+    bucket(name: string, workspaceId: string): string {
+      return `ratelimit:${name}:${workspaceId}`;
     },
   },
   Domain: {
     id(id: string): string {
       return `domain:id:${id}`;
     },
-    project(projectId: string): string {
-      return `domain:project:${projectId}`;
+    workspace(workspaceId: string): string {
+      return `domain:workspace:${workspaceId}`;
     },
     verifiedEmail(domainId: string): string {
       return `domain:verified_email:${domainId}`;
@@ -49,34 +49,34 @@ export const Keys = {
     },
   },
   Billing: {
-    usage(projectId: string, sourceType: string, year: number, month: string): string {
-      return `billing:usage:${projectId}:${sourceType}:${year}-${month}`;
+    usage(workspaceId: string, sourceType: string, year: number, month: string): string {
+      return `billing:usage:${workspaceId}:${sourceType}:${year}-${month}`;
     },
-    warningEmail(projectId: string, sourceType: string, year: number, month: string): string {
-      return `billing:warning_email:${projectId}:${sourceType}:${year}-${month}`;
+    warningEmail(workspaceId: string, sourceType: string, year: number, month: string): string {
+      return `billing:warning_email:${workspaceId}:${sourceType}:${year}-${month}`;
     },
-    limitEmail(projectId: string, sourceType: string, year: number, month: string): string {
-      return `billing:limit_email:${projectId}:${sourceType}:${year}-${month}`;
+    limitEmail(workspaceId: string, sourceType: string, year: number, month: string): string {
+      return `billing:limit_email:${workspaceId}:${sourceType}:${year}-${month}`;
     },
     /**
      * Emails actually sent this month, incremented at send and never decremented. The usage
      * count above is recomputed from Email rows, which deleting contacts or resetting the
-     * project removes; this is the floor that deletion cannot lower.
+     * workspace removes; this is the floor that deletion cannot lower.
      */
-    sent(projectId: string, sourceType: string, year: number, month: string): string {
-      return `billing:sent:${projectId}:${sourceType}:${year}-${month}`;
+    sent(workspaceId: string, sourceType: string, year: number, month: string): string {
+      return `billing:sent:${workspaceId}:${sourceType}:${year}-${month}`;
     },
   },
   Security: {
-    rates(projectId: string): string {
-      return `security:${projectId}:rates`;
+    rates(workspaceId: string): string {
+      return `security:${workspaceId}:rates`;
     },
     /**
-     * Hash of `sent`, `bounces` and `complaints` for one project in one clock hour (`hour` is
+     * Hash of `sent`, `bounces` and `complaints` for one workspace in one clock hour (`hour` is
      * epoch hours). Survives deletion of the Email rows the rates are otherwise counted from.
      */
-    counters(projectId: string, hour: number): string {
-      return `security:${projectId}:counters:${hour}`;
+    counters(workspaceId: string, hour: number): string {
+      return `security:${workspaceId}:counters:${hour}`;
     },
     /** Set once a bounce or complaint for this SES message has been counted, so SNS redeliveries are not. */
     suppressionCounted(messageId: string, metric: string): string {
@@ -84,38 +84,43 @@ export const Keys = {
     },
   },
   Activity: {
-    stats(projectId: string, startTime: number | string, endTime: number | string): string {
-      return `activity:stats:${projectId}:${startTime}:${endTime}`;
+    stats(workspaceId: string, startTime: number | string, endTime: number | string): string {
+      return `activity:stats:${workspaceId}:${startTime}:${endTime}`;
     },
-    recentCount(projectId: string, minutes: number): string {
-      return `activity:recent-count:${projectId}:${minutes}`;
+    recentCount(workspaceId: string, minutes: number): string {
+      return `activity:recent-count:${workspaceId}:${minutes}`;
     },
   },
   Analytics: {
-    query(projectId: string, kind: string, params: string): string {
-      return `analytics:${kind}:${projectId}:${params}`;
+    query(workspaceId: string, kind: string, params: string): string {
+      return `analytics:${kind}:${workspaceId}:${params}`;
     },
     global(userId: string, kind: string, params: string): string {
       return `analytics:global:${kind}:${userId}:${params}`;
     },
   },
   Workflow: {
-    enabled(projectId: string): string {
-      return `workflows:enabled:${projectId}`;
+    enabled(workspaceId: string): string {
+      return `workflows:enabled:${workspaceId}`;
+    },
+  },
+  Invitation: {
+    lookupByIp(ip: string): string {
+      return `invitation:lookup:ip:${ip}`;
     },
   },
   Membership: {
-    access(userId: string, projectId: string): string {
-      return `membership:access:${userId}:${projectId}`;
+    access(userId: string, workspaceId: string): string {
+      return `membership:access:${userId}:${workspaceId}`;
     },
-    admin(userId: string, projectId: string): string {
-      return `membership:admin:${userId}:${projectId}`;
+    admin(userId: string, workspaceId: string): string {
+      return `membership:admin:${userId}:${workspaceId}`;
     },
-    full(userId: string, projectId: string): string {
-      return `membership:full:${userId}:${projectId}`;
+    full(userId: string, workspaceId: string): string {
+      return `membership:full:${userId}:${workspaceId}`;
     },
-    owner(projectId: string): string {
-      return `membership:owner:${projectId}`;
+    owner(workspaceId: string): string {
+      return `membership:owner:${workspaceId}`;
     },
   },
   Campaign: {
@@ -155,28 +160,28 @@ export const Keys = {
   },
   Contact: {
     /**
-     * Sorted set of the `Contact.data` keys a project uses, scored by when each was first
+     * Sorted set of the `Contact.data` keys a workspace uses, scored by when each was first
      * seen. Contact writes add to it, so a new field is offered immediately; the background
      * scan prunes keys no contact carries any more. See ContactFieldService.
      */
-    fieldKeys(projectId: string): string {
-      return `contact:field_keys:${projectId}`;
+    fieldKeys(workspaceId: string): string {
+      return `contact:field_keys:${workspaceId}`;
     },
 
     /** Coverage and type per data key, as measured by the last background scan. */
-    fieldStats(projectId: string): string {
-      return `contact:field_stats:${projectId}`;
+    fieldStats(workspaceId: string): string {
+      return `contact:field_stats:${workspaceId}`;
     },
   },
-  Project: {
+  Workspace: {
     id(id: string): string {
-      return `project:id:${id}`;
+      return `workspace:id:${id}`;
     },
     secret(key: string): string {
-      return `project:secret:${key}`;
+      return `workspace:secret:${key}`;
     },
     public(key: string): string {
-      return `project:public:${key}`;
+      return `workspace:public:${key}`;
     },
   },
 } as const;

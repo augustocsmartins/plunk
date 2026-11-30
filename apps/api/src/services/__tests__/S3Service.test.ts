@@ -46,7 +46,7 @@ function uploadImage(S3Service: Awaited<ReturnType<typeof loadS3Service>>) {
     file: Buffer.from('image'),
     filename: 'logo.png',
     contentType: 'image/png',
-    projectId: 'project-1',
+    workspaceId: 'workspace-1',
   });
 }
 
@@ -68,12 +68,12 @@ describe('S3Service', () => {
   });
 
   describe('uploadFile', () => {
-    it('stores objects under the project folder when no prefix is configured', async () => {
+    it('stores objects under the workspace folder when no prefix is configured', async () => {
       const S3Service = await loadS3Service('');
 
       const {key, url} = await uploadImage(S3Service);
 
-      expect(key).toMatch(/^project-1\/\d+-[0-9a-f]{16}\.png$/);
+      expect(key).toMatch(/^workspace-1\/\d+-[0-9a-f]{16}\.png$/);
       expect(url).toBe(`https://cdn.example.com/${key}`);
       expect(sentInput('PutObject')).toMatchObject({
         Bucket: 'shared-bucket',
@@ -86,7 +86,7 @@ describe('S3Service', () => {
 
       const {key, url} = await uploadImage(S3Service);
 
-      expect(key).toMatch(/^plunk\/project-1\/\d+-[0-9a-f]{16}\.png$/);
+      expect(key).toMatch(/^plunk\/workspace-1\/\d+-[0-9a-f]{16}\.png$/);
       expect(url).toBe(`https://cdn.example.com/${key}`);
       expect(sentInput('PutObject')).toMatchObject({
         Bucket: 'shared-bucket',
@@ -99,7 +99,7 @@ describe('S3Service', () => {
 
       const {key} = await uploadImage(S3Service);
 
-      expect(key).toMatch(/^tenants\/plunk\/project-1\/\d+-[0-9a-f]{16}\.png$/);
+      expect(key).toMatch(/^tenants\/plunk\/workspace-1\/\d+-[0-9a-f]{16}\.png$/);
     });
   });
 

@@ -7,12 +7,13 @@ import {SWRConfig} from 'swr';
 import {DefaultSeo} from 'next-seo';
 import {NuqsAdapter} from 'nuqs/adapters/next/pages';
 import {Loader} from '@plunk/ui';
-import {ActiveProjectProvider} from '../lib/contexts/ActiveProjectProvider';
+import {ActiveWorkspaceProvider} from '../lib/contexts/ActiveWorkspaceProvider';
 import {I18nProvider, t} from '../lib/i18n';
 import {CommandPalette} from '../components/CommandPalette';
-import {useProjects} from '../lib/hooks/useProject';
+import {useWorkspaces} from '../lib/hooks/useWorkspace';
 import {useUser} from '../lib/hooks/useUser';
 import {network} from '../lib/network';
+import {getOAuthInvitation, invitationHref, setOAuthInvitation, useInvitationFragment} from '../lib/invitationLink';
 import {addRecentPage, getFallbackLabel} from '../lib/recentPages';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
@@ -33,9 +34,9 @@ const PUBLIC_ROUTES = [
   '/manage',
 ];
 
-// Routes that don't require a project. /account has to be here: deleting your account is
-// only allowed once you have left every project, so the page must stay reachable at zero.
-const NO_PROJECT_ROUTES = ['/projects/create', '/account'];
+// Routes that don't require a workspace. /account has to be here: deleting your account is
+// only allowed once you have left every workspace, so the page must stay reachable at zero.
+const NO_WORKSPACE_ROUTES = ['/workspaces/create', '/account'];
 
 function App({Component, pageProps}: AppProps) {
   return (
@@ -51,6 +52,8 @@ function AuthGuard({children}: {children: React.ReactNode}) {
   const isPublicRoute = PUBLIC_ROUTES.some(
     route => router.pathname === route || router.pathname.startsWith(`${route}/`),
   );
+  const isAuthPage = router.pathname === '/auth/login' || router.pathname === '/auth/signup';
+  const invite = useInvitationFragment();
 
   useEffect(() => {
     // If not loading, no user, and trying to access a protected route, redirect to login
@@ -58,11 +61,15 @@ function AuthGuard({children}: {children: React.ReactNode}) {
       void router.push('/auth/login');
     }
 
-    // If user is logged in and trying to access login/signup, redirect to home
-    if (!isLoading && user && (router.pathname === '/auth/login' || router.pathname === '/auth/signup')) {
-      void router.push('/');
+    // Signed-in recipients still need to see the invitation before accepting it.
+    if (router.isReady && invite.ready && !isLoading && user && isAuthPage) {
+      if (router.pathname === '/auth/login' && invite.token) {
+        void router.replace(invitationHref(invite.token));
+      } else if (router.pathname === '/auth/login' || !invite.present) {
+        void router.push('/');
+      }
     }
-  }, [user, isLoading, router, isPublicRoute]);
+  }, [user, isLoading, router, isPublicRoute, isAuthPage, invite.ready, invite.present, invite.token]);
 
   // Show loading state while checking authentication (only for protected routes)
   if (isLoading && !isPublicRoute) {
@@ -77,25 +84,35 @@ function AuthGuard({children}: {children: React.ReactNode}) {
   return <>{children}</>;
 }
 
-function ProjectGuard({children}: {children: React.ReactNode}) {
-  const {data: projects, isLoading} = useProjects();
+function WorkspaceGuard({children}: {children: React.ReactNode}) {
+  const {data: workspaces, isLoading} = useWorkspaces();
   const router = useRouter();
-  const isNoProjectRoute = NO_PROJECT_ROUTES.includes(router.pathname);
+  const isNoWorkspaceRoute = NO_WORKSPACE_ROUTES.includes(router.pathname);
+  const oauthInvitation = router.pathname === '/' ? getOAuthInvitation() : undefined;
 
   useEffect(() => {
-    // If not loading, user has no projects, and not already on project creation page
-    if (!isLoading && projects && projects.length === 0 && !isNoProjectRoute) {
-      void router.push('/projects/create');
+    if (oauthInvitation) {
+      if (router.isReady) {
+        void router.replace(invitationHref(oauthInvitation)).then(navigated => {
+          if (navigated) setOAuthInvitation(undefined);
+        });
+      }
+      return;
     }
-  }, [projects, isLoading, router, isNoProjectRoute]);
 
-  // Show loading state while checking projects (only for routes that need a project)
-  if (isLoading && !isNoProjectRoute) {
-    return <Loader message={t('Loading project…')} />;
+    // If not loading, user has no workspaces, and not already on workspace creation page
+    if (!isLoading && workspaces && workspaces.length === 0 && !isNoWorkspaceRoute) {
+      void router.push('/workspaces/create');
+    }
+  }, [workspaces, isLoading, router, isNoWorkspaceRoute, oauthInvitation]);
+
+  // Show loading state while checking workspaces (only for routes that need a workspace)
+  if (oauthInvitation || (isLoading && !isNoWorkspaceRoute)) {
+    return <Loader message={t('Loading workspace…')} />;
   }
 
   // Don't render protected content if redirecting
-  if (!isLoading && projects && projects.length === 0 && !isNoProjectRoute) {
+  if (!isLoading && workspaces && workspaces.length === 0 && !isNoWorkspaceRoute) {
     return null;
   }
 
@@ -118,9 +135,9 @@ export default function WithProviders(props: AppProps) {
         >
           <DefaultSeo titleTemplate="%s | Plunk" defaultTitle={t('Plunk | Email Platform Dashboard')} />
 
-          <ActiveProjectProvider>
+          <ActiveWorkspaceProvider>
             <Root {...props} />
-          </ActiveProjectProvider>
+          </ActiveWorkspaceProvider>
         </SWRConfig>
       </NuqsAdapter>
     </I18nProvider>
@@ -167,10 +184,10 @@ function Root(props: AppProps) {
           {isPublicRoute ? (
             <App {...props} />
           ) : (
-            <ProjectGuard>
+            <WorkspaceGuard>
               <CommandPalette />
               <App {...props} />
-            </ProjectGuard>
+            </WorkspaceGuard>
           )}
         </AuthGuard>
       </div>

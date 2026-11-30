@@ -17,13 +17,13 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('CampaignService - stats counters', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let campaignId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    const campaign = await factories.createCampaign({projectId, name: 'Counters'});
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    const campaign = await factories.createCampaign({workspaceId, name: 'Counters'});
     campaignId = campaign.id;
 
     // One Redis key holds the dirty set for the whole worker, so an id left behind by an
@@ -32,10 +32,10 @@ describe('CampaignService - stats counters', () => {
   });
 
   async function sendTo(email: string) {
-    const contact = await factories.createContact({projectId, email, subscribed: true});
+    const contact = await factories.createContact({workspaceId, email, subscribed: true});
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId,
         subject: 'Counters',
@@ -128,7 +128,7 @@ describe('CampaignService - stats counters', () => {
       }
       await CampaignService.sweepDirtyStats(10);
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.deliveredCount).toBe(2);
       expect(stats.deliveryRate).toBe(100);
     });
@@ -154,7 +154,7 @@ describe('CampaignService - stats counters', () => {
       await receiveEvent(email.id, 'opened');
       await CampaignService.sweepDirtyStats(10);
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.deliveredCount).toBe(1);
       expect(stats.openedCount).toBe(1);
       expect(stats.openRate).toBe(100);
@@ -165,11 +165,11 @@ describe('CampaignService - stats counters', () => {
 
       await receiveEvent(email.id, 'delivered');
 
-      expect((await CampaignService.getStats(projectId, campaignId)).deliveredCount).toBe(0);
+      expect((await CampaignService.getStats(workspaceId, campaignId)).deliveredCount).toBe(0);
 
       await CampaignService.sweepDirtyStats(10);
 
-      expect((await CampaignService.getStats(projectId, campaignId)).deliveredCount).toBe(1);
+      expect((await CampaignService.getStats(workspaceId, campaignId)).deliveredCount).toBe(1);
     });
 
     it('drains the dirty set, so a campaign with no new events is not recounted', async () => {
@@ -195,7 +195,7 @@ describe('CampaignService - stats counters', () => {
       await CampaignService.countCampaignSent(campaignId);
       await CampaignService.countCampaignSent(campaignId);
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.sentCount).toBe(2);
     });
 
@@ -217,7 +217,7 @@ describe('CampaignService - stats counters', () => {
 
       const campaign = await prisma.campaign.findUnique({where: {id: campaignId}, select: {sentCount: true}});
       expect(campaign?.sentCount).toBe(2);
-      expect((await CampaignService.getStats(projectId, campaignId)).sentCount).toBe(2);
+      expect((await CampaignService.getStats(workspaceId, campaignId)).sentCount).toBe(2);
     });
 
     /**
@@ -233,7 +233,7 @@ describe('CampaignService - stats counters', () => {
       await receiveEvent(email.id, 'delivered');
       await CampaignService.sweepDirtyStats(10);
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.sentCount).toBe(1);
       expect(stats.deliveredCount).toBe(1);
 
@@ -264,7 +264,7 @@ describe('CampaignService - stats counters', () => {
 
       await CampaignService.reconcileStats(campaignId, {foldSentProgress: true});
 
-      const stats = await CampaignService.getStats(projectId, campaignId);
+      const stats = await CampaignService.getStats(workspaceId, campaignId);
       expect(stats.sentCount).toBe(3);
       expect(stats.deliveredCount).toBe(2);
       expect(stats.openedCount).toBe(1);
@@ -291,11 +291,11 @@ describe('CampaignService - stats counters', () => {
     });
 
     it('counts only its own campaign', async () => {
-      const other = await factories.createCampaign({projectId, name: 'Other'});
-      const contact = await factories.createContact({projectId});
+      const other = await factories.createCampaign({workspaceId, name: 'Other'});
+      const contact = await factories.createContact({workspaceId});
       await prisma.email.create({
         data: {
-          projectId,
+          workspaceId,
           contactId: contact.id,
           campaignId: other.id,
           subject: 'Other',

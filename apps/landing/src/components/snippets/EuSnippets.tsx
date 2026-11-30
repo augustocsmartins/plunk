@@ -6,7 +6,7 @@ import {SnippetTile} from './SnippetTile';
 
 /**
  * Where data lives and what is kept, drawn as settings rather than as a map
- * with pins: the claims on the EU page are about what the project stores and
+ * with pins: the claims on the EU page are about what the workspace stores and
  * how you control it. Every value here matches the DPA and privacy policy.
  */
 
@@ -38,7 +38,7 @@ export function EuDataSnippet() {
   );
 }
 
-/** The project's tracking setting, with transactional mail left untracked. */
+/** The workspace's tracking setting, with transactional mail left untracked. */
 export function TrackingModeFragment() {
   const options = [
     {name: 'Track all email', selected: false},
@@ -49,7 +49,7 @@ export function TrackingModeFragment() {
   return (
     <UICard className={'w-full max-w-xs'}>
       <div className={'p-4'}>
-        <SnippetRow icon={Eye} label={'Project setting'} title={'Open and click tracking'} />
+        <SnippetRow icon={Eye} label={'Workspace setting'} title={'Open and click tracking'} />
       </div>
       <div className={'border-t border-neutral-100 p-2'}>
         {options.map(option => (

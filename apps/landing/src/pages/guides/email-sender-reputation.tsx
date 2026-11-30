@@ -318,7 +318,7 @@ export default function EmailSenderReputation() {
         />
         <InfoBox type={'success'} title={'Plunk watches your rates for you'}>
           <p>
-            Plunk tracks bounce and complaint rates for every project, shows their health on your dashboard and warns you
+            Plunk tracks bounce and complaint rates for every workspace, shows their health on your dashboard and warns you
             as either one approaches a threshold, before it starts costing you inbox placement.
           </p>
         </InfoBox>

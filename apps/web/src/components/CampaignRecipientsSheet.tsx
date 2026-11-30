@@ -125,7 +125,7 @@ function RecipientList({campaignId, type}: {campaignId: string; type: CampaignRe
         */}
         {!error && !isFirstLoad && isMissingRows && (
           <p className="p-6 text-sm text-neutral-500">
-            {t('These contacts have since been deleted from the project, so there is nobody left to list. The figure still counts them.')}
+            {t('These contacts have since been deleted from the workspace, so there is nobody left to list. The figure still counts them.')}
           </p>
         )}
 

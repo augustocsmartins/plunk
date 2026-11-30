@@ -1,4 +1,5 @@
 import {Controller, Get, Post} from '@overnightjs/core';
+import {Prisma} from '@plunk/db';
 import {AuthenticationSchemas} from '@plunk/shared';
 import {EmailVerificationEmail, PasswordResetEmail, sendPlatformEmail} from '@plunk/email';
 import {randomBytes} from 'node:crypto';
@@ -22,9 +23,11 @@ import {
 } from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
 import {redis, REDIS_ONE_MINUTE} from '../database/redis.js';
-import {BadRequest, NotAuthenticated, RateLimitError} from '../exceptions/index.js';
+import {BadRequest, HttpException, NotAuthenticated, RateLimitError} from '../exceptions/index.js';
 import {assertTrustedOrigin, jwt, parseJwt} from '../middleware/auth.js';
 import {AuthService} from '../services/AuthService.js';
+import {INVALID_INVITATION_MESSAGE, InvitationService} from '../services/InvitationService.js';
+import {MembershipService} from '../services/MembershipService.js';
 import {EmailVerificationService} from '../services/EmailVerificationService.js';
 import {NtfyService} from '../services/NtfyService.js';
 import {UserService} from '../services/UserService.js';
@@ -130,15 +133,26 @@ export class Auth {
   @Post('signup')
   @CatchAsync
   public async signup(req: Request, res: Response, _next: NextFunction) {
-    // Check if signups are disabled (the very first user is always allowed)
-    if (!(await UserService.signupsAllowed())) {
+    const {email, password, inviteToken} = AuthenticationSchemas.signup.parse(req.body);
+
+    // An invitation is only ever honoured for the e-mail it was issued to. A token that cannot
+    // be used is refused outright (also on open installs) rather than silently ignored.
+    let invitation: Awaited<ReturnType<typeof InvitationService.findValid>> = null;
+    if (inviteToken) {
+      invitation = await InvitationService.findValid(inviteToken);
+
+      if (!invitation || invitation.email !== InvitationService.normalizeEmail(email)) {
+        return res.json({success: false, data: INVALID_INVITATION_MESSAGE});
+      }
+    }
+
+    // Check if signups are disabled (the first user, or a valid invitation for this e-mail, is always allowed)
+    if (!(await UserService.signupsAllowed(email, inviteToken))) {
       return res.json({
         success: false,
         data: 'New user signups are currently disabled',
       });
     }
-
-    const {email, password} = AuthenticationSchemas.login.parse(req.body);
 
     // Verify email is valid and not disposable/plus-addressed (if verification enabled)
     if (VERIFY_EMAIL_ON_SIGNUP) {
@@ -176,15 +190,43 @@ export class Auth {
       });
     }
 
-    const created_user = await prisma.user.create({
-      data: {
-        email,
-        password: await AuthService.generateHash(password),
-        type: 'PASSWORD',
-        // Auto-verify email if platform emails are disabled
-        emailVerified: !PLUNK_ENABLED,
-      },
-    });
+    // Account and invitation acceptance commit together: no account without its membership,
+    // and a token that lost a race rolls the whole signup back.
+    let created_user;
+    try {
+      created_user = await prisma.$transaction(async tx => {
+        const createdUser = await tx.user.create({
+          data: {
+            // An invited signup stores the invited (normalized) address
+            email: invitation ? invitation.email : email,
+            password: await AuthService.generateHash(password),
+            type: 'PASSWORD',
+            // Auto-verify email if platform emails are disabled
+            emailVerified: !PLUNK_ENABLED,
+          },
+        });
+
+        if (invitation && inviteToken) {
+          await InvitationService.acceptForNewUser(tx, inviteToken, createdUser.id, createdUser.email);
+        }
+
+        return createdUser;
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return res.json({success: false, data: 'That email is already associated with another user'});
+      }
+
+      if (error instanceof HttpException && error.code === 404 && invitation) {
+        return res.json({success: false, data: INVALID_INVITATION_MESSAGE});
+      }
+
+      throw error;
+    }
+
+    if (invitation) {
+      await MembershipService.invalidateCache(invitation.workspaceId, created_user.id);
+    }
 
     await redis.set(Keys.User.id(created_user.id), JSON.stringify(created_user), 'EX', REDIS_ONE_MINUTE * 60);
 

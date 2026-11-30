@@ -1,4 +1,4 @@
-import type {ProjectWithRole} from '@plunk/types';
+import type {WorkspaceWithRole} from '@plunk/types';
 import dayjs from 'dayjs';
 import {getDomain} from 'tldts';
 
@@ -6,6 +6,7 @@ import {API_URI, DASHBOARD_URI, DISABLE_SIGNUPS, NODE_ENV} from '../app/constant
 import {prisma} from '../database/prisma.js';
 import {wrapRedis} from '../database/redis.js';
 
+import {InvitationService} from './InvitationService.js';
 import {Keys} from './keys.js';
 
 /**
@@ -69,15 +70,27 @@ export class UserService {
   /**
    * Whether new accounts may be created right now.
    * With DISABLE_SIGNUPS=true, signups stay open only until the first user exists,
-   * so a private instance can still bootstrap its initial admin account.
+   * so a private instance can still bootstrap its initial admin account. The one other
+   * way in is a valid invitation: `inviteToken` must be a PENDING, unexpired invitation
+   * issued to this same (normalized) e-mail, and then only that e-mail may sign up.
    */
-  public static async signupsAllowed(): Promise<boolean> {
+  public static async signupsAllowed(email?: string, inviteToken?: string): Promise<boolean> {
     if (!DISABLE_SIGNUPS) {
       return true;
     }
 
     const existing = await prisma.user.findFirst({select: {id: true}});
-    return !existing;
+
+    if (!existing) {
+      return true;
+    }
+
+    if (!email || !inviteToken) {
+      return false;
+    }
+
+    const invitation = await InvitationService.findValid(inviteToken);
+    return invitation !== null && invitation.email === InvitationService.normalizeEmail(email);
   }
 
   public static async id(id: string) {
@@ -104,19 +117,19 @@ export class UserService {
   }
 
   /**
-   * The projects this user belongs to, each carrying the user's role in it.
+   * The workspaces this user belongs to, each carrying the user's role in it.
    *
    * The role rides along on the membership rows we already read, so the account
-   * page can show it without a per-project members lookup.
+   * page can show it without a per-workspace members lookup.
    */
-  public static async projects(userId: string): Promise<ProjectWithRole[]> {
+  public static async workspaces(userId: string): Promise<WorkspaceWithRole[]> {
     const memberships = await prisma.user.findUnique({where: {id: userId}}).memberships({
       include: {
-        project: true,
+        workspace: true,
       },
     });
 
-    return memberships ? memberships.map(({project, role}) => ({...project, role})) : [];
+    return memberships ? memberships.map(({workspace, role}) => ({...workspace, role})) : [];
   }
 
   /**

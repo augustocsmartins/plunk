@@ -7,7 +7,7 @@ export function useStats() {
   return useSWR<{
     emails: number;
     events: number;
-    projects: number;
+    workspaces: number;
     contacts: number;
   }>('/utils', {
     shouldRetryOnError: false,

@@ -1,7 +1,7 @@
 /**
- * Multi-project mode: one server, several projects, a required `project`
+ * Multi-workspace mode: one server, several workspaces, a required `workspace`
  * argument on every tool. The failure that matters here is acting on the wrong
- * project, so these assert which key each request actually carried.
+ * workspace, so these assert which key each request actually carried.
  */
 
 import {Client, StreamableHTTPClientTransport} from '@modelcontextprotocol/client';
@@ -14,7 +14,7 @@ import {buildServer} from '../server.js';
 const multiConfig: PlunkMcpConfig = {
   apiUrl: 'https://api.example.com',
   readOnly: false,
-  projects: {
+  workspaces: {
     acme: {apiKey: 'sk_acme'},
     beta: {apiKey: 'sk_beta', publicKey: 'pk_beta'},
   },
@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe('tool schemas', () => {
-  it('adds a required project argument naming the configured projects to every tool', async () => {
+  it('adds a required workspace argument naming the configured workspaces to every tool', async () => {
     const {client, close} = await connect();
 
     const {tools} = await client.listTools();
@@ -91,39 +91,39 @@ describe('tool schemas', () => {
     for (const tool of tools) {
       const schema = tool.inputSchema as {properties?: Record<string, {enum?: string[]}>; required?: string[]};
 
-      expect(schema.properties?.project?.enum, tool.name).toEqual(['acme', 'beta']);
-      expect(schema.required, tool.name).toContain('project');
+      expect(schema.properties?.workspace?.enum, tool.name).toEqual(['acme', 'beta']);
+      expect(schema.required, tool.name).toContain('workspace');
     }
 
     await close();
   });
 
-  it('leaves the schemas untouched with a single project', async () => {
+  it('leaves the schemas untouched with a single workspace', async () => {
     const {client, close} = await connect({apiUrl: 'https://api.example.com', readOnly: false, apiKey: 'sk_only'});
 
     const {tools} = await client.listTools();
 
     for (const tool of tools) {
       const properties = (tool.inputSchema as {properties?: Record<string, unknown>}).properties ?? {};
-      expect(Object.keys(properties), tool.name).not.toContain('project');
+      expect(Object.keys(properties), tool.name).not.toContain('workspace');
     }
 
     await close();
   });
 
-  it('treats a single named project as single-project mode', async () => {
+  it('treats a single named workspace as single-workspace mode', async () => {
     const calls = mockApi();
     const {client, close} = await connect({
       apiUrl: 'https://api.example.com',
       readOnly: false,
-      projects: {acme: {apiKey: 'sk_acme'}},
+      workspaces: {acme: {apiKey: 'sk_acme'}},
     });
 
     const {tools} = await client.listTools();
     const listCampaigns = tools.find((t) => t.name === 'plunk_list_campaigns');
     const properties = (listCampaigns?.inputSchema as {properties?: Record<string, unknown>}).properties ?? {};
 
-    expect(Object.keys(properties)).not.toContain('project');
+    expect(Object.keys(properties)).not.toContain('workspace');
 
     await client.callTool({name: 'plunk_list_campaigns', arguments: {}});
     expect(calls[0]?.key).toBe('sk_acme');
@@ -131,7 +131,7 @@ describe('tool schemas', () => {
     await close();
   });
 
-  it('tells the agent which projects exist and to ask when unsure', async () => {
+  it('tells the agent which workspaces exist and to ask when unsure', async () => {
     const {client, close} = await connect();
 
     const instructions = client.getInstructions() ?? '';
@@ -144,26 +144,26 @@ describe('tool schemas', () => {
 });
 
 describe('routing', () => {
-  it("sends each call with the chosen project's key", async () => {
+  it("sends each call with the chosen workspace's key", async () => {
     const calls = mockApi();
     const {client, close} = await connect();
 
-    await client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'beta'}});
-    await client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'acme'}});
+    await client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'beta'}});
+    await client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'acme'}});
 
     expect(calls.map((c) => c.key)).toEqual(['sk_beta', 'sk_acme']);
 
     await close();
   });
 
-  it('keeps project selection independent across concurrent calls', async () => {
+  it('keeps workspace selection independent across concurrent calls', async () => {
     const calls = mockApi();
     const {client, close} = await connect();
 
     await Promise.all([
-      client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'acme', search: 'a'}}),
-      client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'beta', search: 'b'}}),
-      client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'acme', search: 'c'}}),
+      client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'acme', search: 'a'}}),
+      client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'beta', search: 'b'}}),
+      client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'acme', search: 'c'}}),
     ]);
 
     for (const call of calls) {
@@ -174,18 +174,18 @@ describe('routing', () => {
     await close();
   });
 
-  it('does not forward the project argument to the API', async () => {
+  it('does not forward the workspace argument to the API', async () => {
     // plunk_create_segment posts its whole input as the request body.
     const calls = mockApi(() => json({id: 'seg-1'}));
     const {client, close} = await connect();
 
     await client.callTool({
       name: 'plunk_create_segment',
-      arguments: {project: 'acme', name: 'VIPs', type: 'STATIC'},
+      arguments: {workspace: 'acme', name: 'VIPs', type: 'STATIC'},
     });
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.body).not.toHaveProperty('project');
+    expect(calls[0]?.body).not.toHaveProperty('workspace');
 
     await close();
   });
@@ -194,7 +194,7 @@ describe('routing', () => {
     const calls = mockApi(() => json([{id: 'd-1', domain: 'example.com', verified: true}]));
     const {client, close} = await connect();
 
-    const result = await client.callTool({name: 'plunk_list_domains', arguments: {project: 'beta'}});
+    const result = await client.callTool({name: 'plunk_list_domains', arguments: {workspace: 'beta'}});
 
     expect(result.isError).toBeFalsy();
     expect(calls[0]?.key).toBe('sk_beta');
@@ -202,13 +202,13 @@ describe('routing', () => {
     await close();
   });
 
-  it("uses the chosen project's public key for tracking", async () => {
+  it("uses the chosen workspace's public key for tracking", async () => {
     const calls = mockApi(() => json({success: true}));
     const {client, close} = await connect();
 
     await client.callTool({
       name: 'plunk_track_event',
-      arguments: {project: 'beta', email: 'ada@example.com', event: 'signed-up'},
+      arguments: {workspace: 'beta', email: 'ada@example.com', event: 'signed-up'},
     });
 
     expect(calls[0]?.url).toContain('/v1/track');
@@ -217,7 +217,7 @@ describe('routing', () => {
     await close();
   });
 
-  it('rejects a call without a project, or with an unknown one, before reaching the API', async () => {
+  it('rejects a call without a workspace, or with an unknown one, before reaching the API', async () => {
     const calls = mockApi();
     const {client, close} = await connect();
 
@@ -225,7 +225,7 @@ describe('routing', () => {
       .callTool({name: 'plunk_list_campaigns', arguments: {}})
       .catch((error: unknown) => ({isError: true, error}));
     const unknown = await client
-      .callTool({name: 'plunk_list_campaigns', arguments: {project: 'gamma'}})
+      .callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'gamma'}})
       .catch((error: unknown) => ({isError: true, error}));
 
     expect(missing.isError).toBe(true);
@@ -235,11 +235,11 @@ describe('routing', () => {
     await close();
   });
 
-  it('names the project in a 401 so the user knows which key to fix', async () => {
+  it('names the workspace in a 401 so the user knows which key to fix', async () => {
     mockApi(() => json({success: false, error: {code: 'INVALID_API_KEY', message: 'Invalid key'}}, 401));
     const {client, close} = await connect();
 
-    const result = await client.callTool({name: 'plunk_list_campaigns', arguments: {project: 'acme'}});
+    const result = await client.callTool({name: 'plunk_list_campaigns', arguments: {workspace: 'acme'}});
     const text = (result.content as {text: string}[])[0]?.text ?? '';
 
     expect(result.isError).toBe(true);
@@ -250,7 +250,7 @@ describe('routing', () => {
 });
 
 describe('confirmation', () => {
-  it('names the project in the send prompt', async () => {
+  it('names the workspace in the send prompt', async () => {
     mockApi(() =>
       json({success: true, data: {id: 'camp-1', name: 'March newsletter', subject: 'Hello', totalRecipients: 43812}}),
     );
@@ -272,7 +272,7 @@ describe('confirmation', () => {
           method: 'tools/call',
           params: {
             name: 'plunk_send_campaign',
-            arguments: {project: 'beta', id: 'camp-1'},
+            arguments: {workspace: 'beta', id: 'camp-1'},
             _meta: {
               'io.modelcontextprotocol/protocolVersion': '2026-07-28',
               'io.modelcontextprotocol/clientCapabilities': {elicitation: {}},
@@ -284,7 +284,7 @@ describe('confirmation', () => {
 
     const text = await response.text();
 
-    expect(text).toContain('In project \\"beta\\"');
+    expect(text).toContain('In workspace \\"beta\\"');
     expect(text).toContain('43,812 recipients');
 
     await handler.close();

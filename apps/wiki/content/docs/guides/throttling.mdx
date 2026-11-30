@@ -92,7 +92,7 @@ A throttled send is not an error. It is a normal `200`, and the recipient's `sta
 | `scheduled` | The email is held until `scheduledFor` (see [Scheduling](/guides/scheduling)). |
 | `throttled` | The recipient already had this notification within the window. Nothing was sent. `nextAllowedAt` is when it may go out again, or `null` if it never may. |
 
-A throttled recipient is a **no-op**: no email is stored, nothing is billed, and the contact is not updated — not even with the `data` you sent. That keeps the call cheap enough to make on every request. (With `scope: "project"`, a recipient who is not a contact yet is still added as one, so the response can name them.) To keep contact data current, use [`/v1/track`](/api-reference/public-api/trackEvent) or the contacts API.
+A throttled recipient is a **no-op**: no email is stored, nothing is billed, and the contact is not updated — not even with the `data` you sent. That keeps the call cheap enough to make on every request. (With `scope: "workspace"`, a recipient who is not a contact yet is still added as one, so the response can name them.) To keep contact data current, use [`/v1/track`](/api-reference/public-api/trackEvent) or the contacts API.
 
 ## What counts as the same notification
 
@@ -129,10 +129,10 @@ Next month the key changes, so the notification can go out again. This is the cl
 
 ## Scope
 
-By default a notification is held per recipient. Set `scope` to `"project"` to hold it once for the whole project, whoever it went to:
+By default a notification is held per recipient. Set `scope` to `"workspace"` to hold it once for the whole workspace, whoever it went to:
 
 ```json
-{ "delivery": { "throttle": { "window": "1h", "scope": "project" } } }
+{ "delivery": { "throttle": { "window": "1h", "scope": "workspace" } } }
 ```
 
 Useful for operational alerts sent to a team: the first recipient in the hour gets it, everyone after is throttled.
@@ -145,7 +145,7 @@ Useful for operational alerts sent to a team: the first recipient in the hour ge
 | A usage warning per organisation, at most once a day | `{ "window": "24h", "key": "org_123" }` |
 | A "you hit 80%" email once per billing period | `{ "key": "org_123:2026-10" }` |
 | A one-time "your first send went out" email | `{}` |
-| An outage alert to the on-call team, at most hourly | `{ "window": "1h", "scope": "project" }` |
+| An outage alert to the on-call team, at most hourly | `{ "window": "1h", "scope": "workspace" }` |
 
 See [Usage limit warnings](/recipes/usage-limit-warnings) for the motivating example end to end.
 
@@ -155,7 +155,7 @@ The notification is held from the moment Plunk accepts the send. It is released,
 
 - the send was refused (for example the [billing limit](/concepts/billing) was reached),
 - the email failed before it was handed to the mail server,
-- a scheduled email was cancelled, or its project was disabled.
+- a scheduled email was cancelled, or its workspace was disabled.
 
 A delivered email keeps its hold even if it later bounces: it did go out.
 
@@ -165,7 +165,7 @@ Two requests for the same notification at the same moment cannot both send it. T
 
 ## Multiple recipients
 
-With `to` as an array, each recipient is checked separately. One request can send to some recipients and throttle others; the response lists each one's `status`. With `scope: "project"`, the first recipient sends and the rest are throttled.
+With `to` as an array, each recipient is checked separately. One request can send to some recipients and throttle others; the response lists each one's `status`. With `scope: "workspace"`, the first recipient sends and the rest are throttled.
 
 ## Without code: workflows
 

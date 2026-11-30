@@ -5,29 +5,29 @@ import {network} from '../network';
 import {useAnalyticsFilters} from './useAnalytics';
 
 /**
- * Filter state for the cross-project analytics page: the per-project filters (period and
- * stream), plus the projects to include and a search over their names, all kept in the URL.
- * An empty project list means every project the user is a member of.
+ * Filter state for the cross-workspace analytics page: the per-workspace filters (period and
+ * stream), plus the workspaces to include and a search over their names, all kept in the URL.
+ * An empty workspace list means every workspace the user is a member of.
  */
 export function useGlobalAnalyticsFilters() {
   const filters = useAnalyticsFilters();
   const [scope, setScope] = useQueryStates(
     {
-      projects: parseAsArrayOf(parseAsString).withDefault([]),
+      workspaces: parseAsArrayOf(parseAsString).withDefault([]),
       q: parseAsString.withDefault(''),
     },
     {history: 'replace'},
   );
 
-  const projects = scope.projects.length > 0 ? `&projects=${scope.projects.map(encodeURIComponent).join(',')}` : '';
-  return {...filters, projects: scope.projects, search: scope.q, setScope, globalQuery: `${filters.query}${projects}`};
+  const workspaces = scope.workspaces.length > 0 ? `&workspaces=${scope.workspaces.map(encodeURIComponent).join(',')}` : '';
+  return {...filters, workspaces: scope.workspaces, search: scope.q, setScope, globalQuery: `${filters.query}${workspaces}`};
 }
 
 export type GlobalAnalyticsFilters = ReturnType<typeof useGlobalAnalyticsFilters>;
 
 /**
- * One global analytics dataset. Unlike the per-project data this does not wait for an
- * active project: the API scopes it to the signed-in user's memberships.
+ * One global analytics dataset. Unlike the per-workspace data this does not wait for an
+ * active workspace: the API scopes it to the signed-in user's memberships.
  */
 export function useGlobalAnalyticsData<T>(path: string, filters: Pick<GlobalAnalyticsFilters, 'globalQuery'>) {
   return useSWR<T>(`/analytics/global/${path}?${filters.globalQuery}`, (url: string) => network.fetch<T>('GET', url), {

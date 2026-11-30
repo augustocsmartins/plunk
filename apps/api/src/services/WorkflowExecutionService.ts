@@ -82,7 +82,7 @@ export class WorkflowExecutionService {
                 },
               },
             },
-            project: {
+            workspace: {
               select: {disabled: true, id: true, name: true},
             },
           },
@@ -109,17 +109,17 @@ export class WorkflowExecutionService {
       return; // Already completed or cancelled
     }
 
-    // Check if project is disabled
-    if (initialExecution.workflow.project.disabled) {
+    // Check if workspace is disabled
+    if (initialExecution.workflow.workspace.disabled) {
       signale.warn(
-        `[WORKFLOW] Project ${initialExecution.workflow.projectId} (${initialExecution.workflow.project.name}) is disabled, cancelling workflow execution ${executionId}`,
+        `[WORKFLOW] Workspace ${initialExecution.workflow.workspaceId} (${initialExecution.workflow.workspace.name}) is disabled, cancelling workflow execution ${executionId}`,
       );
       await prisma.workflowExecution.update({
         where: {id: executionId},
         data: {
           status: WorkflowExecutionStatus.CANCELLED,
           completedAt: new Date(),
-          exitReason: 'Project disabled',
+          exitReason: 'Workspace disabled',
         },
       });
       return;
@@ -175,7 +175,7 @@ export class WorkflowExecutionService {
                   },
                 },
               },
-              project: {
+              workspace: {
                 select: {disabled: true, id: true, name: true},
               },
             },
@@ -313,7 +313,7 @@ export class WorkflowExecutionService {
           workflow: {
             select: {
               name: true,
-              project: {
+              workspace: {
                 select: {name: true, id: true},
               },
             },
@@ -327,8 +327,8 @@ export class WorkflowExecutionService {
       // Send notification about workflow execution failure
       await NtfyService.notifyWorkflowExecutionFailed(
         failedExecution.workflow.name,
-        failedExecution.workflow.project.name,
-        failedExecution.workflow.project.id,
+        failedExecution.workflow.workspace.name,
+        failedExecution.workflow.workspace.id,
         failedExecution.contact.email,
         message,
       );
@@ -485,7 +485,7 @@ export class WorkflowExecutionService {
    * Handle event occurrence and resume waiting workflows
    */
   public static async handleEvent(
-    projectId: string,
+    workspaceId: string,
     eventName: string,
     contactId?: string,
     data?: Record<string, unknown>,
@@ -496,7 +496,7 @@ export class WorkflowExecutionService {
       where: {
         status: StepExecutionStatus.WAITING,
         execution: {
-          workflow: {projectId},
+          workflow: {workspaceId},
           status: {not: WorkflowExecutionStatus.CANCELLED},
           ...(contactId ? {contactId} : {}),
         },
@@ -690,7 +690,7 @@ export class WorkflowExecutionService {
 
     // Send email via EmailService
     const email = await EmailService.sendWorkflowEmail({
-      projectId: execution.workflow.projectId,
+      workspaceId: execution.workflow.workspaceId,
       contactId: contact.id, // Keep original contact for tracking
       workflowExecutionId: execution.id,
       workflowStepExecutionId: stepExecution.id, // Use stepExecution.id, not step.id
@@ -772,7 +772,7 @@ export class WorkflowExecutionService {
     }
 
     const sent = await WhatsAppService.queueMessage({
-      projectId: execution.workflow.projectId,
+      workspaceId: execution.workflow.workspaceId,
       contactId: contact.id,
       phone,
       body,
@@ -1347,13 +1347,13 @@ export class WorkflowExecutionService {
     }
 
     if (hasDataUpdates) {
-      await ContactFieldService.recordKeys(execution.workflow.projectId, Object.keys(newData));
+      await ContactFieldService.recordKeys(execution.workflow.workspaceId, Object.keys(newData));
     }
 
     if (subscriptionChanging) {
       const {EventService} = await import('./EventService.js');
       await EventService.trackEvent(
-        execution.workflow.projectId,
+        execution.workflow.workspaceId,
         desiredSubscribed ? 'contact.subscribed' : 'contact.unsubscribed',
         contact.id,
       );

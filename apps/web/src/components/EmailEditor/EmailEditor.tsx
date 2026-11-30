@@ -48,7 +48,7 @@ interface EmailEditorProps {
   from?: string;
   replyTo?: string;
   // When set, the "Preview as" dropdown is scoped to this segment's members
-  // instead of all contacts in the project (used for SEGMENT-audience campaigns)
+  // instead of all contacts in the workspace (used for SEGMENT-audience campaigns)
   segmentId?: string;
 }
 
@@ -97,7 +97,7 @@ export function EmailEditor({value, onChange, placeholder, subject, from, replyT
 
   // Fetch contacts for preview using SWR.
   // When the campaign targets a segment, scope the dropdown to that segment's
-  // members; otherwise fall back to all contacts in the project.
+  // members; otherwise fall back to all contacts in the workspace.
   const {contacts: allContacts} = useContacts({limit: 50});
   const {contacts: segmentContacts} = useSegmentContacts(segmentId);
   const contacts = segmentId ? segmentContacts : allContacts;

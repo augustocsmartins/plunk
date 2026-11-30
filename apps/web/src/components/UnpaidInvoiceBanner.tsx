@@ -4,12 +4,12 @@ import {useBillingInvoices} from '../lib/hooks/useBillingInvoices';
 import {getIntlLocale, t} from '../lib/i18n';
 
 interface UnpaidInvoiceBannerProps {
-  projectId: string;
+  workspaceId: string;
   hasSubscription: boolean;
 }
 
-export function UnpaidInvoiceBanner({projectId, hasSubscription}: UnpaidInvoiceBannerProps) {
-  const {invoicesData, isLoading} = useBillingInvoices(projectId, hasSubscription);
+export function UnpaidInvoiceBanner({workspaceId, hasSubscription}: UnpaidInvoiceBannerProps) {
+  const {invoicesData, isLoading} = useBillingInvoices(workspaceId, hasSubscription);
 
   // Don't show banner if not loading and either no subscription or no unpaid invoices
   if (!hasSubscription || isLoading || !invoicesData?.hasUnpaidInvoices) {

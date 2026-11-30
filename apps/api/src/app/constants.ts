@@ -1,4 +1,7 @@
 import dotenv from 'dotenv';
+
+import {parseTrustProxyHops} from '../utils/trustProxy.js';
+
 dotenv.config({quiet: true});
 
 /**
@@ -124,9 +127,9 @@ export const PLUNK_FROM_ADDRESS = validateEnv('PLUNK_FROM_ADDRESS', '');
 export const PLUNK_ENABLED = PLUNK_API_KEY !== '' && PLUNK_FROM_ADDRESS !== '';
 
 // Security (optional)
-// Controls whether projects are automatically disabled when bounce/complaint rate thresholds are exceeded
-// Useful for self-hosters who want to manage project status manually
-export const AUTO_PROJECT_DISABLE = validateEnv('AUTO_PROJECT_DISABLE', 'true') === 'true';
+// Controls whether workspaces are automatically disabled when bounce/complaint rate thresholds are exceeded
+// Useful for self-hosters who want to manage workspace status manually
+export const AUTO_WORKSPACE_DISABLE = validateEnv('AUTO_WORKSPACE_DISABLE', 'true') === 'true';
 
 // Self-hosting Configuration (optional)
 // Controls whether new user signups are allowed (default: false)
@@ -148,7 +151,7 @@ export const MAX_ATTACHMENTS_COUNT = Number(validateEnv('MAX_ATTACHMENTS_COUNT',
 export const IDEMPOTENCY_KEY_TTL_HOURS = Number(validateEnv('IDEMPOTENCY_KEY_TTL_HOURS', '24'));
 
 // API Rate Limiting
-// Per-project token buckets on the high-traffic endpoints. Each bucket has a
+// Per-workspace token buckets on the high-traffic endpoints. Each bucket has a
 // sustained rate (tokens refilled per second) and a burst ceiling (how many
 // requests can arrive at once before throttling starts). The rates below are set
 // well above normal usage — they exist to cap abuse and runaway integrations, not
@@ -163,7 +166,7 @@ export const RATE_LIMIT_ENABLED = process.env.RATE_LIMIT_ENABLED === 'true';
 export const RATE_LIMIT_TRACK_PER_SECOND = Number(validateEnv('RATE_LIMIT_TRACK_PER_SECOND', '100'));
 export const RATE_LIMIT_TRACK_BURST = Number(validateEnv('RATE_LIMIT_TRACK_BURST', '200'));
 
-// POST /v1/send — also bounded by the project's billing limit
+// POST /v1/send — also bounded by the workspace's billing limit
 export const RATE_LIMIT_SEND_PER_SECOND = Number(validateEnv('RATE_LIMIT_SEND_PER_SECOND', '20'));
 export const RATE_LIMIT_SEND_BURST = Number(validateEnv('RATE_LIMIT_SEND_BURST', '50'));
 
@@ -180,10 +183,14 @@ export const EMAIL_VERIFICATION_RATE_WINDOW = 3600; // 1 hour in seconds
 export const PASSWORD_CHANGE_RATE_LIMIT = 5; // Max 5 attempts per window
 export const PASSWORD_CHANGE_RATE_WINDOW = 900; // 15 minutes in seconds
 
+// Reverse proxies in front of the API (0 = none). Express then reads the client address from
+// X-Forwarded-For at that depth, which per-IP rate limits and request logs depend on.
+// A hop count, never `true`: that would let clients choose their own address.
+export const TRUST_PROXY_HOPS = parseTrustProxyHops(process.env.TRUST_PROXY);
+
 // Failed password logins on POST /auth/login. Set a limit to 0 to disable that counter.
-// The per-IP counter keys on req.ip. Express is not configured to trust proxy headers, so
-// behind a reverse proxy (including the nginx in the Docker image) that is the proxy's
-// address and the counter would be shared by every user. It is off by default for that reason.
+// The per-IP counter keys on req.ip. Unless TRUST_PROXY is set, behind a reverse proxy that is
+// the proxy's address and the counter would be shared by every user. It is off by default for that reason.
 function loginRateLimitEnv(key: keyof NodeJS.ProcessEnv, defaultValue: string, min: number): number {
   const value = Number(validateEnv(key, defaultValue));
 
@@ -205,16 +212,16 @@ export const OPENROUTER_API_KEY = validateEnv('OPENROUTER_API_KEY', '');
 export const OPENROUTER_MODEL = validateEnv('OPENROUTER_MODEL', 'anthropic/claude-3-haiku');
 export const PHISHING_DETECTION_SAMPLE_RATE = Number(validateEnv('PHISHING_DETECTION_SAMPLE_RATE', '0.1')); // Default 10% of emails
 export const PHISHING_DETECTION_ENABLED = OPENROUTER_API_KEY !== '';
-export const PHISHING_CONFIDENCE_THRESHOLD = Number(validateEnv('PHISHING_CONFIDENCE_THRESHOLD', '95')); // Confidence % required to auto-disable project from a single detection
+export const PHISHING_CONFIDENCE_THRESHOLD = Number(validateEnv('PHISHING_CONFIDENCE_THRESHOLD', '95')); // Confidence % required to auto-disable workspace from a single detection
 export const PHISHING_CUMULATIVE_THRESHOLD = Number(validateEnv('PHISHING_CUMULATIVE_THRESHOLD', '3')); // Number of phishing detections before auto-disable (default 3)
 export const PHISHING_CUMULATIVE_WINDOW_MS = Number(validateEnv('PHISHING_CUMULATIVE_WINDOW_MS', '3600000')); // Time window for cumulative tracking in ms (default 1 hour)
 
 // WhatsApp (optional) — Evolution API, transactional messages only (API + workflows)
-// One Evolution instance is provisioned per project using the admin token below.
+// One Evolution instance is provisioned per workspace using the admin token below.
 export const EVOLUTION_BASE_URL = validateEnv('EVOLUTION_BASE_URL', '').replace(/\/+$/, '');
 export const EVOLUTION_ADMIN_TOKEN = validateEnv('EVOLUTION_ADMIN_TOKEN', '');
 export const WHATSAPP_ENABLED = EVOLUTION_BASE_URL !== '' && EVOLUTION_ADMIN_TOKEN !== '';
 // Public base URL Evolution calls back for message status (defaults to API_URI)
 export const WHATSAPP_WEBHOOK_BASE_URL = validateEnv('WHATSAPP_WEBHOOK_BASE_URL', API_URI).replace(/\/+$/, '');
-// Messages sent per minute across all projects; keeps numbers below WhatsApp's spam heuristics
+// Messages sent per minute across all workspaces; keeps numbers below WhatsApp's spam heuristics
 export const WHATSAPP_RATE_LIMIT_PER_MINUTE = Number(validateEnv('WHATSAPP_RATE_LIMIT_PER_MINUTE', '20'));

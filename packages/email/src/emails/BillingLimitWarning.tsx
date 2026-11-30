@@ -5,8 +5,8 @@ import {Footer} from '../common/Footer';
 import {Header} from '../common/Header';
 
 interface BillingLimitWarningEmailProps {
-  projectName: string;
-  projectId: string;
+  workspaceName: string;
+  workspaceId: string;
   usage: number;
   limit: number;
   percentage: number;
@@ -16,8 +16,8 @@ interface BillingLimitWarningEmailProps {
 }
 
 export function BillingLimitWarningEmail({
-  projectName = 'My Project',
-  projectId = 'proj_example123',
+  workspaceName = 'My Workspace',
+  workspaceId = 'proj_example123',
   usage = 8500,
   limit = 10000,
   percentage = 85,
@@ -36,7 +36,7 @@ export function BillingLimitWarningEmail({
         <Heading className="mb-2 mt-0 text-2xl font-semibold tracking-tight text-gray-900">Usage limit warning</Heading>
 
         <Text className="mb-8 mt-0 text-base leading-relaxed text-gray-600">
-          Your project <strong className="font-medium text-gray-900">{projectName}</strong> has used{' '}
+          Your workspace <strong className="font-medium text-gray-900">{workspaceName}</strong> has used{' '}
           <strong className="font-medium text-gray-900">{percentageRounded}%</strong> of your configured monthly billing
           limit.
         </Text>
@@ -106,12 +106,12 @@ export function BillingLimitWarningEmail({
 
         <Section>
           <Link href={dashboardUrl} className="text-sm text-gray-500" style={{textDecoration: 'none'}}>
-            View project dashboard →
+            View workspace dashboard →
           </Link>
         </Section>
       </Section>
 
-      <Footer projectId={projectId} landingUrl={landingUrl} />
+      <Footer workspaceId={workspaceId} landingUrl={landingUrl} />
     </EmailLayout>
   );
 }
