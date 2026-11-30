@@ -35,6 +35,17 @@ function safeErrorLabel(error: unknown): string {
 const includeAutomation = {automationChannel: true} as const;
 
 function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeAutomation}>): SocialChannelDto {
+  if (account.platform === 'FACEBOOK') {
+    return {
+      id: account.id, platform: 'FACEBOOK', platformUserId: account.platformUserId,
+      username: account.username, displayName: account.displayName, avatarUrl: account.avatarUrl,
+      status: account.status, connectedAt: account.connectedAt?.toISOString() ?? null,
+      tokenExpiresAt: account.tokenExpiresAt?.toISOString() ?? null, lastVerifiedAt: account.lastVerifiedAt?.toISOString() ?? null,
+      webhookSubscribed: false,
+      capabilities: {refresh: false, webhooks: false, publish: scopesOf(account.scopes).includes('pages_manage_posts'), insights: false},
+      automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
+    };
+  }
   const channel = account.automationChannel;
   const local =
     channel?.workspaceId === account.workspaceId && channel.platformUserId === account.platformUserId ? channel : null;
@@ -61,7 +72,7 @@ export class SocialAccountService {
   /** All accounts of the Workspace, disconnected ones included. */
   static async list(workspaceId: string): Promise<SocialChannelDto[]> {
     const accounts = await prisma.socialAccount.findMany({
-      where: {workspaceId, platform: PLATFORM},
+      where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK']}},
       orderBy: [{position: 'asc'}, {createdAt: 'asc'}],
       include: includeAutomation,
     });
@@ -123,13 +134,21 @@ export class SocialAccountService {
       }
 
       // Use the same lock order for overlapping selections and the locks used by automation sends.
-      for (const {connection} of prepared) await lockInstagramIdentity(tx, connection.platformUserId);
+      for (const identity of [...new Set([...prepared.map(({connection}) => connection.platformUserId), ...(payload.legacyReconnect ? [payload.legacyReconnect.previousId] : [])])].sort()) await lockInstagramIdentity(tx, identity);
       const now = new Date();
       const accounts = [];
       for (const {connection, encrypted, adapter} of prepared) {
         const {platformUserId, meta: {profileUnavailable, ...meta}} = connection;
         const where = {workspaceId_platform_platformUserId: {workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId}};
-        const existing = await tx.socialAccount.findUnique({where});
+        let existing = await tx.socialAccount.findUnique({where});
+        const legacy = payload.legacyReconnect;
+        if (!existing && payload.accountId && legacy?.professionalId === platformUserId) {
+          const target = await tx.socialAccount.findFirst({where: {id: payload.accountId, workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId: legacy.previousId, accessToken: legacy.accessToken, metaLogin: 'INSTAGRAM'}});
+          // Do not migrate an identity that still owns automation state.
+          if (target && !(await tx.instagramAutomationChannel.findFirst({where: {socialAccountId: target.id}}))) {
+            existing = await tx.socialAccount.update({where: {id: target.id}, data: {platformUserId}});
+          }
+        }
         if (payload.accountId && existing?.id !== payload.accountId) {
           throw new ConflictError('That is a different account. Authorize the one you are reconnecting.');
         }
@@ -138,7 +157,7 @@ export class SocialAccountService {
           throw new ConflictError('This account is already connected.');
         }
         const switching = existing && existing.metaLogin !== method;
-        if (switching) {
+        if (switching && existing) {
           // Contacts and queued messages may carry IDs scoped to the previous app.
           const channel = await tx.instagramAutomationChannel.findUnique({where: {platformUserId}});
           if (channel?.socialAccountId === existing.id) {
@@ -220,6 +239,14 @@ export class SocialAccountService {
 
   /** Idempotent local disconnect that preserves the shared Meta subscription. */
   static async disconnect(workspaceId: string, accountId: string): Promise<void> {
+    const facebook = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: 'FACEBOOK'}});
+    if (facebook) {
+      await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId, platform: 'FACEBOOK'}, data: {
+        status: 'DISCONNECTED', accessToken: null, refreshToken: null, tokenExpiresAt: null,
+        webhookSubscribed: false, errorMessage: null, disconnectedAt: new Date(),
+      }});
+      return;
+    }
     await disconnectInstagramAutomationAccount(workspaceId, accountId);
   }
 }

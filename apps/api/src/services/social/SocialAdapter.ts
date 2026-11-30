@@ -18,6 +18,7 @@ export type SocialConnection = SocialIdentity & SocialTokens & {scopes: string[]
 
 export interface SocialAdapter {
   readonly platform: SocialPlatform;
+  readonly supportsTokenRefresh?: boolean;
   readonly capabilityScopes?: {
     publish?: string;
     insights?: string;
@@ -32,7 +33,7 @@ export interface SocialAdapter {
 export function getSocialCapabilities(adapter: SocialAdapter, scopes: readonly string[]): SocialChannelCapabilities {
   const {publish, insights} = adapter.capabilityScopes ?? {};
   return {
-    refresh: typeof adapter.refreshToken === 'function',
+    refresh: adapter.supportsTokenRefresh !== false && typeof adapter.refreshToken === 'function',
     webhooks: typeof adapter.subscribeWebhooks === 'function',
     publish: publish !== undefined && scopes.includes(publish),
     insights: insights !== undefined && scopes.includes(insights),

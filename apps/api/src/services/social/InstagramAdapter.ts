@@ -8,6 +8,7 @@ import {
 import {z} from 'zod';
 
 import type {InstagramConfig} from '../../app/instagramConfig.js';
+import {isTransientGraphFailure} from './MetaGraphError.js';
 import type {SocialAdapter, SocialIdentity, SocialTokens} from './SocialAdapter.js';
 
 const GRAPH_URL = 'https://graph.instagram.com';
@@ -56,6 +57,7 @@ export class InstagramAdapterError extends Error {
     readonly code: InstagramAdapterErrorCode,
     readonly metaCode?: number,
     readonly metaSubcode?: number,
+    readonly httpStatus?: number,
   ) {
     super(code);
     this.name = 'InstagramAdapterError';
@@ -189,6 +191,10 @@ function permissionsFrom(value: unknown): string[] {
   return [...new Set(scopes)];
 }
 
+function isGraphId(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function isInstagramId(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9]\d*$/.test(value);
 }
@@ -242,7 +248,7 @@ function graphError(
   const rawCode = error?.code ?? bodyCode;
   const code = typeof rawCode === 'number' ? rawCode : undefined;
   const subcode = typeof error?.error_subcode === 'number' ? error.error_subcode : undefined;
-  const failure = (kind: InstagramAdapterErrorCode) => new InstagramAdapterError(kind, code, subcode);
+  const failure = (kind: InstagramAdapterErrorCode) => new InstagramAdapterError(kind, code, subcode, status);
   if (code !== undefined && GRAPH_RATE_LIMIT_CODES.has(code)) return failure('RATE_LIMITED');
   if (error?.is_transient === true || code === 1 || code === 2) {
     return failure(sending ? 'DELIVERY_UNCONFIRMED' : 'UPSTREAM_UNAVAILABLE');
@@ -265,6 +271,7 @@ function graphError(
 
 export class InstagramAdapter implements SocialAdapter {
   readonly platform = 'INSTAGRAM';
+  get supportsTokenRefresh(): boolean { return !this.facebookPageId; }
   readonly capabilityScopes = {publish: PUBLISH_SCOPE, insights: INSIGHTS_SCOPE};
   private readonly fetch: typeof globalThis.fetch;
   private readonly timeoutMs: number;
@@ -318,6 +325,7 @@ export class InstagramAdapter implements SocialAdapter {
   }
 
   async refreshToken(accessToken: string): Promise<InstagramTokens> {
+    if (this.facebookPageId) throw new Error('Facebook Page tokens cannot be refreshed with Instagram Login');
     const url = new URL('/refresh_access_token', GRAPH_URL);
     url.search = new URLSearchParams({grant_type: 'ig_refresh_token', access_token: accessToken}).toString();
     return tokensFrom(await this.request(url));
@@ -325,10 +333,10 @@ export class InstagramAdapter implements SocialAdapter {
 
   async verifyConnection(accessToken: string, expected?: InstagramExpectedIdentity): Promise<InstagramIdentity> {
     if (this.facebookPageId) {
-      const url = this.graphUrl(this.facebookPageId, {fields: 'id,instagram_business_account'});
-      const page = await this.request(url, {headers: bearer(accessToken)});
+      const url = this.graphUrl(encodeURIComponent(this.facebookPageId), {fields: 'id,instagram_business_account'});
+      const page = await this.request(url, {headers: bearer(accessToken)}, false, true);
       const id = asObject(page.instagram_business_account)?.id;
-      if (page.id !== this.facebookPageId || !isInstagramId(id) || (expected && id !== expected.platformUserId)) {
+      if (page.id !== this.facebookPageId || !isGraphId(id) || (expected && id !== expected.platformUserId)) {
         throw new InstagramAdapterError('IDENTITY_MISMATCH');
       }
       return {platformUserId: id, username: null, displayName: null, avatarUrl: null, meta: {appScopedId: id}};
@@ -338,7 +346,7 @@ export class InstagramAdapter implements SocialAdapter {
     url.searchParams.set('fields', 'id,user_id,username,account_type,name,profile_picture_url');
     url.searchParams.set('access_token', accessToken);
     const profile = await this.request(url);
-    if (!isInstagramId(profile.user_id) || !isInstagramId(profile.id) || profile.account_type === 'PERSONAL') {
+    if (!isGraphId(profile.user_id) || !isGraphId(profile.id) || profile.account_type === 'PERSONAL') {
       throw new InstagramAdapterError('INVALID_RESPONSE');
     }
 
@@ -539,7 +547,7 @@ export class InstagramAdapter implements SocialAdapter {
     return {recipient_id: body.recipient_id, message_id: messageId};
   }
 
-  protected async request(url: URL, init?: RequestInit, sending = false): Promise<Record<string, unknown>> {
+  protected async request(url: URL, init?: RequestInit, sending = false, verifyingPage = false): Promise<Record<string, unknown>> {
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
     let response: Response;
@@ -562,8 +570,25 @@ export class InstagramAdapter implements SocialAdapter {
     }
 
     const body = parseBody(text);
-    if (!body) throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : 'INVALID_RESPONSE');
+    if (!body) {
+      // A JSON array is a parseable Graph response, hence a confirmed 4xx
+      // rejection; an unparseable body does not establish that the token failed.
+      if (!response.ok && !sending) {
+        try {
+          if (Array.isArray(JSON.parse(text))) throw new InstagramAdapterError(verifyingPage ? 'TOKEN_REJECTED' : 'REQUEST_REJECTED', undefined, undefined, response.status);
+        } catch (error) {
+          if (error instanceof InstagramAdapterError) throw error;
+        }
+      }
+      throw new InstagramAdapterError(sending ? 'DELIVERY_UNCONFIRMED' : response.ok ? 'INVALID_RESPONSE' : 'UPSTREAM_UNAVAILABLE');
+    }
     if (!response.ok || body.error != null) {
+      if (verifyingPage && !response.ok) {
+        const code = asObject(body.error)?.code;
+        if (!isTransientGraphFailure(response.status, body)) {
+          throw new InstagramAdapterError('TOKEN_REJECTED', typeof code === 'number' ? code : undefined, undefined, response.status);
+        }
+      }
       throw graphError(response.status, asObject(body.error), body.code, sending);
     }
     return body;
@@ -578,7 +603,7 @@ export function instagramAdapterForAccount(
 ): InstagramAdapter | null {
   if (account.metaLogin === 'INSTAGRAM') return config.appId ? new InstagramAdapter(config, options) : null;
   const pageId = asObject(account.meta)?.pageId;
-  return config.facebook && isInstagramId(pageId)
+  return config.facebook && isGraphId(pageId)
     ? new InstagramAdapter(config.facebook, {...options, facebookPageId: pageId})
     : null;
 }

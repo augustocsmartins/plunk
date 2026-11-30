@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ptBR from '../../lib/i18n/locales/pt-BR.json';
 import Settings from '../../pages/settings';
+import {InstagramConnectionFinish} from '../InstagramConnectionFinish';
 
 const mocks = vi.hoisted(() => ({
   enabled: true,
@@ -89,6 +90,35 @@ afterEach(() => {
 });
 
 describe('social channels settings', () => {
+  it('shows an expired connection and lets the user restart', async () => {
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish method="UNIFIED" loading={false} result="select" expired pending={false}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText('This connection expired')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Start again'}));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('shows account switching instructions and returns to the same selection', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities: [
+        {id: 'page-1', username: 'bakery', displayName: 'Bakery Downtown', avatarUrl: null, locked: false},
+      ]}} onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+
+    expect(screen.getByText('Bakery Downtown')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    expect(screen.getByText(/Go to Facebook and switch to the account/)).toBeTruthy();
+    expect(screen.queryByText('Bakery Downtown')).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Finish connection'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Bakery Downtown')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    await user.click(screen.getByRole('button', {name: 'Connect to Instagram'}));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it('keeps the tab and Instagram connection choices when credentials are missing', async () => {
     mocks.enabled = false;
     render(<Settings />, {wrapper: swrWrapper});
@@ -295,5 +325,172 @@ describe('social channels settings', () => {
       localStorage.removeItem('plunk.locale');
       vi.unstubAllEnvs();
     }
+  });
+});
+
+it('offers Facebook Pages in the channel grid and starts their connection', async () => {
+  mocks.fetch.mockImplementation(async (method, path) => {
+    if (method === 'GET' && path.endsWith('/members')) return {success: true, data: [{userId: 'user', role: 'ADMIN'}]};
+    if (method === 'GET' && path === studioPath) return {success: true, data: []};
+    if (method === 'POST' && path === studioPath + '/facebook/connect') return {success: true, data: {url: new URL('#facebook-consent', window.location.href).href}};
+    throw new Error(`Unexpected request: ${method} ${path}`);
+  });
+  render(<Settings />, {wrapper: swrWrapper});
+  const user = userEvent.setup();
+  await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+  await user.click(screen.getByRole('button', {name: /Facebook Page/}));
+  expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/facebook/connect', {});
+});
+
+it('shows the Facebook Page selection and confirms through the Facebook endpoint', async () => {
+  mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'FACEBOOK', socialConnection: 'facebook-ticket'};
+  const original = mocks.fetch.getMockImplementation()!;
+  const endpoint = studioPath + '/facebook/connections/facebook-ticket';
+  mocks.fetch.mockImplementation(async (method, path, body) => {
+    if (path === endpoint && method === 'GET') return {success: true, data: {accountId: null, identities: [
+      {id: 'page-1', displayName: 'Bakery Page', username: null, avatarUrl: null, locked: false},
+    ]}};
+    if (path === endpoint && method === 'POST') return {success: true};
+    return original(method, path, body);
+  });
+  render(<Settings />, {wrapper: swrWrapper});
+  const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+  expect(dialog.getByText('Choose the Facebook Pages Plunk will publish to.')).toBeTruthy();
+  expect(dialog.getByText('Bakery Page')).toBeTruthy();
+  expect((dialog.getByRole('checkbox', {name: /Bakery Page/}) as HTMLInputElement).checked).toBe(true);
+  await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+  expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['page-1']});
+  expect(await screen.findByText('Facebook connected.')).toBeTruthy();
+});
+
+it('lets a Facebook user switch accounts and return to the same selection', async () => {
+  const user = userEvent.setup();
+  const retry = vi.fn();
+  render(<InstagramConnectionFinish facebook method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+    offer={{method: 'UNIFIED', accountId: null, identities: [
+      {id: 'page-1', username: null, displayName: 'Bakery Page', avatarUrl: null, locked: false},
+    ]}} onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+  await user.click(screen.getByRole('button', {name: 'Switch account'}));
+  expect(screen.getByText(/Go to Facebook and switch to the account/)).toBeTruthy();
+  await user.click(screen.getByRole('button', {name: 'Back'}));
+  expect(screen.getByText('Bakery Page')).toBeTruthy();
+  await user.click(screen.getByRole('button', {name: 'Switch account'}));
+  await user.click(screen.getByRole('button', {name: 'Connect to Facebook'}));
+  expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it.each([
+  ['cancelled', undefined, 'Connection cancelled'],
+  ['error', 'no_pages', 'No Facebook Pages found.'],
+  ['error', 'page_not_found', 'The Facebook Page you are reconnecting was not found.'],
+] as const)('explains Facebook %s and allows retry: %s', async (result, failure, message) => {
+  const retry = vi.fn();
+  const close = vi.fn();
+  render(<InstagramConnectionFinish facebook method="UNIFIED" loading={false} result={result} failure={failure}
+    expired={false} pending={false} onClose={close} onRetry={retry} onFinish={vi.fn()} />);
+  expect(screen.getByText(message)).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('button', {name: 'Try again'}));
+  expect(retry).toHaveBeenCalledOnce();
+  await userEvent.setup().click(screen.getByRole('button', {name: 'Back'}));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('retries a failed Facebook reconnect for the original channel', async () => {
+  mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'error', socialPlatform: 'FACEBOOK',
+    socialAccount: 'facebook-page', socialFailure: 'page_not_found'};
+  const original = mocks.fetch.getMockImplementation()!;
+  mocks.fetch.mockImplementation(async (method, path, body) => {
+    if (method === 'POST' && path === studioPath + '/facebook/connect') return {success: true, data: {url: new URL('#facebook-consent', window.location.href).href}};
+    return original(method, path, body);
+  });
+  render(<Settings />, {wrapper: swrWrapper});
+  const dialog = within(await screen.findByRole('dialog', {name: 'Could not connect'}));
+  expect(dialog.getByText('The Facebook Page you are reconnecting was not found.')).toBeTruthy();
+  await userEvent.setup().click(dialog.getByRole('button', {name: 'Try again'}));
+  expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/facebook/connect', {accountId: 'facebook-page'});
+});
+
+it('identifies Facebook when confirming and completing a disconnection', async () => {
+  channels = [{...channel, id: 'facebook-page', platform: 'FACEBOOK'}];
+  const original = mocks.fetch.getMockImplementation()!;
+  mocks.fetch.mockImplementation(async (method, path, body) => {
+    if (method === 'DELETE' && path === `${studioPath}/facebook-page`) return {};
+    return original(method, path, body);
+  });
+  render(<Settings />, {wrapper: swrWrapper});
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+  const dialog = await screen.findByRole('dialog', {name: 'Disconnect Facebook?'});
+  await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+  expect(await screen.findByText('Facebook disconnected.')).toBeTruthy();
+});
+
+describe('Facebook Page confirmation', () => {
+  const pages = [
+    {id: 'page-1', username: null, displayName: 'Bakery Page', avatarUrl: null, locked: false},
+    {id: 'page-2', username: null, displayName: 'Cafe Page', avatarUrl: null, locked: false},
+    {id: 'page-3', username: null, displayName: 'Florist Page', avatarUrl: null, locked: true},
+  ];
+  const renderFinish = (identities = pages, overrides: Partial<Parameters<typeof InstagramConnectionFinish>[0]> = {}) => {
+    const props = {onClose: vi.fn(), onRetry: vi.fn(), onFinish: vi.fn()};
+    render(<InstagramConnectionFinish facebook method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities}} {...props} {...overrides} />);
+    return props;
+  };
+
+  it('lets the user pick some Pages, select all eligible ones, and finish with the picked ids', async () => {
+    const user = userEvent.setup();
+    const props = renderFinish();
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('checkbox', {name: /Cafe Page/}));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', {name: 'Select all accounts'}));
+    expect(screen.getByText('2 selected')).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', {name: 'Select all accounts'}));
+    expect(screen.getByText('0 selected')).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', {name: /Bakery Page/}));
+    await user.click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['page-1']);
+  });
+
+  it('keeps already connected Pages locked, uncounted and skipped by select all', async () => {
+    const user = userEvent.setup();
+    const props = renderFinish();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.getByText('Florist Page')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name: /Florist Page/})).toBeNull();
+    await user.click(screen.getByRole('checkbox', {name: 'Select all accounts'}));
+    await user.click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['page-1', 'page-2']);
+  });
+
+  it('locks the list and says so when every Page is already connected', () => {
+    renderFinish(pages.map(page => ({...page, locked: true})));
+    expect(screen.getByText('All your Facebook Pages are already connected.')).toBeTruthy();
+    expect(screen.getAllByText('Connected')).toHaveLength(3);
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('checkbox', {name: 'Select all accounts'}) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('leaves without connecting when the dialog is closed', async () => {
+    const props = renderFinish();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+  });
+
+  it('keeps finishing disabled and the dialog open while the connection is saved', async () => {
+    const props = renderFinish([pages[0]!], {pending: true});
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers help with the guide, the docs and what to do when a Page is missing', async () => {
+    renderFinish();
+    await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
+    expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
+    expect(screen.getByText('Connecting your Instagram account').closest('a')?.getAttribute('href')).toBeTruthy();
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
   });
 });

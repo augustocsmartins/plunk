@@ -17,7 +17,7 @@ export interface ConfigResponse {
     email: {trackingToggleEnabled: boolean};
     sponsor: {enabled: boolean};
     whatsapp: {enabled: boolean};
-    socialChannels?: {enabled: boolean; instagramMethods?: InstagramLoginMethod[]};
+    socialChannels?: {enabled: boolean; facebookEnabled?: boolean; instagramMethods?: InstagramLoginMethod[]};
     smtp: {
       enabled: boolean;
       domain: string | null;

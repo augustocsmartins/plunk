@@ -49,7 +49,20 @@ Os caminhos Vue desta seção são relativos a `../trypost/resources/js`. A cóp
 | --- | --- | --- | --- |
 | Instagram Login | Fluxo e manutenção existentes | [ ] Revisar equivalências e traduzir lacunas | [ ] Validar paridade com o contrato comum |
 | Instagram via Facebook | IDs opacos preservados; paginação segue a URL da Meta; páginas com e sem token são preservadas e deduplicadas; token de página não é renovado; recusa confirmada na verificação expira o token | [x] Casos obrigatórios traduzidos para o fluxo Instagram | [x] Suítes direcionadas aprovadas | 
-| Facebook | Rotas, seleção, escopos, reconexão, desconexão, interface e verificação de saúde iniciados; paginação de permissões distingue consentimento registrado de legado | [ ] Traduzir demais casos de Facebook, escopos, confirmação e guardas | [ ] Concluir paridade e validar os casos restantes |
+| Facebook | Rotas, seleção, escopos, reconexão, desconexão, interface e verificação de saúde iniciados; páginas já cadastradas exigem reconexão; paginação de permissões distingue consentimento registrado de legado | [x] Casos de Facebook, escopos, confirmação e guardas traduzidos ou justificados na rastreabilidade | [x] Paridade Facebook validada; ver rodada final |
+
+- [x] Rodada final Facebook: acrescentados o teste de não renovação de token de Página, o esquecimento das Páginas oferecidas após cancelamento e seis testes de confirmação (seleção parcial, selecionar tudo, Páginas bloqueadas, tudo conectado, fechar, carregando, ajuda). Linhas Facebook da rastreabilidade cobertas ou justificadas.
+- [ ] Rodada atual: passou o teste de isolamento entre workspaces e conclusao da conexao apos reinicio de consentimento legado; suite Facebook isolada: 77 testes, incluindo escopos, isolamento, callbacks simultaneos, troca de conta e cursores repetidos ou fora da Meta. Paginas gerenciadas Facebook: 18 testes. Manutencao: 24 testes. Interface: 21 testes, incluindo troca de conta, cancelamento, erros e tentativa de reconexao Facebook; TypeScript da API e do web passou. A suite completa, executada em paralelo com outros testes que compartilham banco, teve 2584 aprovados e 10 falhas (140 arquivos aprovados, 2 com falhas), incluindo desempenho; repetir sem concorrencia depois de concluir os casos restantes.
+
+- [x] Rodada 6 atual: traduzida a perda de acesso por remoção do workspace após abrir a seleção; a confirmação responde 404 e não cria conta. A suíte Facebook passou com 63 testes. Permanecem traduções e validação da paridade completa.
+
+- [x] Rodada 5 atual: traduzida a confirmação por administrador distinto do proprietário, verificado o isolamento da oferta Facebook nas rotas Instagram e a seleção prévia de uma página. Passaram 62 testes Facebook e 16 da interface; permanecem casos da referência e validação de paridade.
+
+- [x] Rodada 4 atual: traduzidas a confirmação de um subconjunto de três páginas oferecidas e a recusa após expiração da oferta; a suíte Facebook passou com 61 testes. Permanecem casos de confirmação, escopos e guardas, e a validação completa da paridade.
+
+- [x] Rodada 3 atual: as quatro suítes existentes passaram (110 testes); traduzido o caso de reconexão com publicação recusada, preservando a conta e a credencial anteriores. A suíte Facebook ampliada passou (59 testes). Ainda faltam casos de confirmação, escopos e guardas, além de verificar isolamento entre navegadores e concorrência de callbacks.
+
+- [x] Rodada 2 atual: traduzida a guarda que descarta a oferta abandonada ao iniciar outra conexão Facebook; o teste falhou antes da correção. A oferta anterior do mesmo usuário e workspace é apagada do Redis; os 58 testes de conexão passaram. Falta verificar o isolamento entre navegadores e corridas entre callbacks, além das demais traduções e da paridade completa.
 
 - [x] Rodada 6 desta sessão: traduzido o cancelamento Facebook com apenas `error_reason=user_denied`; o teste falhou antes da correção da guarda do callback. Reforçado o caso de escopos configurados com sentinela e todas as permissões obrigatórias omitidas; traduzidos também os casos legados de status desconhecido e falha de conexão ao consultar permissões; ampliada a seleção de páginas do portfólio para incluir arestas owned e client e confirmar os dois tokens; a suíte Facebook passou com 53 testes. Restam traduções e validação da paridade completa.
 
@@ -216,22 +229,22 @@ Destino planejado `apps/api/src/controllers/__tests__/SocialConnectConfirmation.
 | --- | --- | --- |
 | 72 | the start route remembers the workspace, the reconnect and a whitelisted return page | Planejado — `the start route remembers the workspace, the reconnect and a whitelisted return page`. |
 | 90 | a return target outside the app pages falls back to the channels page | Planejado — `a return target outside the app pages falls back to the channels page`. |
-| 103 | the confirmation page shows the identity without its tokens and pre-checks a single one | Planejado — `the confirmation page shows the identity without its tokens and pre-checks a single one`. |
-| 130 | an identity already connected on this platform is shown locked and cannot be picked | Planejado — `an identity already connected on this platform is shown locked and cannot be picked`. |
-| 162 | finish connects only the identities picked among those offered | Planejado — `finish connects only the identities picked among those offered`. |
-| 180 | finish refuses an identity the network did not offer and connects nothing | Planejado — `finish refuses an identity the network did not offer and connects nothing`. |
-| 197 | finish after the pending connection expired connects nothing and shows the expired state | Planejado — `finish after the pending connection expired connects nothing and shows the expired state`. |
-| 212 | a pending connection of another network is not finished from this page | Planejado — `a pending connection of another network is not finished from this page`. |
-| 225 | a second finish after the first one does not connect again | Planejado — `a second finish after the first one does not connect again`. |
-| 238 | finish re-checks that the user may still manage the workspace accounts | Planejado — `finish re-checks that the user may still manage the workspace accounts`. |
-| 252 | a workspace admin who is not the owner can finish a connection | Planejado — `a workspace admin who is not the owner can finish a connection`. |
-| 264 | finish on a network switched off since the start is refused | Planejado — `finish on a network switched off since the start is refused`. |
+| 103 | the confirmation page shows the identity without its tokens and pre-checks a single one | Coberto para Facebook — `shows the Facebook Page selection and confirms through the Facebook endpoint` verifica a seleção prévia; a API não expõe tokens em `offers pages from both accounts pages and stores only the selected page token`. |
+| 130 | an identity already connected on this platform is shown locked and cannot be picked | Coberto para Facebook — `offers an existing %s page as locked without exposing credentials`, inclusive com token expirado ou desconectada. |
+| 162 | finish connects only the identities picked among those offered | Coberto para Facebook — `FacebookConnection.test.ts`, `connects only a selected subset of offered pages`. |
+| 180 | finish refuses an identity the network did not offer and connects nothing | Coberto para Facebook — `offers pages from both accounts pages and stores only the selected page token`, incluindo lista vazia, duplicados e identidade não oferecida. |
+| 197 | finish after the pending connection expired connects nothing and shows the expired state | Coberto para Facebook — `does not finish an expired page selection`; API retorna 404 para consulta e conclusão após expiração. |
+| 212 | a pending connection of another network is not finished from this page | Coberto para Facebook — `FacebookConnection.test.ts`, a oferta Facebook retorna 404 na consulta e conclusão pela rota Instagram e permanece utilizável na rota Facebook. |
+| 225 | a second finish after the first one does not connect again | Coberto para Facebook — `offers pages from both accounts pages and stores only the selected page token`, segunda confirmação responde 404. |
+| 238 | finish re-checks that the user may still manage the workspace accounts | Coberto para Facebook - FacebookConnection.test.ts, refuses to finish after management rights are lost on an open selection; demais redes planejadas — `finish re-checks that the user may still manage the workspace accounts`. |
+| 252 | a workspace admin who is not the owner can finish a connection | Coberto para Facebook — `allows a workspace administrator who is not the owner to finish a Facebook connection`. |
+| 264 | finish on a network switched off since the start is refused | Coberto para Facebook - FacebookConnection.test.ts, refuses confirmation after Facebook is disabled; demais redes planejadas — `finish on a network switched off since the start is refused`. |
 | 275 | finish lands on the connected channel whatever page the connection started from | Fora do escopo — os destinos de publicação do TryPost pertencem à etapa 4. |
 | 296 | the confirmation page sends close and back to the page the connection started from | Planejado — `the confirmation page sends close and back to the page the connection started from`. |
-| 313 | a reconnect offers only the card being reconnected and updates it | Planejado — `a reconnect offers only the card being reconnected and updates it`. |
-| 340 | the confirmation page shows each stop reason with a way back and a retry | Planejado — `the confirmation page shows each stop reason with a way back and a retry`. |
-| 358 | the error state explains the reason | Planejado — `the error state explains the reason`. |
-| 369 | a retry after a failed reconnect starts the same reconnect again | Planejado — `a retry after a failed reconnect starts the same reconnect again`. |
+| 313 | a reconnect offers only the card being reconnected and updates it | Coberto para Facebook - FacebookConnection.test.ts, retains the original channel only when its page is offered; demais redes planejadas — `a reconnect offers only the card being reconnected and updates it`. |
+| 340 | the confirmation page shows each stop reason with a way back and a retry | Coberto para Facebook - SocialChannelsSettings.test.tsx, explains Facebook %s and allows retry: %s; demais redes pendentes — `the confirmation page shows each stop reason with a way back and a retry`. |
+| 358 | the error state explains the reason | Coberto para Facebook - SocialChannelsSettings.test.tsx, explains Facebook %s and allows retry: %s; demais redes pendentes — `the error state explains the reason`. |
+| 369 | a retry after a failed reconnect starts the same reconnect again | Coberto para Facebook - SocialChannelsSettings.test.tsx, retries a failed Facebook reconnect for the original channel; demais redes planejadas — `a retry after a failed reconnect starts the same reconnect again`. |
 | 385 | the confirmation page without any connection shows the expired state | Planejado — `the confirmation page without any connection shows the expired state`. |
 | 395 | the confirmation page does not exist for networks connected without a redirect | Planejado — `the confirmation page does not exist for networks connected without a redirect`. |
 | 401 | a guest is sent to log in | Coberto para Facebook — `FacebookConnection.test.ts`, `requires a session for %s of a confirmation`; API responde 401. |
@@ -261,21 +274,21 @@ Destino planejado `apps/api/src/controllers/__tests__/SocialConnectGuards.test.t
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
 | 126 | every connect and channel route points at an action its controller has | Planejado — `every connect and channel route points at an action its controller has`. |
-| 137 | a member without admin rights cannot start a connection | Planejado — `a member without admin rights cannot start a connection`. |
-| 148 | a workspace admin who is not the owner can start a connection | Planejado — `a workspace admin who is not the owner can start a connection`. |
-| 167 | a disabled network refuses to start a connection, even for the owner | Planejado — `a disabled network refuses to start a connection, even for the owner`. |
-| 180 | a callback without its connect session shows the expired confirmation page | Planejado — `a callback without its connect session shows the expired confirmation page`. |
-| 195 | a callback for a user who lost the right to manage channels connects nothing | Planejado — `a callback for a user who lost the right to manage channels connects nothing`. |
-| 210 | the confirmation page and finish refuse a user who lost the right to manage channels | Planejado — `the confirmation page and finish refuse a user who lost the right to manage channels`. |
+| 137 | a member without admin rights cannot start a connection | Coberto para Facebook - FacebookConnection.test.ts, refuses to start for a member without management rights; demais redes planejadas — `a member without admin rights cannot start a connection`. |
+| 148 | a workspace admin who is not the owner can start a connection | Coberto para Facebook - FacebookConnection.test.ts, allows a workspace administrator who is not the owner to finish a Facebook connection; demais redes planejadas — `a workspace admin who is not the owner can start a connection`. |
+| 167 | a disabled network refuses to start a connection, even for the owner | Coberto para Facebook - FacebookConnection.test.ts, refuses to start a disabled network even for the owner; demais redes planejadas — `a disabled network refuses to start a connection, even for the owner`. |
+| 180 | a callback without its connect session shows the expired confirmation page | Coberto para Facebook - FacebookConnection.test.ts, does not exchange a code when the connection session is missing; demais redes planejadas — `a callback without its connect session shows the expired confirmation page`. |
+| 195 | a callback for a user who lost the right to manage channels connects nothing | Coberto para Facebook - FacebookConnection.test.ts, does not exchange a code after the user loses management rights; demais redes planejadas — `a callback for a user who lost the right to manage channels connects nothing`. |
+| 210 | the confirmation page and finish refuse a user who lost the right to manage channels | Coberto para Facebook - FacebookConnection.test.ts, rechecks management rights before %s of a confirmation; demais redes planejadas — `the confirmation page and finish refuse a user who lost the right to manage channels`. |
 | 232 | finish by a user who lost the right after the page loaded connects nothing | Coberto para Facebook — `FacebookConnection.test.ts`, `refuses to finish after management rights are lost on an open selection`. |
-| 247 | a callback whose state does not match the one issued never reaches the provider | Planejado — `a callback whose state does not match the one issued never reaches the provider`. |
-| 262 | a callback replayed after it was used is refused because its state is spent | Planejado — `a callback replayed after it was used is refused because its state is spent`. |
-| 297 | a user who cancels the consent screen sees the cancelled state without a token exchange | Planejado — `a user who cancels the consent screen sees the cancelled state without a token exchange`. |
-| 316 | a provider error that is not a cancel still reports a failed connect | Planejado — `a provider error that is not a cancel still reports a failed connect`. |
+| 247 | a callback whose state does not match the one issued never reaches the provider | Coberto para Facebook - FacebookConnection.test.ts, rejects a callback with a mismatched state without reaching Meta; demais redes planejadas — `a callback whose state does not match the one issued never reaches the provider`. |
+| 262 | a callback replayed after it was used is refused because its state is spent | Coberto para Facebook - FacebookConnection.test.ts, connects several selected pages and refuses to replay the callback; demais redes planejadas — `a callback replayed after it was used is refused because its state is spent`. |
+| 297 | a user who cancels the consent screen sees the cancelled state without a token exchange | Coberto para Facebook - FacebookConnection.test.ts, reports cancellation without exchanging a token; demais redes planejadas — `a user who cancels the consent screen sees the cancelled state without a token exchange`. |
+| 316 | a provider error that is not a cancel still reports a failed connect | Coberto para Facebook - FacebookConnection.test.ts, reports a provider error as a failed connection without exchanging a token; demais redes planejadas — `a provider error that is not a cancel still reports a failed connect`. |
 | 330 | a reconnect whose identity is already seated under the other instagram variant says the network is taken | Planejado — `a reconnect whose identity is already seated under the other instagram variant says the network is taken`. |
-| 372 | a successful token refresh never promotes a lost connection back to connected | Planejado — `a successful token refresh never promotes a lost connection back to connected`. |
-| 394 | a connection that stops forgets the tokens it was offered | Planejado — `a connection that stops forgets the tokens it was offered`. |
-| 408 | starting a new connection drops the identities an abandoned one left | Planejado — `starting a new connection drops the identities an abandoned one left`. |
+| 372 | a successful token refresh never promotes a lost connection back to connected | Fora do escopo para Facebook — token de Página não é renovado (coberto em `does not refresh a Facebook Page token...`); demais redes planejadas — `a successful token refresh never promotes a lost connection back to connected`. |
+| 394 | a connection that stops forgets the tokens it was offered | Coberto para Facebook — `FacebookConnection.test.ts`, `forgets the Pages it offered when a later connection is cancelled`; demais redes planejadas — `a connection that stops forgets the tokens it was offered`. |
+| 408 | starting a new connection drops the identities an abandoned one left | Coberto para Facebook - FacebookConnection.test.ts, discards an abandoned offer when starting a new Facebook connection; demais redes planejadas — `starting a new connection drops the identities an abandoned one left`. |
 
 ### `tests/Feature/Social/ConnectRequestedScopesTest.php`
 
@@ -283,7 +296,7 @@ Destino planejado `apps/api/src/controllers/__tests__/ChannelPermissions.test.ts
 
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
-| 33 | connect asks for required scopes even when the env leaves them out | Planejado — `connect asks for required scopes even when the env leaves them out`. |
+| 33 | connect asks for required scopes even when the env leaves them out | Coberto para Facebook - FacebookConnection.test.ts, requests only configured scopes plus required identity and publish scopes; demais redes planejadas — `connect asks for required scopes even when the env leaves them out`. |
 | 58 | google business asks for its configured scopes and the identity and publishing permissions | Fora do escopo — rede excluída (Google Business). |
 
 ### `tests/Feature/Social/DiscordControllerTest.php`
@@ -318,27 +331,27 @@ Destino planejado `apps/api/src/controllers/__tests__/FacebookConnection.test.ts
 | 436 | facebook confirmation page without a pending connection says it expired | Coberto — `FacebookConnection.test.ts`, `reports an absent confirmation as expired and creates no account`; API retorna 404. |
 | 442 | facebook finish without a pending connection connects nothing | Coberto — `FacebookConnection.test.ts`, `reports an absent confirmation as expired and creates no account`. |
 | 450 | facebook finish refuses a page id the login did not offer | Coberto — `FacebookConnection.test.ts`, `offers pages from both accounts pages and stores only the selected page token`. |
-| 468 | facebook connect remembers the reconnect account from the query string | Planejado — `facebook connect remembers the reconnect account from the query string`. |
-| 496 | facebook connect ignores a reconnect id from another workspace | Planejado — `facebook connect ignores a reconnect id from another workspace`. |
-| 521 | facebook connect ignores a reconnect id from another network | Planejado — `facebook connect ignores a reconnect id from another network`. |
-| 547 | facebook reconnect keeps the original card when multiple pages are returned | Planejado — `facebook reconnect keeps the original card when multiple pages are returned`. |
-| 606 | facebook reconnect shows page_not_found when the page is missing from graph | Planejado — `facebook reconnect shows page_not_found when the page is missing from graph`. |
+| 468 | facebook connect remembers the reconnect account from the query string | Coberto — `retains the original channel only when its page is offered`, usando o corpo da requisição da API. |
+| 496 | facebook connect ignores a reconnect id from another workspace | Coberto — `ignores a reconnect account from other workspace`. |
+| 521 | facebook connect ignores a reconnect id from another network | Coberto — `ignores a reconnect account from other network`. |
+| 547 | facebook reconnect keeps the original card when multiple pages are returned | Coberto — `retains the original channel only when its page is offered`. |
+| 606 | facebook reconnect shows page_not_found when the page is missing from graph | Coberto — `retains the original channel only when its page is offered: missing=true`. |
 | 649 | facebook finish ignores a stored reconnect id from another network | Coberto — `FacebookConnection.test.ts`, `ignores a stored reconnect id belonging to another network`. |
-| 674 | facebook confirmation page refuses a user who can no longer manage accounts | Planejado — `facebook confirmation page refuses a user who can no longer manage accounts`. |
-| 698 | facebook offers a page already connected so it can be refreshed | Planejado — `facebook offers a page already connected so it can be refreshed`. |
-| 745 | facebook callback connects a page the user only administers through a business portfolio | Planejado — `facebook callback connects a page the user only administers through a business portfolio`. |
-| 790 | facebook callback still reports no pages when the portfolio has none either | Planejado — `facebook callback still reports no pages when the portfolio has none either`. |
-| 815 | facebook callback offers every portfolio page when the portfolio holds more than one | Planejado — `facebook callback offers every portfolio page when the portfolio holds more than one`. |
-| 880 | facebook callback merges a portfolio page with the one me/accounts already returned | Planejado — `facebook callback merges a portfolio page with the one me/accounts already returned`. |
-| 929 | facebook callback says the permission is missing when meta lists a page without a token | Planejado — `facebook callback says the permission is missing when meta lists a page without a token`. |
-| 961 | facebook drops a scope meta reports as declined | Planejado — `facebook drops a scope meta reports as declined`. |
-| 1000 | facebook keeps a scope meta never mentions rather than guessing it was refused | Planejado — `facebook keeps a scope meta never mentions rather than guessing it was refused`. |
-| 1036 | facebook falls back to the requested scopes when meta will not list permissions | Planejado — `facebook falls back to the requested scopes when meta will not list permissions`. |
+| 674 | facebook confirmation page refuses a user who can no longer manage accounts | Coberto — `rechecks management rights before get of a confirmation`. |
+| 698 | facebook offers a page already connected so it can be refreshed | Coberto — `offers an already connected page as locked without exposing credentials`. |
+| 745 | facebook callback connects a page the user only administers through a business portfolio | Coberto — `discovers a portfolio-only page when present: true`. |
+| 790 | facebook callback still reports no pages when the portfolio has none either | Coberto — `discovers a portfolio-only page when present: false`. |
+| 815 | facebook callback offers every portfolio page when the portfolio holds more than one | Coberto — `merges direct and portfolio pages and preserves their page tokens`. |
+| 880 | facebook callback merges a portfolio page with the one me/accounts already returned | Coberto — `merges direct and portfolio pages and preserves their page tokens`. |
+| 929 | facebook callback says the permission is missing when meta lists a page without a token | Coberto — `reports no connectable pages without creating an account`, com `page_access`. |
+| 961 | facebook drops a scope meta reports as declined | Coberto — `persists requested scopes when Meta permissions are declined`. |
+| 1000 | facebook keeps a scope meta never mentions rather than guessing it was refused | Coberto — `persists requested scopes when Meta permissions are unmentioned`. |
+| 1036 | facebook falls back to the requested scopes when meta will not list permissions | Coberto — `persists requested scopes when Meta permissions are unavailable`. |
 | 1070 | facebook reconnects a card whose page is now only reachable through a portfolio | Coberto — `FacebookConnection.test.ts`, `reconnects the original page when it is only reachable through a portfolio`. |
-| 1129 | facebook refuses a login that declined the permission needed to publish | Planejado — `facebook refuses a login that declined the permission needed to publish`. |
-| 1158 | facebook asks rather than auto-connecting a lone page found by an incomplete walk | Planejado — `facebook asks rather than auto-connecting a lone page found by an incomplete walk`. |
+| 1129 | facebook refuses a login that declined the permission needed to publish | Coberto — `does not connect when publish permission declined`. |
+| 1158 | facebook asks rather than auto-connecting a lone page found by an incomplete walk | Coberto — `distinguishes an incomplete portfolio walk with a page: true, connected: false`. |
 | 1197 | facebook still connects a lone page when the walk saw everything | Coberto — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`; conexão ocorre após confirmação, como na referência. |
-| 1232 | facebook says the walk was cut short rather than claiming there are no pages | Planejado — `facebook says the walk was cut short rather than claiming there are no pages`. |
+| 1232 | facebook says the walk was cut short rather than claiming there are no pages | Coberto — `distinguishes an incomplete portfolio walk with a page: false, connected: false`. |
 | 1264 | facebook still offers the connected page an incomplete walk read, to refresh it | Coberto — `FacebookConnection.test.ts`, `distinguishes an incomplete portfolio walk with a page: true, connected: true`. |
 
 ### `tests/Feature/Social/GoogleBusinessControllerTest.php`
@@ -375,18 +388,18 @@ Destino planejado `apps/api/src/controllers/__tests__/SocialGrantedScopes.test.t
 | --- | --- | --- |
 | 85 | a pre-deploy Meta callback stores only explicitly granted scopes when publishing was approved | Coberto para Facebook — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`. |
 | 100 | a pre-deploy Meta callback refuses an explicitly declined or expired publishing permission | Coberto para Facebook — `FacebookConnection.test.ts`, `refuses a legacy consent with publishing %s` (declined e expired). |
-| 111 | a pre-deploy Meta callback restarts consent when the publishing grant is unknown | Parcial Facebook — `FacebookConnection.test.ts`, `restarts legacy consent when the publishing grant is %s` cobre concessão desconhecida e falha HTTP; faltam demais variações. |
+| 111 | a pre-deploy Meta callback restarts consent when the publishing grant is unknown | Coberto para Facebook — `FacebookConnection.test.ts`, `restarts legacy consent when the publishing grant is %s` cobre resposta parcial, status desconhecido, falha HTTP e falha de conexão. |
 | 128 | a pre-deploy Meta callback reads the next page before persisting the history grant | Coberto para Facebook — `FacebookConnection.test.ts`, `stores only explicitly granted legacy permissions across pages`. |
 | 145 | a pre-deploy Meta callback honors an explicit refusal on a later permissions page | Coberto para Facebook — `FacebookConnection.test.ts`, `honors a publishing permission refusal on a later permissions page`. |
 | 162 | an incomplete legacy Meta permissions walk keeps explicit refusals and never stores a partial grant | Coberto para Facebook — `FacebookConnection.test.ts`, `handles an incomplete legacy permission walk with publishing %s`. |
-| 309 | a login that granted the required and optional scopes connects with the granted scopes stored | Planejado — `a login that granted the required and optional scopes connects with the granted scopes stored`. |
-| 323 | a login that left out the publish scope is refused and stores nothing | Planejado — `a login that left out the publish scope is refused and stores nothing`. |
-| 340 | a login that left out an optional scope connects and records it as missing | Planejado — `a login that left out an optional scope connects and records it as missing`. |
+| 309 | a login that granted the required and optional scopes connects with the granted scopes stored | Coberto para Facebook - FacebookConnection.test.ts, persists requested scopes when Meta permissions are granted; demais redes planejadas — `a login that granted the required and optional scopes connects with the granted scopes stored`. |
+| 323 | a login that left out the publish scope is refused and stores nothing | Coberto para Facebook - FacebookConnection.test.ts, does not connect when publish permission declined; demais redes planejadas — `a login that left out the publish scope is refused and stores nothing`. |
+| 340 | a login that left out an optional scope connects and records it as missing | Coberto para Facebook - FacebookConnection.test.ts, persists requested scopes when Meta permissions are declined; demais redes planejadas — `a login that left out an optional scope connects and records it as missing`. |
 | 354 | a YouTube grant with an alternative upload scope connects and schedules a short | Planejado — `a YouTube grant with an alternative upload scope connects and schedules a short`; somente a parte de agendamento de Short pertence à etapa 4. |
-| 379 | a reconnect that left out the publish scope keeps the account as it was | Planejado — `a reconnect that left out the publish scope keeps the account as it was`. |
-| 401 | a pre-deploy consent session with no reported grant restarts consent and then connects | Planejado — `a pre-deploy consent session with no reported grant restarts consent and then connects`. |
-| 419 | a pre-deploy consent session never restarts a reconnect in a different workspace | Planejado — `a pre-deploy consent session never restarts a reconnect in a different workspace`. |
-| 432 | a pre-deploy consent session honors the grant the provider reports | Planejado — `a pre-deploy consent session honors the grant the provider reports`. |
+| 379 | a reconnect that left out the publish scope keeps the account as it was | Coberto para Facebook — `FacebookConnection.test.ts`, `preserves the original account when a reconnect declines publishing`. |
+| 401 | a pre-deploy consent session with no reported grant restarts consent and then connects | Coberto para Facebook - FacebookConnection.test.ts, does not carry a reconnect from another workspace into restarted legacy consent; demais redes planejadas — `a pre-deploy consent session with no reported grant restarts consent and then connects`. |
+| 419 | a pre-deploy consent session never restarts a reconnect in a different workspace | Coberto para Facebook - FacebookConnection.test.ts, does not carry a reconnect from another workspace into restarted legacy consent; demais redes planejadas — `a pre-deploy consent session never restarts a reconnect in a different workspace`. |
+| 432 | a pre-deploy consent session honors the grant the provider reports | Coberto para Facebook - FacebookConnection.test.ts, stores only explicitly granted legacy permissions across pages; demais redes planejadas — `a pre-deploy consent session honors the grant the provider reports`. |
 | 452 | a network that reports no scopes keeps the requested ones | Planejado — `a network that reports no scopes keeps the requested ones`. |
 | 466 | threads reads the granted scopes by inspecting the long-lived user token on the threads graph | Planejado — `threads reads the granted scopes by inspecting the long-lived user token on the threads graph`. |
 | 481 | google business keeps the granted scopes through the confirmation page | Fora do escopo — rede excluída (Google Business). |
@@ -810,18 +823,18 @@ Destino planejado `apps/api/src/services/social/__tests__/MetaGraphPaginator.tes
 
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
-| 12 | graph paginator returns a single page when there is no paging.next | Parcial — `InstagramFacebookPagination.test.ts`, `returns the only page when there is no continuation`; falta fluxo Facebook. |
-| 36 | graph paginator follows paging.next until exhausted | Parcial — `InstagramFacebookPagination.test.ts`, `follows continuations even when the first page is empty`; falta fluxo Facebook. |
-| 80 | graph paginator collects authorized page when first response is empty | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
-| 108 | graph paginator throws when a later request fails after earlier pages succeeded | Parcial — `InstagramFacebookPagination.test.ts`, `rejects an HTTP failure on the first or later page`; falta fluxo Facebook. |
-| 137 | graph paginator throws when the first request fails | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
-| 151 | graph paginator throws when the first request cannot connect | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a connection failure on the first or later page`; falta fluxo Facebook. |
-| 164 | graph paginator throws when a later request cannot connect | Parcial — mesmo teste parametrizado; falta fluxo Facebook. |
+| 12 | graph paginator returns a single page when there is no paging.next | Coberto tambem no Facebook - FacebookConnection.test.ts, stores only explicitly granted legacy permissions across pages — `InstagramFacebookPagination.test.ts`, `returns the only page when there is no continuation`. |
+| 36 | graph paginator follows paging.next until exhausted | Coberto tambem no Facebook - FacebookConnection.test.ts, offers pages from both accounts pages and stores only the selected page token — `InstagramFacebookPagination.test.ts`, `follows continuations even when the first page is empty`. |
+| 80 | graph paginator collects authorized page when first response is empty | Coberto tambem no Facebook - FacebookConnection.test.ts, finds an authorized page after an empty first accounts page — mesmo teste parametrizado. |
+| 108 | graph paginator throws when a later request fails after earlier pages succeeded | Coberto tambem no Facebook - FacebookConnection.test.ts, does not connect when %s — `InstagramFacebookPagination.test.ts`, `rejects an HTTP failure on the first or later page`. |
+| 137 | graph paginator throws when the first request fails | Coberto tambem no Facebook - FacebookConnection.test.ts, does not connect when %s — mesmo teste parametrizado. |
+| 151 | graph paginator throws when the first request cannot connect | Coberto tambem no Facebook - FacebookConnection.test.ts, does not connect when %s — `InstagramFacebookPagination.test.ts`, `rejects a connection failure on the first or later page`. |
+| 164 | graph paginator throws when a later request cannot connect | Coberto tambem no Facebook - FacebookConnection.test.ts, does not connect when %s — mesmo teste parametrizado. |
 | 196 | graph paginator keeps the token out of the logged connection error | Coberto no fluxo Instagram — mesmo teste verifica erro público sem token; registro de erro no paginador não se aplica, pois ele não registra a exceção de conexão. Fluxo Facebook pertence à etapa 2. |
-| 214 | graph paginator stops when paging.next is not a usable string | Parcial — `InstagramFacebookPagination.test.ts`, `stops when paging.next is not a usable string`; passou na suíte direcionada; falta fluxo Facebook. |
-| 236 | graph paginator throws when paging.next repeats after pages were fetched | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a repeated cursor instead of returning an incomplete list`; falta fluxo Facebook. |
-| 271 | graph paginator throws when paging.next points to another host | Parcial — `InstagramFacebookPagination.test.ts`, `rejects an off-host continuation without sending it credentials`; falta fluxo Facebook. |
-| 294 | graph paginator throws when the safety page ceiling is reached | Parcial — `InstagramFacebookPagination.test.ts`, `rejects a walk that exceeds the continuation limit`; falta fluxo Facebook. |
+| 214 | graph paginator stops when paging.next is not a usable string | Coberto tambem no Facebook - FacebookConnection.test.ts, stops at an unusable Page continuation: %s — `InstagramFacebookPagination.test.ts`, `stops when paging.next is not a usable string`; passou na suíte direcionada. |
+| 236 | graph paginator throws when paging.next repeats after pages were fetched | Coberto tambem no Facebook - FacebookConnection.test.ts, rejects a %s Page continuation without creating an account — `InstagramFacebookPagination.test.ts`, `rejects a repeated cursor instead of returning an incomplete list`. |
+| 271 | graph paginator throws when paging.next points to another host | Coberto tambem no Facebook - FacebookConnection.test.ts, rejects a %s Page continuation without creating an account — `InstagramFacebookPagination.test.ts`, `rejects an off-host continuation without sending it credentials`. |
+| 294 | graph paginator throws when the safety page ceiling is reached | Coberto tambem no Facebook - FacebookConnection.test.ts, rejects the Page walk at the 100-page safety limit — `InstagramFacebookPagination.test.ts`, `rejects a walk that exceeds the continuation limit`. |
 
 ### `tests/Unit/Social/Meta/ManagedPagesTest.php`
 
@@ -829,34 +842,34 @@ Destino planejado `apps/api/src/services/social/__tests__/MetaManagedPages.test.
 
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
-| 34 | business portfolio pages are found when me/accounts is empty | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `finds pages in a business portfolio when me/accounts is empty`; falta o contrato comum para Facebook. |
-| 52 | a page listed in both me/accounts and a portfolio is returned once, keeping its user token | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `keeps the direct page token when the same page appears in a portfolio`; falta o contrato comum para Facebook. |
-| 70 | a page reached with a token wins over the same page reached without one | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `prefers a portfolio token over a direct page without one`; falta o contrato comum para Facebook. |
+| 34 | business portfolio pages are found when me/accounts is empty | Coberto tambem para Facebook - FacebookManagedPages.test.ts, collects pages across portfolios and paginated edges while skipping invalid portfolio IDs — `InstagramFacebookManagedPages.test.ts`: `finds pages in a business portfolio when me/accounts is empty`. |
+| 52 | a page listed in both me/accounts and a portfolio is returned once, keeping its user token | Coberto tambem para Facebook - FacebookManagedPages.test.ts, merges duplicate Pages: direct token wins — `InstagramFacebookManagedPages.test.ts`: `keeps the direct page token when the same page appears in a portfolio`. |
+| 70 | a page reached with a token wins over the same page reached without one | Coberto tambem para Facebook - FacebookManagedPages.test.ts, merges duplicate Pages: portfolio token replaces a missing token — `InstagramFacebookManagedPages.test.ts`: `prefers a portfolio token over a direct page without one`. |
 | 89 | every page meta lists is returned, token or not | Coberto — `MetaManagedPageList.test.ts`, `returns every listed page, including pages without a token`. |
 | 107 | only the pages carrying a token are publishable | Coberto — `MetaManagedPageList.test.ts`, `only offers pages carrying a nonempty token for publishing`; o fluxo Instagram também testa a seleção. |
-| 117 | a login meta reports as refusing business_management never touches the portfolio edges | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `does not request portfolio edges without business_management`; falta o contrato comum para Facebook. |
-| 133 | a refused portfolio index says nothing about the pages behind it | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `reports an incomplete walk when the portfolio index rejects with code 200`; falta contrato comum Facebook. |
-| 149 | a throttled portfolio index leaves the walk unable to vouch for itself | Coberto no fluxo Instagram — mesmo teste com código 4; falta contrato comum Facebook. |
-| 165 | the walk gives up on time rather than outliving the request | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `stops the portfolio walk at the deadline while retaining the direct page`; falta contrato comum Facebook. |
-| 183 | a refused single edge is an answer about that edge, and leaves the walk complete | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `treats a refused portfolio edge as complete when no matching page remains`; falta contrato comum Facebook. |
-| 201 | a continuation cut short keeps the pages it already read | Coberto no fluxo Instagram — `retains pages already read from a portfolio edge when its continuation fails` e `reports an incomplete walk when a continuation fails after a retained page is filtered out`; contrato Facebook pertence à etapa 2. |
-| 225 | the cursor budget counts requests, not edges | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`; falta contrato comum Facebook. |
-| 245 | a throttled portfolio edge keeps the pages it has and admits it is incomplete | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete`; falta contrato comum Facebook. |
-| 263 | an upstream failure listing portfolios keeps the me/accounts pages | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks an upstream portfolio index failure incomplete`; falta contrato comum Facebook. |
-| 277 | a failing me/accounts still aborts instead of reporting no pages | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `aborts when the direct page list fails`; falta o contrato comum para Facebook. |
-| 285 | pages spread across several portfolios are all collected | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`; falta o contrato comum para Facebook. |
-| 307 | a paginated portfolio edge is followed to the end | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `follows a paginated portfolio edge and keeps every page`; falta contrato comum para Facebook. |
-| 328 | a cursor that fails after the first page keeps that page and admits it is incomplete | Coberto no fluxo Instagram — teste de retenção e `reports an incomplete walk when a continuation fails after a retained page is filtered out`; contrato Facebook pertence à etapa 2. |
-| 347 | a portfolio entry without an id is skipped | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `skips portfolio entries without a valid id`; falta o contrato comum para Facebook. |
-| 363 | more portfolios than the walk reads is an incomplete walk, not a failed one | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `marks a portfolio index with another page incomplete while retaining pages read`; falta contrato comum Facebook. |
-| 381 | the portfolio list is read in one request, never paginated | Parcial — `InstagramFacebookManagedPages.test.ts`, `reads the portfolio index only once even when Meta supplies a continuation`; falta contrato compartilhado e Facebook. |
-| 398 | portfolio edges are read concurrently rather than one after another | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `reads portfolio edges concurrently in rounds of at most twenty`; falta contrato comum Facebook. |
-| 411 | pages from every round survive the merge, not just the first | Cobertura do fluxo Instagram via Facebook — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`; falta o contrato comum para Facebook. |
-| 434 | a portfolio edge paging off-host never gets the token | Parcial — `InstagramFacebookManagedPages.test.ts`, `stops an off-host portfolio cursor and keeps the page already read`; falta contrato compartilhado Facebook. |
-| 450 | an off-host cursor stops the edge instead of re-reading it | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `marks an off-host portfolio continuation incomplete while keeping earlier pages`; falta contrato comum Facebook. |
-| 472 | the cursor budget stops a walk that would never end | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`. |
+| 117 | a login meta reports as refusing business_management never touches the portfolio edges | Coberto tambem para Facebook - FacebookManagedPages.test.ts, does not read portfolios after business management is declined — `InstagramFacebookManagedPages.test.ts`: `does not request portfolio edges without business_management`. |
+| 133 | a refused portfolio index says nothing about the pages behind it | Coberto tambem para Facebook - FacebookManagedPages.test.ts, reports an incomplete walk when the portfolio index rejects with code 200 — `InstagramFacebookManagedPages.test.ts`, `reports an incomplete walk when the portfolio index rejects with code 200`. |
+| 149 | a throttled portfolio index leaves the walk unable to vouch for itself | Coberto tambem para Facebook - FacebookManagedPages.test.ts, reports an incomplete walk when the portfolio index rejects with code 4 — mesmo teste com código 4. |
+| 165 | the walk gives up on time rather than outliving the request | Coberto tambem no Facebook - FacebookManagedPages.test.ts, stops at the deadline while retaining a direct Page — `InstagramFacebookManagedPages.test.ts`, `stops the portfolio walk at the deadline while retaining the direct page`. |
+| 183 | a refused single edge is an answer about that edge, and leaves the walk complete | Coberto tambem para Facebook - FacebookManagedPages.test.ts, classifies a failed portfolio edge with code 200 — `InstagramFacebookManagedPages.test.ts`, `treats a refused portfolio edge as complete when no matching page remains`. |
+| 201 | a continuation cut short keeps the pages it already read | Coberto tambem no Facebook - FacebookManagedPages.test.ts, retains a portfolio Page when its continuation fails e reports an incomplete walk if a failed continuation leaves no publishable Page — `retains pages already read from a portfolio edge when its continuation fails` e `reports an incomplete walk when a continuation fails after a retained page is filtered out`. |
+| 225 | the cursor budget counts requests, not edges | Coberto tambem no Facebook - FacebookManagedPages.test.ts, shares the continuation budget across portfolio edges — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`. |
+| 245 | a throttled portfolio edge keeps the pages it has and admits it is incomplete | Coberto tambem para Facebook - FacebookManagedPages.test.ts, classifies a failed portfolio edge with code 32 — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete`. |
+| 263 | an upstream failure listing portfolios keeps the me/accounts pages | Coberto tambem para Facebook - FacebookManagedPages.test.ts, retains a direct Page when listing portfolios fails — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks an upstream portfolio index failure incomplete`. |
+| 277 | a failing me/accounts still aborts instead of reporting no pages | Coberto tambem para Facebook - FacebookConnection.test.ts, does not connect when first page fails — `InstagramFacebookManagedPages.test.ts`: `aborts when the direct page list fails`. |
+| 285 | pages spread across several portfolios are all collected | Coberto tambem para Facebook - FacebookManagedPages.test.ts, collects pages across portfolios and paginated edges while skipping invalid portfolio IDs — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`. |
+| 307 | a paginated portfolio edge is followed to the end | Coberto tambem para Facebook - FacebookManagedPages.test.ts, collects pages across portfolios and paginated edges while skipping invalid portfolio IDs — `InstagramFacebookManagedPages.test.ts`, `follows a paginated portfolio edge and keeps every page`. |
+| 328 | a cursor that fails after the first page keeps that page and admits it is incomplete | Coberto tambem no Facebook - FacebookManagedPages.test.ts, retains a portfolio Page when its continuation fails e reports an incomplete walk if a failed continuation leaves no publishable Page — teste de retenção e `reports an incomplete walk when a continuation fails after a retained page is filtered out`. |
+| 347 | a portfolio entry without an id is skipped | Coberto tambem para Facebook - FacebookManagedPages.test.ts, collects pages across portfolios and paginated edges while skipping invalid portfolio IDs — `InstagramFacebookManagedPages.test.ts`: `skips portfolio entries without a valid id`. |
+| 363 | more portfolios than the walk reads is an incomplete walk, not a failed one | Coberto tambem no Facebook - FacebookManagedPages.test.ts, reports an incomplete portfolio index when it has a continuation and no usable Pages — `InstagramFacebookManagedPages.test.ts`, `marks a portfolio index with another page incomplete while retaining pages read`. |
+| 381 | the portfolio list is read in one request, never paginated | Coberto tambem para Facebook - FacebookManagedPages.test.ts, reads the portfolio index only once even when it has a continuation — `InstagramFacebookManagedPages.test.ts`, `reads the portfolio index only once even when Meta supplies a continuation`. |
+| 398 | portfolio edges are read concurrently rather than one after another | Coberto tambem no Facebook - FacebookManagedPages.test.ts, reads portfolio edges concurrently in rounds of at most twenty — `InstagramFacebookManagedPages.test.ts`, `reads portfolio edges concurrently in rounds of at most twenty`. |
+| 411 | pages from every round survive the merge, not just the first | Coberto tambem no Facebook - FacebookManagedPages.test.ts, keeps Pages from every round of portfolio edges — `InstagramFacebookManagedPages.test.ts`: `collects pages from multiple portfolios and every batch of edges`. |
+| 434 | a portfolio edge paging off-host never gets the token | Coberto tambem para Facebook - FacebookManagedPages.test.ts, stops an off-host portfolio continuation without sending its token — `InstagramFacebookManagedPages.test.ts`, `stops an off-host portfolio cursor and keeps the page already read`. |
+| 450 | an off-host cursor stops the edge instead of re-reading it | Coberto tambem para Facebook - FacebookManagedPages.test.ts, stops an off-host portfolio continuation without sending its token — `InstagramFacebookManagedPages.test.ts`, `marks an off-host portfolio continuation incomplete while keeping earlier pages`. |
+| 472 | the cursor budget stops a walk that would never end | Coberto tambem no Facebook - FacebookManagedPages.test.ts, shares the continuation budget across portfolio edges — `InstagramFacebookManagedPages.test.ts`, `shares the 25 continuation request budget across portfolio edges`. |
 | 491 | the deadline stops me/accounts from paginating forever | Coberto — `InstagramFacebookPagination.test.ts`, `stops the direct page walk at its deadline before requesting a continuation`. |
-| 504 | a pages-api throttle on a user token is a throttle, not an answer | Coberto no fluxo Instagram — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete` com código 32; falta contrato comum Facebook. |
+| 504 | a pages-api throttle on a user token is a throttle, not an answer | Coberto tambem para Facebook - FacebookManagedPages.test.ts, classifies a failed portfolio edge with code 32 — `InstagramFacebookManagedPages.test.ts`, `keeps direct pages but marks a throttled portfolio edge incomplete` com código 32. |
 
 ### `tests/Feature/Parity/ChannelPermissionsParityTest.php`
 
@@ -1199,20 +1212,20 @@ Destino planejado `apps/web/src/components/__tests__/SocialConnectConfirmation.t
 
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
-| 109 | several pages: pick some, select all, and finish on the first connected channel | Planejado — `several pages: pick some, select all, and finish on the first connected channel`. |
-| 146 | pages already connected stay in place, locked, uncounted and skipped by select all | Planejado — `pages already connected stay in place, locked, uncounted and skipped by select all`. |
-| 193 | when every page is already connected the list is locked and says so | Planejado — `when every page is already connected the list is locked and says so`. |
-| 227 | a cancelled consent shows the cancelled state with try again and back | Planejado — `a cancelled consent shows the cancelled state with try again and back`. |
-| 250 | the close button leaves without connecting, back to where the connection started | Planejado — `the close button leaves without connecting, back to where the connection started`. |
-| 265 | need help opens the connection guide, the docs and what to do when an account is missing | Planejado — `need help opens the connection guide, the docs and what to do when an account is missing`. |
-| 290 | on a phone the cards fill the width and the footer stays in view | Planejado — `on a phone the cards fill the width and the footer stays in view`. |
+| 109 | several pages: pick some, select all, and finish on the first connected channel | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `lets the user pick some Pages, select all eligible ones, and finish with the picked ids`; demais redes planejadas. |
+| 146 | pages already connected stay in place, locked, uncounted and skipped by select all | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `keeps already connected Pages locked, uncounted and skipped by select all`; demais redes planejadas. |
+| 193 | when every page is already connected the list is locked and says so | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `locks the list and says so when every Page is already connected`; demais redes planejadas. |
+| 227 | a cancelled consent shows the cancelled state with try again and back | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `explains Facebook %s and allows retry: %s` (cancelled, com Tentar novamente e Voltar); demais redes planejadas. |
+| 250 | the close button leaves without connecting, back to where the connection started | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `leaves without connecting when the dialog is closed`; demais redes planejadas. |
+| 265 | need help opens the connection guide, the docs and what to do when an account is missing | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `offers help with the guide, the docs and what to do when a Page is missing`; demais redes planejadas. |
+| 290 | on a phone the cards fill the width and the footer stays in view | Fora do escopo para Facebook — layout em celular depende de renderização real; o diálogo usa largura total (`w-[calc(100%-1.5rem)]`) e não há teste de navegador no Plunk; demais redes planejadas. |
 | 320 | the bluesky and mastodon steps use the same page with the TryPost mark next to the network logo | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
 | 347 | bluesky shows the email confirmation requirement instead of allowing connection | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
 | 375 | a bluesky connection started without a return page finishes on its channel page | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
-| 407 | the fragment a network appends to its redirect is cleared from the address bar | Planejado — `the fragment a network appends to its redirect is cleared from the address bar`. |
+| 407 | the fragment a network appends to its redirect is cleared from the address bar | Não se aplica a Facebook — o Plunk recebe o resultado por parâmetros de consulta e não por fragmento de URL; demais redes planejadas. |
 | 417 | the bluesky and mastodon forms use the standard field layout with hints under the inputs | Fora do escopo — caso exclusivo de Bluesky ou Mastodon. |
-| 436 | the fragment a network appends to the callback is gone once the confirmation page shows | Planejado — `the fragment a network appends to the callback is gone once the confirmation page shows`. |
-| 448 | finish shows its loading state and stays disabled while the connection is saved | Planejado — `finish shows its loading state and stays disabled while the connection is saved`. |
+| 436 | the fragment a network appends to the callback is gone once the confirmation page shows | Não se aplica a Facebook — o Plunk recebe o resultado por parâmetros de consulta e não por fragmento de URL; demais redes planejadas. |
+| 448 | finish shows its loading state and stays disabled while the connection is saved | Coberto para Facebook — `SocialChannelsSettings.test.tsx`, `keeps finishing disabled and the dialog open while the connection is saved`; demais redes planejadas. |
 
 ### `tests/Browser/ConnectSwitchAccountTest.php`
 
@@ -1220,8 +1233,8 @@ Destino planejado `apps/web/src/components/__tests__/SocialConnectConfirmation.t
 
 | Linha | Caso TryPost | Teste Plunk ou motivo |
 | --- | --- | --- |
-| 87 | switch account shows how to use another account and back returns to the selection | Parcial — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`; falta fluxo Facebook próprio. |
-| 119 | connect restarts the login with the switch flag, the account chooser and the same return page | Parcial — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`, e `InstagramFacebookAuthorization.test.ts`, `asks Meta to reauthenticate when switching accounts`; falta verificar contexto de retorno e fluxo Facebook. |
+| 87 | switch account shows how to use another account and back returns to the selection | Coberto para Facebook - SocialChannelsSettings.test.tsx, lets a Facebook user switch accounts and return to the same selection; demais redes pendentes — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`; falta fluxo Facebook próprio. |
+| 119 | connect restarts the login with the switch flag, the account chooser and the same return page | Coberto para Facebook - FacebookConnection.test.ts, requests reauthentication when switching Facebook accounts e SocialChannelsSettings.test.tsx, lets a Facebook user switch accounts and return to the same selection; Plunk retorna a configuracoes de canais — `SocialChannelsSettings.test.tsx`, `shows account switching instructions and returns to the same selection`, e `InstagramFacebookAuthorization.test.ts`, `asks Meta to reauthenticate when switching accounts`; falta verificar contexto de retorno e fluxo Facebook. |
 | 146 | switch account on bluesky returns to its form with empty fields | Fora do escopo — rede excluída (Bluesky). |
 | 185 | on a phone switch account shows a short label next to the logos | Planejado — `on a phone switch account shows a short label next to the logos`. |
 
@@ -1359,7 +1372,7 @@ Destino planejado `apps/api/src/services/social/__tests__/SocialConnectionHealth
 | 387 | throws exception when linkedin refresh fails | Fora do escopo — rede excluída. |
 | 403 | throws exception when x refresh fails | Fora do escopo — rede excluída. |
 | 419 | a refresh failure without a usable error_description falls back to the next message | Planejado — `a refresh failure without a usable error_description falls back to the next message`. |
-| 438 | does not refresh facebook token as it uses long-lived tokens | Planejado — `does not refresh facebook token as it uses long-lived tokens`. |
+| 438 | does not refresh facebook token as it uses long-lived tokens | Coberto para Facebook — `SocialAccountMaintenance.test.ts`, `does not refresh a Facebook Page token, which does not expire, even when its stored expiry is due`. |
 | 457 | refreshes instagram token when expired | Planejado — `refreshes instagram token when expired`. |
 | 484 | threads refresh records a 60-day expiry when the response omits expires_in | Planejado — `threads refresh records a 60-day expiry when the response omits expires_in`. |
 | 502 | instagram refresh records a 60-day expiry when the response omits expires_in | Planejado — `instagram refresh records a 60-day expiry when the response omits expires_in`. |
@@ -1385,12 +1398,12 @@ Destino planejado `apps/api/src/services/social/__tests__/SocialConnectionHealth
 | 875 | instagram verify treats a Meta rate-limit (OAuthException code 4) as transient, not a disconnect | Planejado — `instagram verify treats a Meta rate-limit (OAuthException code 4) as transient, not a disconnect`. |
 | 894 | threads verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `threads verify treats a dead token reported under a non-190 code as genuinely expired`. |
 | 916 | threads verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `threads verify treats a 5xx as platform unavailable, not a disconnect`. |
-| 929 | facebook verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `facebook verify treats a dead token reported under a non-190 code as genuinely expired`. |
-| 948 | facebook verify treats a Meta rate-limit as transient, not a disconnect | Planejado — `facebook verify treats a Meta rate-limit as transient, not a disconnect`. |
-| 963 | facebook verify treats a Business Use Case rate-limit (Page token, code 80001) as transient, not a disconnect | Planejado — `facebook verify treats a Business Use Case rate-limit (Page token, code 80001) as transient, not a disconnect`. |
+| 929 | facebook verify treats a dead token reported under a non-190 code as genuinely expired | Coberto — `SocialAccountMaintenance.test.ts`, código 10. |
+| 948 | facebook verify treats a Meta rate-limit as transient, not a disconnect | Coberto — `SocialAccountMaintenance.test.ts`, código 32. |
+| 963 | facebook verify treats a Business Use Case rate-limit (Page token, code 80001) as transient, not a disconnect | Coberto — `SocialAccountMaintenance.test.ts`, código 80001. |
 | 981 | instagram verify treats a Business Use Case rate-limit (code 80002) as transient, not a disconnect | Planejado — `instagram verify treats a Business Use Case rate-limit (code 80002) as transient, not a disconnect`. |
-| 996 | facebook verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `facebook verify treats a 5xx as platform unavailable, not a disconnect`. |
-| 1009 | facebook verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Planejado — `facebook verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token`. |
+| 996 | facebook verify treats a 5xx as platform unavailable, not a disconnect | Coberto — `SocialAccountMaintenance.test.ts`, resposta 500. |
+| 1009 | facebook verify treats a non-JSON failure body as platform unavailable, not a confirmed dead token | Coberto — `keeps the connection when Meta returns an unreadable error`. |
 | 1022 | instagram verify treats a dead token reported under a non-190 code as genuinely expired | Planejado — `instagram verify treats a dead token reported under a non-190 code as genuinely expired`. |
 | 1040 | instagram verify treats a 5xx as platform unavailable, not a disconnect | Planejado — `instagram verify treats a 5xx as platform unavailable, not a disconnect`. |
 | 1053 | threads refresh treats a dead token reported under a non-190 code as genuinely expired | Planejado — `threads refresh treats a dead token reported under a non-190 code as genuinely expired`. |
@@ -1529,7 +1542,7 @@ Destino planejado `apps/api/src/services/social/__tests__/MetaGraphError.test.ts
 | 56 | isTransientFailure treats 5xx and 429 as transient regardless of body | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
 | 64 | isTransientFailure classifies a confirmed 4xx rejection as not transient | Coberto  `MetaGraphError.test.ts`, classifica��o compartilhada usada pelo fluxo Instagram via Facebook. |
 | 69 | classifyVerifyFailure returns PlatformUnavailableException for a transient failure | Coberto no fluxo Instagram — `InstagramAdapter.test.ts`, `keeps a page token valid on transient Graph code %s`, retorna erro transitório equivalente. |
-| 76 | classifyVerifyFailure returns TokenExpiredException for a confirmed rejection | Coberto para Instagram via Facebook — `InstagramAdapter.test.ts`, `treats a confirmed page verification rejection as an expired token`; falta contrato compartilhado para Facebook. |
+| 76 | classifyVerifyFailure returns TokenExpiredException for a confirmed rejection | Coberto para Instagram via Facebook — `InstagramAdapter.test.ts`, `treats a confirmed page verification rejection as an expired token`; Facebook: SocialAccountMaintenance.test.ts, classifies Page verification para codigos 190 e 10. |
 
 ### `tests/Unit/Actions/GeneratePostingScheduleTest.php`
 

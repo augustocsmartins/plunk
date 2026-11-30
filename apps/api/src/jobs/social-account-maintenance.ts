@@ -12,6 +12,8 @@ import {
   InstagramAdapterError,
   INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION,
 } from '../services/social/InstagramAdapter.js';
+import {facebookConfig} from '../services/social/FacebookConnection.js';
+import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
 import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
 
 export const SOCIAL_ACCOUNT_MAINTENANCE_INTERVAL_MS = 15 * 60_000;
@@ -198,8 +200,43 @@ async function maintainAccount(account: SocialAccount, adapter: InstagramAdapter
   }
 }
 
+async function maintainFacebookPages() {
+  const config = facebookConfig();
+  if (!config) return;
+  const due: Prisma.SocialAccountWhereInput = {platform: 'FACEBOOK', status: 'CONNECTED', accessToken: {not: null},
+    OR: [{lastVerifiedAt: null}, {lastVerifiedAt: {lte: new Date(Date.now() - DAY_MS)}}]};
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.socialAccount.findMany({where: {...due, ...(after ? {id: {gt: after}} : {})}, orderBy: {id: 'asc'}, take: BATCH_SIZE});
+    for (const account of batch) {
+      after = account.id;
+      const lock = `social-account-maintenance:lock:${account.id}`;
+      const owner = randomUUID();
+      if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
+      try {
+        const accessToken = decryptSocialToken(account.accessToken!, config.tokenEncryptionKey);
+        const url = new URL(`https://graph.facebook.com/${config.graphApiVersion}/${encodeURIComponent(account.platformUserId)}`);
+        url.searchParams.set('fields', 'id');
+        const response = await fetch(url, {headers: {Authorization: `Bearer ${accessToken}`}, signal: AbortSignal.timeout(10_000)});
+        const body: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          if (!isTransientGraphFailure(response.status, body)) await expire(account, 'TOKEN_REJECTED');
+        } else if (body && typeof body === 'object' && 'id' in body && body.id === account.platformUserId) {
+          await updateCurrent(account, {lastVerifiedAt: new Date()});
+        }
+      } catch {
+        // A network or decryption failure cannot prove that Meta rejected the token.
+      } finally {
+        await redis.eval(RELEASE_LOCK, 1, lock, owner);
+      }
+    }
+    if (batch.length < BATCH_SIZE) return;
+  }
+}
+
 /** Sweep due Instagram accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
+  await maintainFacebookPages();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

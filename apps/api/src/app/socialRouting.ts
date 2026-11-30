@@ -1,3 +1,4 @@
+import {FacebookOAuth} from '../controllers/FacebookOAuth.js';
 import type {Application} from 'express';
 
 import {InstagramInbox} from '../controllers/InstagramInbox.js';
@@ -16,7 +17,7 @@ export function mountMetaWebhookParser(app: Application): void {
 }
 
 export function socialControllers() {
-  return [new SocialChannels(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
+  return [new SocialChannels(), new FacebookOAuth(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
 }
 
 export {registerAccessLogTokens};

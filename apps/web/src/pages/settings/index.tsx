@@ -851,6 +851,7 @@ export default function Settings() {
                 workspaceId={activeWorkspace.id}
                 canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}
                 methods={config?.features.socialChannels?.instagramMethods}
+                facebookEnabled={config?.features.socialChannels?.facebookEnabled}
               />
             </TabsContent>
 

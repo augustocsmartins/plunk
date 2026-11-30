@@ -2199,5 +2199,17 @@
   "Story": "Story",
   "TryPost documentation": "Documentação do TryPost",
   "Refresh connection": "Atualizar conexão",
-  "View profile": "Ver perfil"
+  "View profile": "Ver perfil",
+  "Could not connect Facebook. Try again.": "Não foi possível conectar o Facebook. Tente novamente.",
+  "Facebook connected.": "Facebook conectado.",
+  "Facebook disconnected.": "Facebook desconectado.",
+  "Disconnect Facebook?": "Desconectar o Facebook?",
+  "This workspace will no longer be connected to this Facebook Page.": "Este espaço de trabalho não estará mais conectado a esta Página do Facebook.",
+  "All your Facebook Pages are already connected.": "Todas as suas Páginas do Facebook já estão conectadas.",
+  "Choose the Facebook Pages Plunk will publish to.": "Escolha as Páginas do Facebook nas quais o Plunk publicará.",
+  "Connect to Facebook": "Conectar ao Facebook",
+  "Permission to publish on Facebook Pages is required. Connect again and allow it.": "É necessária permissão para publicar em Páginas do Facebook. Conecte novamente e autorize a permissão.",
+  "The Facebook Page you are reconnecting was not found.": "A Página do Facebook que você está reconectando não foi encontrada.",
+  "No Facebook Pages found.": "Nenhuma Página do Facebook encontrada.",
+  "Go to Facebook and switch to the account you want, then click “Connect to Facebook” below.": "Acesse o Facebook e troque para a conta desejada. Depois, clique em “Conectar ao Facebook” abaixo."
 }

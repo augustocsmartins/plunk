@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 
+import {getSocialCapabilities} from '../SocialAdapter.js';
 import {InstagramAdapter, InstagramAdapterError} from '../InstagramAdapter.js';
 
 const config = {
@@ -33,6 +34,14 @@ function setup() {
 }
 
 describe('InstagramAdapter', () => {
+  it('does not offer or attempt Instagram token renewal for a Facebook Page token', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const adapter = new InstagramAdapter(config, {fetch, facebookPageId: '123'});
+    expect(getSocialCapabilities(adapter, []).refresh).toBe(false);
+    await expect(adapter.refreshToken('page-token')).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('authorizes direct Instagram Login with all five scopes', () => {
     const {adapter} = setup();
     const url = new URL(adapter.getAuthorizationUrl('nonce+/'));
@@ -87,7 +96,7 @@ describe('InstagramAdapter', () => {
     const [profileUrl] = fetch.mock.calls[2]!;
     const graphUrl = new URL(String(profileUrl));
     expect(graphUrl.origin + graphUrl.pathname).toBe('https://graph.instagram.com/v25.0/me');
-    expect(graphUrl.searchParams.get('fields')).toContain('id,user_id');
+    expect(graphUrl.searchParams.get('fields')?.split(',')).toEqual(expect.arrayContaining(['id', 'user_id', 'username']));
     expect(graphUrl.searchParams.get('access_token')).toBe('long-token');
 
     expect(result).toEqual({
@@ -112,6 +121,19 @@ describe('InstagramAdapter', () => {
     await expect(adapter.verifyConnection('long-token')).resolves.toMatchObject({
       platformUserId: profile.user_id,
       meta: {appScopedId: profile.id},
+    });
+  });
+
+  it('uses the username as the display name when the Instagram profile has no name', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(Response.json({id: '12345', user_id: '67890', username: 'testuser'}));
+
+    await expect(adapter.verifyConnection('token-1')).resolves.toMatchObject({
+      platformUserId: '67890',
+      username: 'testuser',
+      displayName: 'testuser',
+      avatarUrl: null,
+      meta: {appScopedId: '12345'},
     });
   });
 
@@ -177,10 +199,16 @@ describe('InstagramAdapter', () => {
   it.each([
     [429, {code: 190}, 'RATE_LIMITED'],
     [503, {code: 190}, 'UPSTREAM_UNAVAILABLE'],
+    [400, {code: 1}, 'UPSTREAM_UNAVAILABLE'],
+    [400, {code: 4}, 'RATE_LIMITED'],
+    [400, {code: 17}, 'RATE_LIMITED'],
+    [400, {code: 32}, 'RATE_LIMITED'],
+    [400, {code: 80001}, 'RATE_LIMITED'],
     [400, {code: 80002}, 'RATE_LIMITED'],
     [400, {code: 2}, 'UPSTREAM_UNAVAILABLE'],
     [400, {code: 190, is_transient: true}, 'UPSTREAM_UNAVAILABLE'],
     [400, {code: 190}, 'TOKEN_REJECTED'],
+    [400, {code: 100}, 'REQUEST_REJECTED'],
     [401, {}, 'TOKEN_REJECTED'],
     [403, {code: 10}, 'REQUEST_REJECTED'],
   ])('classifies HTTP %s without attaching the response body', async (status, error, code) => {
@@ -202,6 +230,44 @@ describe('InstagramAdapter', () => {
     const adapter = new InstagramAdapter(config, {fetch, timeoutMs: 10});
 
     await expect(adapter.refreshToken('secret-token')).rejects.toMatchObject({code: 'TIMEOUT', message: 'TIMEOUT'});
+  });
+
+  it.each([{code: 190, is_transient: true}, {code: 100}])('treats a confirmed page verification rejection as an expired token: %j', async error => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({error}, {status: 400}));
+    const adapter = new InstagramAdapter(config, {fetch, facebookPageId: '123'});
+    await expect(adapter.verifyConnection('page-token')).rejects.toMatchObject({code: 'TOKEN_REJECTED'});
+  });
+
+  it.each([1, 2, 4, 17, 32, 80001, 80002])('keeps a page token valid on transient Graph code %s', async code => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({error: {code}}, {status: 400}));
+    const adapter = new InstagramAdapter(config, {fetch, facebookPageId: '123'});
+    await expect(adapter.verifyConnection('page-token')).rejects.toMatchObject({code: expect.stringMatching(/^(RATE_LIMITED|UPSTREAM_UNAVAILABLE)$/)});
+  });
+
+  it.each([{}, [], {data: {id: '123'}}])('treats a parseable page verification 4xx as a rejection: %j', async body => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json(body, {status: 400}));
+    const adapter = new InstagramAdapter(config, {fetch, facebookPageId: '123'});
+    await expect(adapter.verifyConnection('page-token')).rejects.toMatchObject({code: 'TOKEN_REJECTED'});
+  });
+
+  it('treats an unparseable refresh failure as unavailable instead of a dead token', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(new Response('<html>blocked</html>', {status: 400}));
+    await expect(adapter.refreshToken('secret-token')).rejects.toMatchObject({code: 'UPSTREAM_UNAVAILABLE'});
+  });
+
+  it('treats an unparseable verification failure as unavailable', async () => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(new Response('<html>blocked</html>', {status: 400}));
+
+    await expect(adapter.verifyConnection('secret-token')).rejects.toMatchObject({code: 'UPSTREAM_UNAVAILABLE'});
+  });
+
+  it.each([{}, {data: {id: '123'}}])('treats a parsed 4xx body without an error as a rejection: %j', async body => {
+    const {adapter, fetch} = setup();
+    fetch.mockResolvedValueOnce(Response.json(body, {status: 400}));
+
+    await expect(adapter.verifyConnection('secret-token')).rejects.toMatchObject({code: 'REQUEST_REJECTED'});
   });
 });
 

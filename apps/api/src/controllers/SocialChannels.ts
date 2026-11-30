@@ -8,6 +8,7 @@ import {prisma} from '../database/prisma.js';
 import {BadRequest, HttpException, NotFound} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
+import {FacebookConnection, facebookConfig} from '../services/social/FacebookConnection.js';
 import {InstagramAdapter, instagramAdapterForAccount} from '../services/social/InstagramAdapter.js';
 import {hasUsableInstagramToken} from '../services/social/InstagramAutomationOwnership.js';
 import {InstagramConnectionSelection} from '../services/social/InstagramConnectionSelection.js';
@@ -22,7 +23,7 @@ const connectBody = z.object({
   method: z.enum(['INSTAGRAM', 'UNIFIED']).optional(),
   switchAccount: z.boolean().optional(),
 }).strict();
-const finishBody = z.object({identities: z.array(z.string().regex(/^\d+$/)).min(1).max(2700)}).strict();
+const finishBody = z.object({identities: z.array(z.string().trim().min(1).max(255)).min(1).max(2700)}).strict();
 const automationBody = z.object({mode: z.enum(['OFF', 'SHADOW', 'ACTIVE'])}).strict();
 
 /** Role check straight from the database (the cached membership can lag a revoked role by a minute). */
@@ -109,7 +110,7 @@ export class SocialChannels {
     if (accountId && !(await SocialAccountService.exists(workspaceId, accountId))) throw new NotFound('Social channel');
 
     const redirectUri = (facebook ?? direct)!.redirectUri;
-    const state = await InstagramOAuthState.issue(res, {userId, workspaceId, accountId, method}, redirectUri.startsWith('https://'));
+    const state = await InstagramOAuthState.issue(res, {userId, workspaceId, accountId, method, ...(facebook && !facebook.oauthConfigId ? {requestedScopes: new InstagramFacebookOAuth(facebook).requestedScopes()} : {})}, redirectUri.startsWith('https://'));
     const data: SocialChannelConnectResponse = {url: facebook
       ? new InstagramFacebookOAuth(facebook).getAuthorizationUrl(state, switchAccount)
       : new InstagramAdapter(direct!).getAuthorizationUrl(state)};
@@ -140,6 +141,49 @@ export class SocialChannels {
     if (!parsed.success) throw new BadRequest('Invalid Instagram account selection');
 
     await InstagramConnectionSelection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/facebook/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectFacebook(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = facebookConfig();
+    if (!config) throw new NotFound('Facebook integration');
+    const account = parsed.data.accountId ? await prisma.socialAccount.findFirst({where: {id: parsed.data.accountId, workspaceId, platform: 'FACEBOOK'}}) : null;
+    const url = await FacebookConnection.start(res, config, {userId, workspaceId, accountId: account?.id ?? null}, parsed.data.switchAccount);
+    return res.json({success: true, data: {url}});
+  }
+
+  @Get(':workspaceId/social-channels/facebook/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async facebookOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    if (!facebookConfig()) throw new NotFound('Facebook integration');
+    const data = await FacebookConnection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/facebook/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishFacebook(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = facebookConfig();
+    if (!config) throw new NotFound('Facebook integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid Facebook page selection');
+    await FacebookConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
   }
 

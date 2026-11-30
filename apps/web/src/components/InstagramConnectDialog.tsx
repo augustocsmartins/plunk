@@ -135,8 +135,10 @@ function MethodCard({method, disabled, onConnect}: {
   );
 }
 
-export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect}: {
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, facebookEnabled = true}: {
   methods: readonly InstagramLoginMethod[];
+  onFacebook?: () => void;
+  facebookEnabled?: boolean;
   linking: boolean;
   pending: boolean;
   error?: string;
@@ -164,6 +166,11 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
         {step === 'grid' ? (
           <>
             <DialogHeader className="px-8 text-center"><DialogTitle>{t('Connect a new channel')}</DialogTitle></DialogHeader>
+            {facebookEnabled && onFacebook && (
+              <button type="button" disabled={pending} onClick={onFacebook} className="mx-auto flex w-full max-w-64 flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
+                <Facebook className="size-7" aria-hidden /><span className="font-medium">Facebook</span><span className="text-sm text-neutral-600">{t('Page')}</span>
+              </button>
+            )}
             {methods.length > 0 && (
               <div className="relative mx-auto w-full max-w-64">
                 <button type="button" onClick={() => setStep('methods')}

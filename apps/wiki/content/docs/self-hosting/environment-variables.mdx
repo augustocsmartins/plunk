@@ -230,7 +230,10 @@ Register `${API_URI}/webhooks/incoming/meta` for the **Instagram** webhook objec
 | `INSTAGRAM_APP_ID`               | When enabled | App ID from the Instagram product's API setup with Instagram Login.                            | —       |
 | `INSTAGRAM_APP_SECRET`           | When enabled | App secret from the same Instagram product setup. It can also verify webhook signatures.        | —       |
 | `INSTAGRAM_FACEBOOK_ENABLED`     | No           | Lists the Facebook Login option for Instagram.                                                 | `true` |
-| `FACEBOOK_APP_ID`                | For Facebook Login | App ID from **App Settings → Basic**. Register `${API_URI}/instagram/facebook/callback` as the OAuth redirect. | — |
+| `FACEBOOK_ENABLED` | No | Lists Facebook Pages as a channel. | `true` |
+| `FACEBOOK_SCOPES` | No | Comma-separated Facebook Pages OAuth scope override; required publishing scopes are always included. | Plunk defaults |
+| `FACEBOOK_GRAPH_API_VERSION` | No | Graph API version used for Facebook Pages. | `v25.0` |
+| `FACEBOOK_APP_ID`                | For Facebook Login | App ID from **App Settings → Basic**. Register `${API_URI}/instagram/facebook/callback` and `${API_URI}/facebook/callback` as OAuth redirects. | — |
 | `FACEBOOK_APP_SECRET`            | For Facebook Login | App secret from **App Settings → Basic**, also accepted for webhook signatures.                | —       |
 | `INSTAGRAM_FACEBOOK_CONFIG_ID`   | No           | Facebook Login for Business configuration ID issuing a User access token with the Plunk permissions. Omit to send OAuth scopes explicitly. | — |
 | `INSTAGRAM_FACEBOOK_SCOPES`      | No           | Comma-separated OAuth scope override. Applies when no configuration ID is set. | Plunk defaults |

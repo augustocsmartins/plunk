@@ -7,6 +7,9 @@ import {useTranslation} from '../lib/i18n';
 import {INSTAGRAM_GUIDE, InstagramHelp} from './InstagramConnectDialog';
 
 const FAILURES: Record<string, string> = {
+  publish_permission_missing: 'Permission to publish on Facebook Pages is required. Connect again and allow it.',
+  pages_read_incomplete: 'We could not finish reading your Pages. Please try again in a moment.',
+  page_not_found: 'The Facebook Page you are reconnecting was not found.',
   missing_permission: 'Plunk needs permission to publish your posts. Connect again and keep that permission checked.',
   no_pages: 'No Facebook Pages with linked Instagram accounts found.',
   page_access: 'We found Pages, but none you can post to. You need a role on the Page itself, and every permission accepted.',
@@ -16,6 +19,7 @@ const FAILURES: Record<string, string> = {
 };
 
 type Props = {
+  facebook?: boolean;
   method: InstagramLoginMethod;
   loading: boolean;
   offer?: InstagramConnectionOffer;
@@ -29,33 +33,35 @@ type Props = {
   onFinish: (ids: string[]) => void;
 };
 
-function AccountChoices({offer, pending, onFinish}: {
+function AccountChoices({offer, pending, onFinish, facebook}: {
+  facebook?: boolean;
   offer: InstagramConnectionOffer; pending: boolean; onFinish: (ids: string[]) => void;
 }) {
   const {t} = useTranslation();
   const eligible = offer.identities.filter(identity => !identity.locked);
   const multiple = offer.identities.length > 1;
   const [selection, setSelection] = useState(() => multiple && !offer.accountId ? [] : eligible.map(identity => identity.id));
-  const selected = eligible.filter(identity => selection.includes(identity.id)).map(identity => identity.id);
-  const allSelected = eligible.length > 0 && selected.length === eligible.length;
+  const eligibleIds = [...new Set(eligible.map(identity => identity.id))];
+  const selected = eligibleIds.filter(id => selection.includes(id));
+  const allSelected = eligibleIds.length > 0 && selected.length === eligibleIds.length;
 
   return (
     <>
-      {eligible.length === 0 && <p className="text-sm text-neutral-600">{t('All your Instagram accounts are already connected.')}</p>}
+      {eligible.length === 0 && <p className="text-sm text-neutral-600">{t(facebook ? 'All your Facebook Pages are already connected.' : 'All your Instagram accounts are already connected.')}</p>}
       {multiple && (
         <div className="flex items-center justify-between gap-3 text-sm">
           <span aria-live="polite">{t('{count} selected', {count: selected.length})}</span>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={allSelected} disabled={pending || eligible.length === 0}
               ref={input => {if (input) input.indeterminate = !allSelected && selected.length > 0;}}
-              onChange={() => setSelection(allSelected ? [] : eligible.map(identity => identity.id))} />
+              onChange={() => setSelection(allSelected ? [] : eligibleIds)} />
             {t('Select all accounts')}
           </label>
         </div>
       )}
       <ul className="space-y-2">
-        {offer.identities.map(identity => (
-          <li key={identity.id}>
+        {offer.identities.map((identity, index) => (
+          <li key={`${identity.id}:${index}`}>
             <label className="flex items-center gap-3 rounded-lg border border-neutral-200 p-3 text-sm has-[:checked]:border-neutral-600">
               {identity.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -64,7 +70,7 @@ function AccountChoices({offer, pending, onFinish}: {
               <span className="flex flex-1 flex-col">
                 <strong>{identity.displayName || identity.username || identity.id}</strong>
                 {identity.username && <span className="text-neutral-600">@{identity.username}</span>}
-                <span className="text-neutral-600">{t('Profile')}</span>
+                <span className="text-neutral-600">{t(facebook ? 'Page' : 'Profile')}</span>
               </span>
               {identity.locked ? <Badge variant="success">{t('Connected')}</Badge> : (
                 <input type="checkbox" checked={selected.includes(identity.id)} disabled={pending}
@@ -85,7 +91,7 @@ function AccountChoices({offer, pending, onFinish}: {
 
 export function InstagramConnectionFinish(props: Props) {
   const {t} = useTranslation();
-  const {method, loading, offer, result, expired, failure, pending, notice, onClose, onRetry, onFinish} = props;
+  const {method, loading, offer, result, expired, failure, pending, notice, onClose, onRetry, onFinish, facebook} = props;
   const [switching, setSwitching] = useState(false);
   const site = method === 'UNIFIED' ? 'Facebook' : 'Instagram';
   const multiple = (offer?.identities.length ?? 0) > 1;
@@ -96,11 +102,11 @@ export function InstagramConnectionFinish(props: Props) {
     : result === 'error' ? 'Could not connect'
     : multiple ? 'Select accounts' : 'Connect your account';
   const description = switching
-    ? t('Go to {site} and switch to the account you want, then click “Connect to Instagram” below.', {site})
+    ? t(facebook ? 'Go to Facebook and switch to the account you want, then click “Connect to Facebook” below.' : 'Go to {site} and switch to the account you want, then click “Connect to Instagram” below.', {site})
     : expired ? t('For your security, a connection expires after 15 minutes. Start again to connect your account.')
     : result === 'cancelled' ? t('Nothing was connected. You can try again whenever you are ready.')
-    : result === 'error' ? t((failure && FAILURES[failure]) || 'Error connecting account. Please try again.')
-    : t(multiple ? 'Choose the accounts Plunk will publish to on Instagram.' : 'Choose the account Plunk will publish to on Instagram.');
+    : result === 'error' ? t((facebook && failure === 'no_pages' ? 'No Facebook Pages found.' : failure && FAILURES[failure]) || 'Error connecting account. Please try again.')
+    : t(facebook ? 'Choose the Facebook Pages Plunk will publish to.' : multiple ? 'Choose the accounts Plunk will publish to on Instagram.' : 'Choose the account Plunk will publish to on Instagram.');
 
   const ErrorIcon = expired ? Clock : result === 'cancelled' ? X : AlertTriangle;
 
@@ -116,7 +122,7 @@ export function InstagramConnectionFinish(props: Props) {
         {switching ? (
           <div className="flex justify-between gap-2">
             <Button variant="ghost" onClick={() => setSwitching(false)} disabled={pending}><ArrowLeft className="size-4" />{t('Back')}</Button>
-            <Button onClick={() => onRetry(true)} disabled={pending}>{t('Connect to Instagram')}</Button>
+            <Button onClick={() => onRetry(true)} disabled={pending}>{t(facebook ? 'Connect to Facebook' : 'Connect to Instagram')}</Button>
           </div>
         ) : loading ? <p role="status" className="text-sm text-neutral-500">{t('Loading social channels…')}</p>
         : result === 'select' && offer && !expired ? (
@@ -126,7 +132,7 @@ export function InstagramConnectionFinish(props: Props) {
                 <Button variant="outline" size="sm" onClick={() => setSwitching(true)} disabled={pending}>{t('Switch account')}</Button>
               </div>
             )}
-            <AccountChoices offer={offer} pending={pending} onFinish={onFinish} />
+            <AccountChoices facebook={facebook} offer={offer} pending={pending} onFinish={onFinish} />
           </>
         ) : (
           <div className="flex justify-between gap-2">

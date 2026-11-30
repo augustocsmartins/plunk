@@ -32,6 +32,10 @@ export function useSocialChannels(workspaceId: string) {
     mutate,
     connect: (options: ConnectOptions) =>
       network.fetch<InstagramConnectResponse, ZodType<ConnectOptions>>('POST', `${instagramPath}/connect`, options),
+    connectFacebook: (options: {accountId?: string; switchAccount?: boolean}) =>
+      network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/facebook/connect`, options),
+    finishFacebookOffer: (ticket: string, identities: string[]) =>
+      network.fetch<unknown, ZodType<{identities: string[]}>>('POST', `${path}/facebook/connections/${encodeURIComponent(ticket)}`, {identities}),
     finishOffer: (ticket: string, identities: string[]) =>
       network.fetch<unknown, ZodType<{identities: string[]}>>(
         'POST', `${instagramPath}/connections/${encodeURIComponent(ticket)}`, {identities},
@@ -46,7 +50,7 @@ export function useSocialChannels(workspaceId: string) {
   };
 }
 
-export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined) {
-  const path = ticket && `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/instagram/connections/${encodeURIComponent(ticket)}`;
+export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined, facebook = false) {
+  const path = ticket && `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/${facebook ? 'facebook' : 'instagram'}/connections/${encodeURIComponent(ticket)}`;
   return useSWR<{data: InstagramConnectionOffer}>(path || null, {shouldRetryOnError: false});
 }

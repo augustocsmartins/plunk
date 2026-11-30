@@ -13,6 +13,9 @@ export interface InstagramOAuthPayload {
   workspaceId: string;
   accountId: string | null;
   method?: InstagramLoginMethod;
+  requestedScopes?: string[];
+  provider?: 'FACEBOOK';
+  legacyReconnect?: {professionalId: string; previousId: string; accessToken: string};
 }
 
 const key = (state: string) => `social:oauth:instagram:${state}`;
@@ -59,7 +62,7 @@ export const InstagramOAuthState = {
         return null;
       }
       return {
-        userId: stored.userId, workspaceId: stored.workspaceId, accountId: stored.accountId ?? null, method: stored.method,
+        userId: stored.userId, workspaceId: stored.workspaceId, accountId: stored.accountId ?? null, method: stored.method, requestedScopes: stored.requestedScopes, provider: stored.provider,
       };
     } catch {
       return null;

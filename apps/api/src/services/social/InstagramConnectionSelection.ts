@@ -49,7 +49,7 @@ function offeredCandidates(offer: StoredOffer, existing: Awaited<ReturnType<type
   return offer.candidates.flatMap(candidate => {
     const existingAccount = byIdentity.get(candidate.platformUserId);
     if (offer.payload.accountId) {
-      return existingAccount?.id === offer.payload.accountId ? [{candidate, locked: false}] : [];
+      return (existingAccount?.id === offer.payload.accountId || (!existingAccount && offer.payload.legacyReconnect?.professionalId === candidate.platformUserId)) ? [{candidate, locked: false}] : [];
     }
     if (existingAccount && existingAccount.metaLogin !== offer.method) return [];
     return [{candidate, locked: existingAccount?.status === 'CONNECTED'}];
@@ -65,7 +65,7 @@ export const InstagramConnectionSelection = {
     }));
     const offer = {payload, method, candidates, expiresAt: Date.now() + TTL_SECONDS * 1000};
     const eligible = offeredCandidates(offer, await existingAccounts(payload.workspaceId, candidates));
-    if (!eligible.length) throw new InstagramConnectionError(payload.accountId ? 'wrong_account' : 'all_connected');
+    if (!eligible.length) throw new InstagramConnectionError(payload.accountId ? (method === 'UNIFIED' ? 'page_not_found' : 'wrong_account') : 'all_connected');
     const ticket = randomBytes(32).toString('hex');
     await redis.set(key(ticket), JSON.stringify(offer), 'EX', TTL_SECONDS);
     return ticket;
@@ -87,7 +87,9 @@ export const InstagramConnectionSelection = {
     const available = offeredCandidates(offer, await existingAccounts(owner.workspaceId, offer.candidates));
     const selectedIds = new Set(ids);
     const selected = available.filter(({candidate, locked}) => !locked && selectedIds.has(candidate.platformUserId));
-    if (selected.length !== ids.length) throw new BadRequest('Invalid Instagram account selection');
+    if (selectedIds.size !== ids.length || selectedIds.size !== new Set(selected.map(({candidate}) => candidate.platformUserId)).size) {
+      throw new BadRequest('Invalid Instagram account selection');
+    }
 
     const connections: SocialConnection[] = [];
     // Bound concurrent verification by the same round size as discovery.
@@ -105,7 +107,10 @@ export const InstagramConnectionSelection = {
     }
     if (await redis.eval(consume, 1, key(ticket), raw) !== 1) throw new NotFound('Instagram connection');
     try {
-      await SocialAccountService.saveConnections(config, offer.payload, offer.method, connections);
+      // Multiple Pages can point at one Instagram identity; the last Page wins,
+      // as when the reference saves each offered identity in order.
+      const byIdentity = new Map(connections.map(connection => [connection.platformUserId, connection]));
+      await SocialAccountService.saveConnections(config, offer.payload, offer.method, [...byIdentity.values()]);
     } catch (error) {
       const remaining = offer.expiresAt - Date.now();
       if (remaining > 0) await redis.set(key(ticket), raw, 'PX', remaining, 'NX');

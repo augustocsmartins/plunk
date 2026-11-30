@@ -22,6 +22,7 @@ import {
   WIKI_URI,
 } from '../app/constants.js';
 import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
+import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {UserService} from '../services/UserService.js';
 
 @Controller('config')
@@ -66,7 +67,8 @@ export class Config {
           enabled: WHATSAPP_ENABLED,
         },
         socialChannels: {
-          enabled: loadInstagramConfig() !== null,
+          enabled: loadInstagramConfig() !== null || facebookConfig() !== null,
+          facebookEnabled: process.env.FACEBOOK_ENABLED !== 'false',
           instagramMethods: instagramLoginMethods(),
         },
         smtp: {

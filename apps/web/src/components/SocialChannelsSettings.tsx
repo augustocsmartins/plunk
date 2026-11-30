@@ -42,12 +42,12 @@ function webhookLabel(account: SocialChannelDto) {
   return account.webhookSubscribed ? 'Webhook active' : 'Webhook pending';
 }
 
-export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS}: {
-  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[];
+export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS, facebookEnabled = true}: {
+  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[]; facebookEnabled?: boolean;
 }) {
   const {t, locale} = useTranslation();
   const router = useRouter();
-  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer} = useSocialChannels(workspaceId);
+  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer} = useSocialChannels(workspaceId);
   const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connecting, setConnecting] = useState<{accountId?: string} | null>(null);
@@ -62,8 +62,9 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const returnsHere = router.isReady && router.query.workspaceId === workspaceId && canManage;
   const ticket = returnsHere && router.query.socialResult === 'select' && typeof router.query.socialConnection === 'string'
     ? router.query.socialConnection : undefined;
-  const {data: offer, isLoading: loadingOffer, error: offerError, mutate: refreshOffer} = useInstagramConnectionOffer(workspaceId, ticket);
-  const flowResult = ticket ? 'select' : returnsHere && returnMethod && (oauthResult === 'error' || oauthResult === 'cancelled')
+  const isFacebook = router.query.socialPlatform === 'FACEBOOK';
+  const {data: offer, isLoading: loadingOffer, error: offerError, mutate: refreshOffer} = useInstagramConnectionOffer(workspaceId, ticket, isFacebook);
+  const flowResult = ticket ? 'select' : returnsHere && (returnMethod || isFacebook) && (oauthResult === 'error' || oauthResult === 'cancelled')
     ? oauthResult : undefined;
   const failure = typeof router.query.socialFailure === 'string' ? router.query.socialFailure : undefined;
   const offerExpired = offerError?.status === 404;
@@ -112,6 +113,19 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     }
   }
 
+  async function handleFacebookConnect(accountId?: string, switchAccount?: boolean) {
+    setConnectionError(undefined);
+    setIsConnecting(true);
+    try {
+      const {data} = await connectFacebook({...accountId && {accountId}, ...switchAccount && {switchAccount}});
+      if (mounted.current) window.location.assign(data.url);
+    } catch {
+      if (mounted.current) setConnectionError('Could not connect Facebook. Try again.');
+    } finally {
+      if (mounted.current) setIsConnecting(false);
+    }
+  }
+
   function closeOffer() {
     setConnectionError(undefined);
     void router.replace('/settings?tab=social', undefined, {shallow: true});
@@ -122,9 +136,9 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     setIsConnecting(true);
     setConnectionError(undefined);
     try {
-      await finishOffer(ticket, ids);
+      await (isFacebook ? finishFacebookOffer(ticket, ids) : finishOffer(ticket, ids));
       if (mounted.current) {
-        setNotice(OAUTH_NOTICE.connected);
+        setNotice(isFacebook ? {message: 'Facebook connected.', error: false} : OAUTH_NOTICE.connected);
         closeOffer();
         void mutate();
       }
@@ -133,7 +147,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) {
           void refreshOffer().catch(() => undefined);
         } else {
-          setConnectionError(OAUTH_NOTICE.error.message);
+          setConnectionError(isFacebook ? 'Could not connect Facebook. Try again.' : OAUTH_NOTICE.error.message);
         }
       }
     } finally {
@@ -143,11 +157,12 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
 
   async function handleDisconnect() {
     if (!canManage || !disconnectId) return;
+    const isFacebookPage = channels.some(account => account.id === disconnectId && account.platform === 'FACEBOOK');
     setNotice(null);
     try {
       await disconnect(disconnectId);
       void mutate();
-      if (mounted.current) setNotice({message: 'Instagram disconnected.', error: false});
+      if (mounted.current) setNotice({message: isFacebookPage ? 'Facebook disconnected.' : 'Instagram disconnected.', error: false});
     } catch {
       if (mounted.current) setNotice({message: 'Could not disconnect. Try again.', error: true});
     }
@@ -169,9 +184,9 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   const query = search.trim().toLocaleLowerCase(locale).replace(/^@/, '');
-  const filtered = channels.filter(account => [account.displayName, account.username, 'Instagram']
+  const filtered = channels.filter(account => [account.displayName, account.username, account.platform]
     .some(value => value?.toLocaleLowerCase(locale).includes(query)));
-  const canConnect = canManage && methods.length > 0;
+  const canConnect = canManage && (methods.length > 0 || facebookEnabled);
   const formatter = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const renderDate = (date: string | null) =>
     date ? <time dateTime={date}>{formatter.format(new Date(date))}</time> : '—';
@@ -268,10 +283,10 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        {account.metaLogin === 'UNIFIED' && <Badge variant="neutral">{t('Instagram via Facebook')}</Badge>}
+                        {account.platform === 'INSTAGRAM' && account.metaLogin === 'UNIFIED' && <Badge variant="neutral">{t('Instagram via Facebook')}</Badge>}
                         <Badge variant={variant}>{t(label)}</Badge>
                       {account.username && (
-                        <a href={`https://www.instagram.com/${encodeURIComponent(account.username)}/`}
+                        <a href={`https://www.${account.platform === 'FACEBOOK' ? 'facebook' : 'instagram'}.com/${encodeURIComponent(account.username)}/`}
                           target="_blank" rel="noopener noreferrer" title={t('View profile')} aria-label={t('View profile')}
                           className="inline-flex size-8 items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100">
                           <ExternalLink className="size-4" aria-hidden />
@@ -293,7 +308,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         <dd>{t(webhookLabel(account))}</dd>
                       </div>
                     </dl>
-                    {account.status === 'CONNECTED' && account.automation && (
+                    {account.platform === 'INSTAGRAM' && account.status === 'CONNECTED' && account.automation && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
                         <div>
                           <label htmlFor={`automation-${account.id}`} className="text-sm font-medium">{t('Instagram automation')}</label>
@@ -315,18 +330,18 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                     )}
                     {canManage && (
                       <div className="flex flex-wrap gap-2">
-                        {methods.includes(account.metaLogin ?? 'INSTAGRAM') && (
+                        {(account.platform === 'FACEBOOK' || methods.includes(account.metaLogin ?? 'INSTAGRAM')) && (
                           <Button
                             variant="outline"
                             size="sm"
                             disabled={actionPending}
-                            onClick={() => void handleConnect(account.id, account.metaLogin)}
+                            onClick={() => void (account.platform === 'FACEBOOK' ? handleFacebookConnect(account.id) : handleConnect(account.id, account.metaLogin))}
                           >
                             <RefreshCw className="h-4 w-4" />
                             {t(account.status === 'CONNECTED' ? 'Refresh connection' : 'Reconnect')}
                           </Button>
                         )}
-                        {account.status === 'CONNECTED' && account.metaLogin === 'INSTAGRAM' && methods.includes('UNIFIED') && (
+                        {account.platform === 'INSTAGRAM' && account.status === 'CONNECTED' && account.metaLogin === 'INSTAGRAM' && methods.includes('UNIFIED') && (
                           <Button variant="outline" size="sm" disabled={actionPending} onClick={() => openConnect(account.id)}>
                             <Link2 className="size-4" />{t('Link to a Facebook Page')}
                           </Button>
@@ -352,24 +367,26 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         )}
       </CardContent>
       {canManage && connecting && (
-        <InstagramConnectDialog methods={methods} linking={!!connecting.accountId} pending={isConnecting}
+        <InstagramConnectDialog facebookEnabled={facebookEnabled} methods={methods} linking={!!connecting.accountId} pending={isConnecting}
           error={connectionError} onClose={() => setConnecting(null)}
-          onConnect={method => void handleConnect(connecting.accountId, method)} />
+          onFacebook={() => void handleFacebookConnect()} onConnect={method => void handleConnect(connecting.accountId, method)} />
       )}
-      {flowResult && returnMethod && (
-        <InstagramConnectionFinish key={ticket ?? flowResult} method={returnMethod}
+      {flowResult && (returnMethod || isFacebook) && (
+        <InstagramConnectionFinish facebook={isFacebook} key={ticket ?? flowResult} method={returnMethod ?? 'UNIFIED'}
           loading={loadingOffer} offer={offer?.data} result={offerError && !offerExpired ? 'error' : flowResult} expired={offerExpired}
           failure={failure}
           pending={isConnecting} notice={connectionError} onClose={closeOffer}
-          onRetry={switchAccount => void handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount)}
+          onRetry={switchAccount => void (isFacebook ? handleFacebookConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
           onFinish={ids => void handleFinish(ids)} />
       )}
       <ConfirmDialog
         open={canManage && !!disconnectId}
         onOpenChange={open => !open && setDisconnectId(null)}
         onConfirm={handleDisconnect}
-        title={t('Disconnect Instagram?')}
-        description={t('This workspace will stop receiving Instagram updates for this account.')}
+        title={t(channels.some(account => account.id === disconnectId && account.platform === 'FACEBOOK') ? 'Disconnect Facebook?' : 'Disconnect Instagram?')}
+        description={t(channels.some(account => account.id === disconnectId && account.platform === 'FACEBOOK')
+          ? 'This workspace will no longer be connected to this Facebook Page.'
+          : 'This workspace will stop receiving Instagram updates for this account.')}
         confirmText={t('Disconnect')}
         loadingText={t('Disconnecting…')}
         icon={Unplug}

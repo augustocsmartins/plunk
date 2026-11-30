@@ -73,6 +73,18 @@ afterEach(() => {
 });
 
 describe('social account maintenance', () => {
+  it('verifies a Facebook Page token without trying Instagram token renewal', async () => {
+    const row = await createAccount({metaLogin: 'UNIFIED', meta: {pageId: '123'}, lastVerifiedAt: null});
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken');
+    const verify = vi.spyOn(InstagramAdapter.prototype, 'verifyConnection').mockResolvedValue({
+      platformUserId: row.platformUserId, username: null, displayName: null, avatarUrl: null, meta: {},
+    });
+    await runSocialAccountMaintenance({...config, facebook: {appId: '123', appSecret: 'test', graphApiVersion: 'v25.0', redirectUri: 'https://dashboard.example/callback'}});
+    expect(refresh).not.toHaveBeenCalled();
+    expect(verify).toHaveBeenCalledOnce();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
+  });
+
   it('honors both refresh boundaries and persists only an encrypted replacement', async () => {
     const due = await createAccount();
     const tooEarly = await createAccount({tokenExpiresAt: new Date(NOW + DAY + 1)});
@@ -286,5 +298,55 @@ describe('social account maintenance', () => {
     await maintenance();
 
     expect(await getAccount(row.id)).toMatchObject(replacement);
+  });
+});
+
+describe('Facebook Page health', () => {
+  beforeEach(() => {
+    vi.stubEnv('FACEBOOK_ENABLED', 'true');
+    vi.stubEnv('FACEBOOK_APP_ID', '123');
+    vi.stubEnv('FACEBOOK_APP_SECRET', 'secret');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', config.tokenEncryptionKey);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it.each([
+    [200, {id: 'page-1'}, 'CONNECTED'],
+    [400, {error: {code: 190}}, 'TOKEN_EXPIRED'],
+    [400, {error: {code: 10}}, 'TOKEN_EXPIRED'],
+    [400, {error: {code: 32}}, 'CONNECTED'],
+    [400, {error: {code: 80001}}, 'CONNECTED'],
+    [500, {error: {code: 190}}, 'CONNECTED'],
+  ])('classifies Page verification %s %j', async (status, body, expected) => {
+    const row = await createAccount({platform: 'FACEBOOK', platformUserId: 'page-1', accessToken: encrypt('page-token'), tokenExpiresAt: null, lastVerifiedAt: null});
+    const fetch = vi.fn().mockResolvedValue(Response.json(body, {status}));
+    vi.stubGlobal('fetch', fetch);
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect((await getAccount(row.id)).status).toBe(expected);
+    if (status === 200) expect((await getAccount(row.id)).lastVerifiedAt).toEqual(new Date(NOW));
+  });
+
+  it('does not refresh a Facebook Page token, which does not expire, even when its stored expiry is due', async () => {
+    const row = await createAccount({platform: 'FACEBOOK', platformUserId: 'page-1', accessToken: encrypt('page-token'), tokenExpiresAt: new Date(NOW + 1000), lastVerifiedAt: null});
+    const refresh = vi.spyOn(InstagramAdapter.prototype, 'refreshToken');
+    const fetch = vi.fn().mockResolvedValue(Response.json({id: 'page-1'}));
+    vi.stubGlobal('fetch', fetch);
+    await maintenance();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(String(fetch.mock.calls[0]![0])).not.toContain('refresh');
+    const updated = await getAccount(row.id);
+    expect(updated.accessToken).toBe(row.accessToken);
+    expect(updated.status).toBe('CONNECTED');
+  });
+
+  it('keeps the connection when Meta returns an unreadable error', async () => {
+    const row = await createAccount({platform: 'FACEBOOK', platformUserId: 'page-1', accessToken: encrypt('page-token'), tokenExpiresAt: null, lastVerifiedAt: null});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('unavailable', {status: 400})));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
   });
 });

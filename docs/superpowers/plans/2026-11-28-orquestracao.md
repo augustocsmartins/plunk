@@ -97,3 +97,9 @@ Início: 28/11/2026 23:25
 - 30/11 12:27 ciclo: Codex (Terra) fecha Facebook, 25 min.
 - 30/11 13:07 Facebook: 50 testes; faltam casos restantes. Retrato durável do trabalho do Codex em .git/retratos/codex-canais-*.patch. Pausa até ~13:37.
 - 30/11 13:38 SES: chaves copiadas para .env.local; usuário IAM precisa da política (usuário vai aplicar). Ciclo: Codex (Terra) fecha Facebook, 25 min.
+- 30/11 14:03 PR #2 aberto. Facebook: 62 testes de conexão + 16 de UI; faltam casos restantes. Retrato salvo. Pausa até ~14:33.
+- 30/11 14:33 ciclo: Codex fecha Facebook com critério de término e suíte completa, 25 min.
+- 30/11 15:03 1 rodada longa (cortada no limite); Facebook ainda não fechado (41 arquivos, retrato salvo). Pausa até ~15:28.
+- 30/11 15:50 ciclo: Codex continua fechando Facebook, 25 min.
+- 30/11 15:50 Codex atingiu o limite semanal: só volta em 02/12 21:16. Claude (semana) volta em 02/12 18:00. Trabalho parado. Retrato final do Codex, tarefas e scripts copiados para .git/retratos/ (o scratchpad pode ser apagado). Retomar: recriar cópia a partir de etapa-1 + aplicar o último codex-canais-*.patch.
+- 30/11 18:57 usuário liberou o limite do Claude. Retrato do Codex aplicado no repositório (sem commit). Ciclo: Sonnet fecha o Facebook.
