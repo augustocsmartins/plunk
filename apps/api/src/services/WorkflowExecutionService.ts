@@ -43,6 +43,25 @@ const handledFailures = new WeakSet<object>();
 /** A saved webhook response is copied into every later step's context, so keep it small. */
 const WEBHOOK_SAVED_RESPONSE_MAX_BYTES = 64 * 1024;
 
+/**
+ * Read view of an execution context. Non-persistent /v1/track fields arrive as
+ * {value, persistent: false}; every reader (templates, conditions, webhook payload)
+ * sees the inner value. Other keys, including values saved by saveResponseAs, are
+ * returned as they are. The stored context is never rewritten.
+ */
+export function unwrapContext(context: unknown): Record<string, unknown> {
+  if (!context || typeof context !== 'object' || Array.isArray(context)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(context as Record<string, unknown>).map(([key, value]) =>
+      value && typeof value === 'object' && !Array.isArray(value) && 'value' in value && 'persistent' in value
+        ? [key, (value as {value: unknown}).value]
+        : [key, value],
+    ),
+  );
+}
+
 type StepConfig = Prisma.JsonValue;
 type StepResult = Record<string, unknown>;
 type WorkflowExecutionWithRelations = WorkflowExecution & {contact: Contact; workflow: Workflow};
@@ -798,18 +817,7 @@ export class WorkflowExecutionService {
       contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
         ? (contact.data as Record<string, unknown>)
         : {};
-    // Non-persistent /v1/track fields arrive as {value, persistent: false}; templates read the value
-    const executionContext = Object.fromEntries(
-      Object.entries(
-        execution.context && typeof execution.context === 'object' && !Array.isArray(execution.context)
-          ? (execution.context as Record<string, unknown>)
-          : {},
-      ).map(([key, value]) =>
-        value && typeof value === 'object' && 'value' in value && 'persistent' in value
-          ? [key, (value as {value: unknown}).value]
-          : [key, value],
-      ),
-    );
+    const executionContext = unwrapContext(execution.context);
 
     const variables = {
       id: contact.id,
@@ -968,7 +976,7 @@ export class WorkflowExecutionService {
       contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
         ? (contact.data as Record<string, unknown>)
         : {};
-    const context = execution.context || {};
+    const context = unwrapContext(execution.context);
 
     // Resolve the field value (support dot notation)
     // Structure allows access to:
@@ -1273,11 +1281,12 @@ export class WorkflowExecutionService {
       contact.data && typeof contact.data === 'object' && !Array.isArray(contact.data)
         ? (contact.data as Record<string, unknown>)
         : {};
+    // Stored context (kept as is when saving responses) and its unwrapped read view
     const executionContext =
       execution.context && typeof execution.context === 'object' && !Array.isArray(execution.context)
         ? (execution.context as Record<string, unknown>)
         : {};
-    const context = execution.context || {};
+    const context = unwrapContext(execution.context);
 
     const variables = {...this.getTemplateVariables(execution), event: context};
 
@@ -1547,10 +1556,7 @@ export class WorkflowExecutionService {
         ? (contact.data as Record<string, unknown>)
         : {};
 
-    const executionContext =
-      execution.context && typeof execution.context === 'object' && !Array.isArray(execution.context)
-        ? (execution.context as Record<string, unknown>)
-        : {};
+    const executionContext = unwrapContext(execution.context);
 
     return {
       id: contact.id,
