@@ -19,6 +19,8 @@ import {TikTokAdapter} from '../services/social/TikTokAdapter.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
 import {PinterestAdapter} from '../services/social/PinterestAdapter.js';
 import {pinterestConfig} from '../services/social/PinterestConnection.js';
+import {TelegramApi} from '../services/social/TelegramApi.js';
+import {telegramConfig} from '../services/social/TelegramConnection.js';
 import {YouTubeAdapter} from '../services/social/YouTubeAdapter.js';
 import {youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
@@ -431,13 +433,43 @@ async function maintainRefreshable(platform: 'TIKTOK' | 'YOUTUBE' | 'PINTEREST',
   }
 }
 
-/** Sweep due Instagram, Facebook, Threads, TikTok, YouTube and Pinterest accounts across configured providers. */
+/**
+ * Verify Telegram channels. They hold no token of their own: the one bot token is shared by every channel, so there is
+ * nothing to renew, and a rejection of that token (401) says nothing about a single chat. Only a confirmed dead chat
+ * (the bot can no longer read it) marks the channel for reconnection, and it does so on the first answer.
+ */
+async function maintainTelegram() {
+  if (!telegramConfig()) return;
+  const due = (): Prisma.SocialAccountWhereInput => ({platform: 'TELEGRAM', status: 'CONNECTED',
+    OR: [{lastVerifiedAt: null}, {lastVerifiedAt: {lte: new Date(Date.now() - DAY_MS)}}]});
+  let after: string | undefined;
+  for (;;) {
+    const batch = await prisma.socialAccount.findMany({where: {...due(), ...(after ? {id: {gt: after}} : {})}, orderBy: {id: 'asc'}, take: BATCH_SIZE});
+    for (const account of batch) {
+      after = account.id;
+      const lock = `social-account-maintenance:lock:${account.id}`;
+      const owner = randomUUID();
+      if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
+      try {
+        const meta = accountMeta(account);
+        const chatId = typeof meta.chatId === 'string' ? meta.chatId : account.platformUserId;
+        await attempt(account, 'verify', () => TelegramApi.verifyChat(chatId), () => updateCurrent(account, {lastVerifiedAt: new Date()}));
+      } finally {
+        await redis.eval(RELEASE_LOCK, 1, lock, owner);
+      }
+    }
+    if (batch.length < BATCH_SIZE) return;
+  }
+}
+
+/** Sweep due Instagram, Facebook, Threads, TikTok, YouTube, Pinterest and Telegram accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   await maintainFacebookPages();
   await maintainThreads();
   await maintainTikTok();
   await maintainYouTube();
   await maintainPinterest();
+  await maintainTelegram();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

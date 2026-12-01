@@ -1,4 +1,4 @@
-import type {InstagramAutomationMode, InstagramConnectionOffer, InstagramLoginMethod, SocialChannelDto} from '@plunk/types';
+import type {InstagramAutomationMode, InstagramConnectionOffer, InstagramLoginMethod, SocialChannelDto, TelegramConnectStart, TelegramConnectStatus} from '@plunk/types';
 import useSWR from 'swr';
 import type {ZodType} from 'zod';
 
@@ -42,6 +42,11 @@ export function useSocialChannels(workspaceId: string) {
       network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/youtube/connect`, options),
     connectPinterest: (options: {accountId?: string; switchAccount?: boolean}) =>
       network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/pinterest/connect`, options),
+    /** Issues the `/connect <code>` command for a Telegram channel or group; a reconnect names its card. */
+    connectTelegram: async (accountId?: string) =>
+      (await network.fetch<{success: true; data: TelegramConnectStart}, ZodType<{accountId?: string}>>('POST', `${path}/telegram/connect`, accountId ? {accountId} : {})).data,
+    telegramStatus: async (nonce: string) =>
+      (await network.fetch<{success: true; data: TelegramConnectStatus}>('GET', `${path}/telegram/connections/${encodeURIComponent(nonce)}`)).data,
     finishPinterestOffer: (ticket: string, identities: string[]) =>
       network.fetch<unknown, ZodType<{identities: string[]}>>('POST', `${path}/pinterest/connections/${encodeURIComponent(ticket)}`, {identities}),
     finishYouTubeOffer: (ticket: string, identities: string[]) =>

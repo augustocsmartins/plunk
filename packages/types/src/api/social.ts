@@ -1,4 +1,4 @@
-export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE' | 'PINTEREST';
+export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE' | 'PINTEREST' | 'TELEGRAM';
 
 export type InstagramLoginMethod = 'INSTAGRAM' | 'UNIFIED';
 
@@ -131,3 +131,20 @@ export interface PinterestConnectionResult {
   accountId: string;
   created: boolean;
 }
+
+/** The command a Telegram connect issues: post `/connect <code>` in the channel or group, then wait on the nonce. */
+export interface TelegramConnectStart {
+  code: string;
+  nonce: string;
+  botUsername: string | null;
+  botUrl: string | null;
+  expiresAt: string;
+}
+
+export type TelegramConnectFailure = 'wrong_chat' | 'busy' | 'forbidden' | 'error';
+
+/** Where a Telegram connect attempt stands for the dialog waiting on its nonce. */
+export type TelegramConnectStatus =
+  | {status: 'waiting'}
+  | {status: 'connected'; accountId: string; created: boolean}
+  | {status: 'failed'; reason: TelegramConnectFailure};

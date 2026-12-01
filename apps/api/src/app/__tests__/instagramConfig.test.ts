@@ -136,7 +136,7 @@ describe('Instagram configuration', () => {
 
     expect(status).toHaveBeenCalledWith(200);
     const body = json.mock.calls[0]?.[0];
-    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, threadsEnabled: true, tiktokEnabled: true, youtubeEnabled: true, pinterestEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
+    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, threadsEnabled: true, tiktokEnabled: true, youtubeEnabled: true, pinterestEnabled: true, telegramEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
     for (const secret of [
       env.INSTAGRAM_APP_SECRET,
       env.FACEBOOK_APP_SECRET,

@@ -17,6 +17,7 @@ import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {PinterestConnection, pinterestConfig} from '../services/social/PinterestConnection.js';
 import {PinterestBoards} from '../services/social/PinterestBoards.js';
+import {TelegramConnection, telegramConfig} from '../services/social/TelegramConnection.js';
 import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokConnection, tiktokConfig} from '../services/social/TikTokConnection.js';
 import {YouTubeConnection, youtubeConfig} from '../services/social/YouTubeConnection.js';
@@ -31,6 +32,8 @@ const connectBody = z.object({
 const finishBody = z.object({identities: z.array(z.string().trim().min(1).max(255)).min(1).max(2700)}).strict();
 /** Pinterest caps board names at 50 characters. */
 const boardBody = z.object({name: z.string().trim().min(1).max(50)}).strict();
+/** The one field a Telegram connect takes: the card being reconnected. */
+const telegramConnectBody = z.object({accountId: z.string().trim().min(1).max(255).optional()}).strict();
 const automationBody = z.object({mode: z.enum(['OFF', 'SHADOW', 'ACTIVE'])}).strict();
 
 /** Role check straight from the database (the cached membership can lag a revoked role by a minute). */
@@ -324,6 +327,33 @@ export class SocialChannels {
     if (!parsed.success) throw new BadRequest('Invalid YouTube channel selection');
     await YouTubeConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/telegram/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectTelegram(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = telegramConnectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = telegramConfig();
+    if (!config) throw new NotFound('Telegram integration');
+    const data = await TelegramConnection.start(config, {userId, workspaceId, accountId: parsed.data.accountId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  /** Where the dialog waiting on a nonce stands: waiting, connected (with the card) or failed (with the reason). */
+  @Get(':workspaceId/social-channels/telegram/connections/:nonce')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async telegramStatus(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    if (!telegramConfig()) throw new NotFound('Telegram integration');
+    const data = await TelegramConnection.status(workspaceId, req.params.nonce as string);
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
   }
 
   @Post(':workspaceId/social-channels/pinterest/connect')

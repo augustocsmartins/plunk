@@ -290,6 +290,19 @@ Connect Pinterest profiles as channels. Create an app in the [Pinterest develope
 | `PINTEREST_CLIENT_SECRET`| When enabled | The app secret of your Pinterest app.                                                                                                                             | —              |
 | `PINTEREST_SCOPES`       | No           | Comma- or space-separated Pinterest OAuth scope override; `boards:read`, `boards:write`, `user_accounts:read` and `pins:write` are always requested.              | Plunk defaults |
 
+## Telegram
+
+Connect Telegram channels and groups. Create a bot with [@BotFather](https://t.me/BotFather); a channel or group connects when its administrator adds the bot as an administrator and posts the `/connect` command Plunk shows (valid for 15 minutes, usable once). Telegram posts updates to `${API_URI}/webhooks/incoming/telegram`, authenticated by `TELEGRAM_WEBHOOK_SECRET`. Register the webhook once after setting the variables with `yarn workspace api telegram:set-webhook`. The command is signed with `SOCIAL_TOKEN_ENCRYPTION_KEY`. Plunk checks every connected chat daily; a chat the bot can no longer read is marked for reconnection, while a rejected bot token never disconnects a channel.
+
+| Variable                  | Required     | Description                                                                                                                               | Default                    |
+| ------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `TELEGRAM_ENABLED`        | No           | Lists Telegram as a channel. Connections require the bot token and the webhook secret.                                                    | `true`                     |
+| `TELEGRAM_BOT_TOKEN`      | When enabled | The token @BotFather gave your bot.                                                                                                       | —                          |
+| `TELEGRAM_BOT_USERNAME`   | No           | The bot username, without `@`. Shows the bot name and the Open in Telegram link when connecting.                                          | —                          |
+| `TELEGRAM_WEBHOOK_SECRET` | When enabled | A random string of `A-Z`, `a-z`, `0-9`, `_` and `-` (up to 256 characters) that Telegram sends with every update; others are rejected.    | —                          |
+| `TELEGRAM_API`            | No           | Bot API host. Only change it to use a local Bot API server.                                                                               | `https://api.telegram.org` |
+| `TELEGRAM_DEEP_LINK`      | No           | Host of the bot link.                                                                                                                     | `https://t.me`             |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

@@ -10,6 +10,7 @@
     "build": "tsc",
     "start": "node dist/app.js",
     "start:worker": "node dist/jobs/worker.js",
+    "telegram:set-webhook": "tsx src/scripts/telegram-set-webhook.ts",
     "lint": "eslint .",
     "clean": "rimraf node_modules dist .turbo"
   },

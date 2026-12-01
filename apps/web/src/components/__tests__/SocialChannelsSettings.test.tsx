@@ -1897,3 +1897,358 @@ describe('Pinterest boards', () => {
     }
   });
 });
+
+describe('Telegram channel', () => {
+  const telegramChannel: SocialChannelDto = {
+    ...channel, id: 'telegram-chat', platform: 'TELEGRAM', platformUserId: '-1001234567890', username: 'mychannel', displayName: 'My Channel',
+    avatarUrl: null, tokenExpiresAt: null, capabilities: {refresh: false, webhooks: false, publish: true, insights: false},
+  };
+  type Status = {status: 'waiting'} | {status: 'connected'; accountId: string; created: boolean} | {status: 'failed'; reason: string};
+  let started: number;
+  let statuses: Status[];
+  const startData = (botUrl: string | null = 'https://t.me/PlunkBot', expiresInMs = 15 * 60_000) => ({
+    code: `CODE-${started}`, nonce: `nonce0000000000${started}`, botUsername: botUrl ? 'PlunkBot' : null, botUrl,
+    expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+  });
+  const mockTelegram = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined, data: () => unknown = () => startData()) => {
+    started = 0;
+    statuses = [];
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'POST' && path === studioPath + '/telegram/connect') { started += 1; return {success: true, data: data()}; }
+      if (method === 'GET' && path.startsWith(studioPath + '/telegram/connections/')) return {success: true, data: statuses.length > 1 ? statuses.shift() : statuses[0] ?? {status: 'waiting'}};
+      return original(method, path, body);
+    });
+  };
+  const openGrid = async () => {
+    const user = userEvent.setup({advanceTimers: vi.advanceTimersByTime.bind(vi)});
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    return user;
+  };
+  const openStep = async () => {
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /Telegram Channel or group/}));
+    await screen.findByTestId('telegram-connect-command');
+    return user;
+  };
+  const tick = (ms = 2100) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  beforeEach(() => { vi.useFakeTimers({shouldAdvanceTime: true}); channels = []; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('lists Telegram between Pinterest and Threads with its subtitle', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openGrid();
+    const names = ['Facebook', 'Instagram', 'Pinterest', 'Telegram', 'Threads', 'TikTok', 'YouTube'].map(name =>
+      screen.getByRole('button', {name: new RegExp(`^${name} `)}));
+    for (const [index, button] of names.entries()) {
+      if (index > 0) expect(names[index - 1]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getByRole('button', {name: 'Telegram Channel or group'})).toBeTruthy();
+  });
+
+  it('does not offer Telegram when the install switched it off', async () => {
+    render(<StaticSettings workspaceId="studio" canManage telegramEnabled={false} />, {wrapper: swrWrapper});
+    await openGrid();
+    expect(screen.queryByRole('button', {name: /Telegram/})).toBeNull();
+    expect(screen.getByRole('button', {name: /Facebook Page/})).toBeTruthy();
+  });
+
+  it('the info button opens the Telegram details, without a works-well-with list, and back returns to the grid', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Telegram'}));
+    expect(screen.getByText('Why Telegram')).toBeTruthy();
+    for (const reason of ['Publish straight to your channels and groups.', 'Your posts reach subscribers directly, with no algorithm in between.', 'Share text, images and videos in one place.']) {
+      expect(screen.getByText(reason)).toBeTruthy();
+    }
+    expect(screen.getByText(/Telegram connects through a bot: add it as an admin/)).toBeTruthy();
+    expect(screen.getByText('Supported features')).toBeTruthy();
+    for (const feature of ['Text', 'Images', 'Videos']) expect(screen.getByText(feature)).toBeTruthy();
+    expect(screen.queryByText('Telegram works well with')).toBeNull();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.stringContaining('/telegram/connect'), expect.anything());
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByRole('button', {name: /Telegram Channel or group/})).toBeTruthy();
+  });
+
+  it('connecting from the Telegram details starts the same flow as the card and links its help', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Telegram'}));
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    expect(screen.getByText('Connecting your Telegram account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/telegram');
+    expect(screen.getByText('Telegram media requirements').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/knowledge-base/media#telegram');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', {name: 'Connect Telegram'}));
+    await screen.findByTestId('telegram-connect-command');
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/telegram/connect', {});
+  });
+
+  it('closing the network list from the Telegram details does not ask for confirmation', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Telegram'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Telegram Connection in Progress')).toBeNull();
+  });
+
+  it('the telegram step shows its instructions, copies and regenerates the command, links the help and asks before closing', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const user = await openStep();
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText}});
+
+    expect(screen.getByText('Connect Telegram')).toBeTruthy();
+    expect(screen.getByText('Link a channel or group')).toBeTruthy();
+    expect(screen.getByTestId('telegram-connect-steps-title').textContent).toBe('Steps');
+    expect(screen.getByTestId('telegram-connect-bot').textContent).toBe('@PlunkBot');
+    expect(screen.getByTestId('telegram-connect-waiting').textContent).toContain('Waiting for the channel to connect…');
+    expect(screen.getByTestId('telegram-connect-waiting').parentElement?.getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByTestId('telegram-connect-command').textContent).toBe('/connect CODE-1');
+    const open = screen.getByTestId('telegram-connect-open-bot') as HTMLAnchorElement;
+    expect([open.href, open.target, open.rel]).toEqual(['https://t.me/PlunkBot', '_blank', 'noopener noreferrer']);
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/telegram/connect', {});
+
+    await user.click(screen.getByTestId('telegram-connect-copy'));
+    expect(writeText).toHaveBeenCalledWith('/connect CODE-1');
+    expect(screen.getByTestId('telegram-connect-copied').textContent).toBe('Copied');
+    expect(screen.queryByTestId('telegram-connect-copy')).toBeNull();
+    expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(0);
+    await tick(2100);
+    expect(screen.getByTestId('telegram-connect-copy')).toBeTruthy();
+
+    await user.click(screen.getByTestId('telegram-connect-regenerate'));
+    await waitFor(() => expect(screen.getByTestId('telegram-connect-command').textContent).toBe('/connect CODE-2'));
+    expect(screen.getByTestId('telegram-connect-waiting')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    const links = ['Add administrators to a channel', 'Add administrators to a group', 'What bots can read in groups'].map(text => {
+      const link = screen.getByText(text).closest('a')!;
+      return [new URL(link.href).host, link.target];
+    });
+    expect(links).toEqual([['telegram.org', '_blank'], ['telegram.org', '_blank'], ['telegram.org', '_blank']]);
+    await user.keyboard('{Escape}');
+
+    await user.keyboard('{Escape}');
+    expect(await screen.findByText('Telegram Connection in Progress')).toBeTruthy();
+    expect(screen.getByText('Telegram is not fully connected yet. If you exit now, you will lose all progress.')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Continue Connection'}));
+    expect(screen.getByTestId('telegram-connect-command')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    await user.click(await screen.findByRole('button', {name: 'Exit Channel Connection'}));
+    expect(screen.getByRole('button', {name: /Telegram Channel or group/})).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: /Telegram Channel or group/}));
+    await screen.findByTestId('telegram-connect-command');
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', {name: 'Exit Channel Connection'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows no bot link while the install has no bot username', async () => {
+    mockTelegram(() => undefined, () => startData(null));
+    render(<Settings />, {wrapper: swrWrapper});
+    await openStep();
+    expect(screen.queryByTestId('telegram-connect-open-bot')).toBeNull();
+    expect(screen.queryByTestId('telegram-connect-bot')).toBeNull();
+    expect(screen.getByTestId('telegram-connect-command')).toBeTruthy();
+  });
+
+  it('connects: polling finds the channel, closes the dialog, says so and refreshes the list', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openStep();
+    const lists = () => mocks.fetch.mock.calls.filter(([method, path]) => method === 'GET' && path === studioPath).length;
+    const before = lists();
+    statuses = [{status: 'connected', accountId: 'telegram-chat', created: true}];
+    channels = [telegramChannel];
+    await tick();
+    expect(await screen.findByText('Telegram connected.')).toBeTruthy();
+    expect(screen.queryByTestId('telegram-connect-command')).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledWith('GET', `${studioPath}/telegram/connections/nonce00000000001`);
+    await waitFor(() => expect(lists()).toBeGreaterThan(before));
+    expect(await screen.findByText('My Channel')).toBeTruthy();
+  });
+
+  it('keeps the same command when the code comes from the wrong chat, and finishes when the right one posts it', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openStep();
+    statuses = [{status: 'failed', reason: 'wrong_chat'}];
+    await tick();
+    expect((await screen.findByTestId('telegram-connect-notice')).textContent).toContain('Post the command in the channel you are reconnecting.');
+    expect(screen.getByTestId('telegram-connect-command').textContent).toBe('/connect CODE-1');
+    expect(screen.getByTestId('telegram-connect-waiting')).toBeTruthy();
+    expect(started).toBe(1);
+    statuses = [{status: 'connected', accountId: 'telegram-chat', created: false}];
+    await tick();
+    expect(await screen.findByText('Telegram connected.')).toBeTruthy();
+  });
+
+  it('tells the user a connection is still finishing and keeps waiting', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openStep();
+    statuses = [{status: 'failed', reason: 'busy'}];
+    await tick();
+    expect((await screen.findByTestId('telegram-connect-notice')).textContent).toContain('Another connection is still finishing. Post the command again in a moment.');
+    statuses = [{status: 'waiting'}];
+    await tick();
+    await waitFor(() => expect(screen.queryByTestId('telegram-connect-notice')).toBeNull());
+  });
+
+  it('stops waiting on a failure the same command cannot fix and offers a new command', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openStep();
+    statuses = [{status: 'failed', reason: 'error'}];
+    await tick();
+    expect((await screen.findByTestId('telegram-connect-error')).textContent).toContain('Could not start the connection. Please try again.');
+    const polls = () => mocks.fetch.mock.calls.filter(([method, path]) => method === 'GET' && path.includes('/telegram/connections/')).length;
+    const seen = polls();
+    await tick(6000);
+    expect(polls()).toBe(seen);
+    statuses = [{status: 'waiting'}];
+    await user.click(screen.getByTestId('telegram-connect-regenerate'));
+    await waitFor(() => expect(screen.getByTestId('telegram-connect-command').textContent).toBe('/connect CODE-2'));
+  });
+
+  it('says the command expired, disables copying and generates a new one', async () => {
+    mockTelegram(() => undefined, () => startData('https://t.me/PlunkBot', 30_000));
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openStep();
+    await tick(31_000);
+    expect((await screen.findByTestId('telegram-connect-expired')).textContent).toContain('This command has expired. Generate a new one to try again.');
+    expect((screen.getByTestId('telegram-connect-copy') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('telegram-connect-waiting')).toBeNull();
+    await user.click(screen.getByTestId('telegram-connect-regenerate'));
+    await waitFor(() => expect(screen.getByTestId('telegram-connect-command').textContent).toBe('/connect CODE-2'));
+  });
+
+  it('reports a connection that could not start, with a way to try again', async () => {
+    mockTelegram((method, path) => method === 'POST' && path === studioPath + '/telegram/connect' && started === 0 && ++started ? Promise.reject(new Error('404')) : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /Telegram Channel or group/}));
+    expect((await screen.findByTestId('telegram-connect-error')).textContent).toContain('Could not start the connection. Please try again.');
+    expect(screen.queryByTestId('telegram-connect-command')).toBeNull();
+    await user.click(screen.getByTestId('telegram-connect-regenerate'));
+    expect(await screen.findByTestId('telegram-connect-command')).toBeTruthy();
+  });
+
+  it('stops asking once the dialog is closed', async () => {
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openStep();
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', {name: 'Exit Channel Connection'}));
+    const polls = () => mocks.fetch.mock.calls.filter(([method, path]) => method === 'GET' && path.includes('/telegram/connections/')).length;
+    const seen = polls();
+    await tick(6000);
+    expect(polls()).toBe(seen);
+  });
+
+  it('lists a Telegram channel with its health, profile link and a reconnect that keeps the card', async () => {
+    channels = [{...telegramChannel, status: 'TOKEN_EXPIRED'}];
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('My Channel')).toBeTruthy();
+    expect(screen.getByText('Token expired')).toBeTruthy();
+    expect(screen.getByText('Webhooks unavailable')).toBeTruthy();
+    expect(screen.queryByText('Instagram automation')).toBeNull();
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://t.me/mychannel');
+    const user = userEvent.setup({advanceTimers: vi.advanceTimersByTime.bind(vi)});
+    await user.click(screen.getByRole('button', {name: 'Reconnect'}));
+    await screen.findByTestId('telegram-connect-command');
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/telegram/connect', {accountId: 'telegram-chat'});
+    expect(screen.queryByRole('button', {name: 'Back'})).toBeNull();
+    statuses = [{status: 'connected', accountId: 'telegram-chat', created: false}];
+    await tick();
+    expect(await screen.findByText('Telegram connected.')).toBeTruthy();
+  });
+
+  it('shows a private channel without a username and no profile link', async () => {
+    channels = [{...telegramChannel, username: null}];
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('My Channel')).toBeTruthy();
+    expect(screen.queryByRole('link', {name: 'View profile'})).toBeNull();
+  });
+
+  it('offers to refresh a connected Telegram channel and finds it by network name', async () => {
+    channels = [telegramChannel, channel];
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('My Channel');
+    expect(screen.getAllByRole('button', {name: 'Refresh connection'})).toHaveLength(2);
+    await userEvent.setup({advanceTimers: vi.advanceTimersByTime.bind(vi)}).type(screen.getByRole('textbox', {name: 'Search by name, @username or network'}), 'telegram');
+    expect(screen.queryByText('Studio Instagram')).toBeNull();
+    expect(screen.getByText('My Channel')).toBeTruthy();
+  });
+
+  it('identifies Telegram when confirming and completing a disconnection', async () => {
+    channels = [telegramChannel];
+    mockTelegram((method, path) => method === 'DELETE' && path === `${studioPath}/telegram-chat` ? {} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup({advanceTimers: vi.advanceTimersByTime.bind(vi)});
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect Telegram?'});
+    expect(within(dialog).getByText('This workspace will no longer be connected to this Telegram channel or group.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+    expect(await screen.findByText('Telegram disconnected.')).toBeTruthy();
+  });
+
+  it('keeps connection actions from members', async () => {
+    mocks.role = 'MEMBER';
+    channels = [telegramChannel];
+    mockTelegram();
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('My Channel');
+    expect(screen.queryByRole('button', {name: 'Refresh connection'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Disconnect'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Connect channel'})).toBeNull();
+  });
+
+  it('shows Telegram in Brazilian Portuguese', async () => {
+    vi.useRealTimers();
+    vi.stubEnv('VITEST', '');
+    localStorage.setItem('plunk.locale', 'pt-BR');
+    vi.resetModules();
+    try {
+      mockTelegram();
+      const {SocialChannelsSettings} = await import('../SocialChannelsSettings');
+      render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
+      const user = userEvent.setup();
+      await user.click((await screen.findAllByRole('button', {name: 'Conectar canal'}))[0]!);
+      expect(screen.getByRole('button', {name: /Telegram Canal ou grupo/})).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Mais detalhes sobre o Telegram'}));
+      expect(screen.getByText('Por que o Telegram')).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Conectar o Telegram'}));
+      await screen.findByTestId('telegram-connect-command');
+      expect(screen.getByText('Conectar o Telegram')).toBeTruthy();
+      expect(screen.getByText('Vincule um canal ou grupo')).toBeTruthy();
+      expect(screen.getByText('Aguardando o canal conectar…')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Copiar comando'})).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Gerar novo comando'})).toBeTruthy();
+      expect(screen.getByText('Abrir no Telegram')).toBeTruthy();
+      expect(screen.getByTestId('telegram-connect-bot').parentElement?.textContent).toContain('Adicione @PlunkBot como administrador do seu canal ou grupo do Telegram.');
+      for (const key of ['Telegram connected.', 'Telegram disconnected.', 'Disconnect Telegram?', 'Telegram Connection in Progress',
+        'Post the command in the channel you are reconnecting.', 'Another connection is still finishing. Post the command again in a moment.',
+        'This command has expired. Generate a new one to try again.', 'Could not start the connection. Please try again.',
+        'Add administrators to a channel', 'Add administrators to a group', 'What bots can read in groups', 'Telegram media requirements']) {
+        expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+      }
+    } finally {
+      localStorage.removeItem('plunk.locale');
+      vi.unstubAllEnvs();
+    }
+  });
+});

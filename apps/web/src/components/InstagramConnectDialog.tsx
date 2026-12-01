@@ -1,13 +1,14 @@
-import type {InstagramLoginMethod} from '@plunk/types';
+import type {InstagramLoginMethod, TelegramConnectStart, TelegramConnectStatus} from '@plunk/types';
 import {
   Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@plunk/ui';
-import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, Pin, RefreshCw, Youtube} from 'lucide-react';
+import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, Pin, RefreshCw, Send, Youtube} from 'lucide-react';
 import type {ComponentType} from 'react';
 import {useState} from 'react';
 
 import {useTranslation} from '../lib/i18n';
+import {TelegramConnectStep} from './TelegramConnectStep';
 
 export const INSTAGRAM_METHODS: readonly InstagramLoginMethod[] = ['INSTAGRAM', 'UNIFIED'];
 
@@ -16,12 +17,13 @@ const MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#instagram';
 export const THREADS_GUIDE = 'https://docs.trypost.it/platforms/threads';
 export const TIKTOK_GUIDE = 'https://docs.trypost.it/platforms/tiktok';
 export const PINTEREST_GUIDE = 'https://docs.trypost.it/platforms/pinterest';
+export const TELEGRAM_GUIDE = 'https://docs.trypost.it/platforms/telegram';
 export const YOUTUBE_GUIDE = 'https://docs.trypost.it/platforms/youtube';
 const DOCS = ['TryPost documentation', 'https://docs.trypost.it'] as const;
 
-type OAuthNetwork = 'pinterest' | 'threads' | 'tiktok' | 'youtube';
+type OAuthNetwork = 'pinterest' | 'telegram' | 'threads' | 'tiktok' | 'youtube';
 
-/** Networks connected through a plain OAuth redirect, each with the copy of its details step. */
+/** Networks offered in the grid, each with the copy of its details step. Telegram connects through a bot, not a redirect. */
 const OAUTH_NETWORKS: Record<OAuthNetwork, {
   name: string; subtitle: string; Icon: ComponentType<{className?: string; 'aria-hidden'?: boolean}>;
   detailsLabel: string; why: string; reasons: string[]; tip: string; features: string[]; connect: string;
@@ -38,6 +40,18 @@ const OAUTH_NETWORKS: Record<OAuthNetwork, {
     tip: '80% of weekly Pinners have discovered a new brand or product on Pinterest. That makes it a great place to introduce yours.',
     features: ['Images', 'Videos', 'Analytics'],
     help: [['Connecting your Pinterest account', PINTEREST_GUIDE], ['Pinterest media requirements', 'https://docs.trypost.it/knowledge-base/media#pinterest'], DOCS],
+  },
+  telegram: {
+    name: 'Telegram', subtitle: 'Channel or group', Icon: Send,
+    detailsLabel: 'More details about Telegram', why: 'Why Telegram', connect: 'Connect Telegram',
+    reasons: [
+      'Publish straight to your channels and groups.',
+      'Your posts reach subscribers directly, with no algorithm in between.',
+      'Share text, images and videos in one place.',
+    ],
+    tip: 'Telegram connects through a bot: add it as an admin of your channel or group, post the command we give you, and you are ready to publish.',
+    features: ['Text', 'Images', 'Videos'],
+    help: [['Connecting your Telegram account', TELEGRAM_GUIDE], ['Telegram media requirements', 'https://docs.trypost.it/knowledge-base/media#telegram'], DOCS],
   },
   threads: {
     name: 'Threads', subtitle: 'Profile', Icon: AtSign,
@@ -79,6 +93,7 @@ const OAUTH_NETWORKS: Record<OAuthNetwork, {
 /** The networks each details step suggests, as the reference lists them; only those the install offers are shown. */
 const WORKS_WELL_WITH: Record<OAuthNetwork, ReadonlyArray<'Instagram' | 'TikTok' | 'YouTube' | 'Facebook'>> = {
   pinterest: ['Instagram', 'TikTok'],
+  telegram: [],
   threads: ['Instagram'],
   tiktok: ['YouTube', 'Instagram'],
   youtube: ['TikTok', 'Instagram', 'Facebook'],
@@ -251,13 +266,22 @@ function OAuthNetworkDetails({network, available, error, pending, onConnect}: {
   );
 }
 
-export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, onYouTube, onPinterest, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true, pinterestEnabled = true}: {
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, onYouTube, onPinterest, telegram, telegramEnabled = true, telegramReconnectId, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true, pinterestEnabled = true}: {
   methods: readonly InstagramLoginMethod[];
   onFacebook?: () => void;
   onThreads?: () => void;
   onTikTok?: () => void;
   onYouTube?: () => void;
   onPinterest?: () => void;
+  /** Starts, follows and finishes a Telegram connect; without it the network is not offered. */
+  telegram?: {
+    onStart: (reconnectId?: string) => Promise<TelegramConnectStart>;
+    onStatus: (nonce: string) => Promise<TelegramConnectStatus>;
+    onConnected: (result: {accountId: string; created: boolean}) => void;
+  };
+  telegramEnabled?: boolean;
+  /** Opens straight on the Telegram step, to reconnect this card. */
+  telegramReconnectId?: string;
   facebookEnabled?: boolean;
   threadsEnabled?: boolean;
   tiktokEnabled?: boolean;
@@ -270,11 +294,12 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
   onConnect: (method: InstagramLoginMethod) => void;
 }) {
   const {t} = useTranslation();
-  const [step, setStep] = useState<'grid' | 'details' | 'methods' | OAuthNetwork>(linking ? 'methods' : 'grid');
-  const [confirmExit, setConfirmExit] = useState(false);
+  const [step, setStep] = useState<'grid' | 'details' | 'methods' | 'telegram-connect' | OAuthNetwork>(telegramReconnectId ? 'telegram-connect' : linking ? 'methods' : 'grid');
+  const [confirmExit, setConfirmExit] = useState<'close' | 'back' | null>(null);
   const platformTitle = t('Business, Creator or Personal');
   const OAUTH_CARDS = [
     {id: 'pinterest', enabled: pinterestEnabled, connect: onPinterest},
+    {id: 'telegram', enabled: telegramEnabled && !!telegram, connect: () => setStep('telegram-connect')},
     {id: 'threads', enabled: threadsEnabled, connect: onThreads},
     {id: 'tiktok', enabled: tiktokEnabled, connect: onTikTok},
     {id: 'youtube', enabled: youtubeEnabled, connect: onYouTube},
@@ -285,15 +310,15 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
   ]);
   const requestClose = () => {
     if (pending) return;
-    if (step === 'methods') setConfirmExit(true);
+    if (step === 'methods' || step === 'telegram-connect') setConfirmExit('close');
     else onClose();
   };
   return (
     <Dialog open onOpenChange={open => !open && requestClose()}>
       <DialogContent className="w-[calc(100%-1.5rem)] rounded-xl sm:max-w-3xl"
         aria-describedby={step === 'grid' ? undefined : 'instagram-connect-description'}>
-        {step !== 'grid' && !linking && (
-          <Button aria-label={t('Back')} variant="ghost" size="sm" onClick={() => setStep('grid')} className="absolute left-4 top-4">
+        {step !== 'grid' && !linking && !telegramReconnectId && (
+          <Button aria-label={t('Back')} variant="ghost" size="sm" onClick={() => step === 'telegram-connect' ? setConfirmExit('back') : setStep('grid')} className="absolute left-4 top-4">
             <ArrowLeft className="size-4" />
           </Button>
         )}
@@ -338,9 +363,11 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
               );
             })}
           </>
-        ) : step !== 'details' && step !== 'methods' ? (
+        ) : step === 'telegram-connect' && telegram ? (
+          <TelegramConnectStep reconnectId={telegramReconnectId} onStart={telegram.onStart} onStatus={telegram.onStatus} onConnected={telegram.onConnected} />
+        ) : step !== 'details' && step !== 'methods' && step !== 'telegram-connect' ? (
           <OAuthNetworkDetails network={step} available={available} error={error} pending={pending}
-            onConnect={{pinterest: onPinterest, threads: onThreads, tiktok: onTikTok, youtube: onYouTube}[step]} />
+            onConnect={{pinterest: onPinterest, telegram: () => setStep('telegram-connect'), threads: onThreads, tiktok: onTikTok, youtube: onYouTube}[step]} />
         ) : step === 'details' ? (
           <>
             <DialogHeader className="px-8 text-center">
@@ -403,9 +430,11 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
             <footer className="border-t border-neutral-200 pt-3"><InstagramHelp links={METHOD_HELP} /></footer>
           </>
         )}
-        <ConfirmDialog open={confirmExit} onOpenChange={setConfirmExit} onConfirm={onClose} variant="destructive" icon={Instagram}
-          title={t('Instagram Connection in Progress')}
-          description={t('Instagram is not fully connected yet. If you exit now, you will lose all progress.')}
+        <ConfirmDialog open={confirmExit !== null} onOpenChange={open => !open && setConfirmExit(null)}
+          onConfirm={() => { const next = confirmExit; setConfirmExit(null); if (next === 'back') setStep('grid'); else onClose(); }}
+          variant="destructive" icon={step === 'telegram-connect' ? Send : Instagram}
+          title={t(step === 'telegram-connect' ? 'Telegram Connection in Progress' : 'Instagram Connection in Progress')}
+          description={t(step === 'telegram-connect' ? 'Telegram is not fully connected yet. If you exit now, you will lose all progress.' : 'Instagram is not fully connected yet. If you exit now, you will lose all progress.')}
           cancelText={t('Continue Connection')} confirmText={t('Exit Channel Connection')} />
       </DialogContent>
     </Dialog>

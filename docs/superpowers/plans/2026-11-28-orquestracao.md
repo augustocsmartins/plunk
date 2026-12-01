@@ -110,3 +110,5 @@ Início: 28/11/2026 23:25
 - 30/11 20:57 ciclo: Sonnet porta YouTube.
 - 30/11 21:19 YouTube fechado (150/3094, tsc 0). Desvios: credenciais próprias YOUTUBE_* (TryPost usa o app Google), sem google_user_id. Commit enviado ao PR #2.
 - 30/11 21:57 ciclo: Sonnet porta Pinterest.
+- 30/11 22:18 Pinterest fechado (153/3287, tsc 0). Pendente etapa 6: quadros via API/MCP. Commit enviado ao PR #2.
+- 30/11 22:58 ciclo: Sonnet porta Telegram.
