@@ -5,6 +5,7 @@ import {isSocialTokenEncryptionKey} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 import {redis} from '../../database/redis.js';
 import {BadRequest, NotFound} from '../../exceptions/index.js';
+import {newChannelDefaults} from './ChannelDefaults.js';
 import {InstagramConnectionError, InstagramFacebookOAuth} from './InstagramFacebookOAuth.js';
 import {InstagramOAuthState, type InstagramOAuthPayload} from './InstagramOAuthState.js';
 import type {SocialConnection} from './SocialAdapter.js';
@@ -113,7 +114,8 @@ export const FacebookConnection = {
         const old = await tx.socialAccount.findUnique({where});
         if ((offer.payload.accountId && old?.id !== offer.payload.accountId) || (!offer.payload.accountId && old)) throw new BadRequest('Facebook page already connected');
         const data = {username: c.username, displayName: c.displayName, avatarUrl: c.avatarUrl, accessToken: c.accessToken, refreshToken: null, tokenExpiresAt: null, scopes: c.scopes, meta: c.meta, status: 'CONNECTED' as const, errorMessage: null, disconnectedAt: null, lastVerifiedAt: new Date()};
-        await tx.socialAccount.upsert({where, create: {...data, workspaceId: owner.workspaceId, platform: 'FACEBOOK', platformUserId: c.platformUserId}, update: data});
+        const fresh = old ? {} : await newChannelDefaults(tx, owner.workspaceId, 'FACEBOOK');
+        await tx.socialAccount.upsert({where, create: {...data, ...fresh, workspaceId: owner.workspaceId, platform: 'FACEBOOK', platformUserId: c.platformUserId}, update: data});
       }
     });
   },

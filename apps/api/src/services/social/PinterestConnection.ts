@@ -7,6 +7,7 @@ import {isSocialTokenEncryptionKey} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 import {redis} from '../../database/redis.js';
 import {BadRequest, NotFound} from '../../exceptions/index.js';
+import {newChannelDefaults} from './ChannelDefaults.js';
 import {InstagramOAuthState, type InstagramOAuthPayload} from './InstagramOAuthState.js';
 import {PINTEREST_PUBLISH_SCOPE, PinterestAdapter} from './PinterestAdapter.js';
 import {encryptSocialToken} from './socialTokenCrypto.js';
@@ -161,9 +162,10 @@ export const PinterestConnection = {
         tokenExpiresAt: new Date(c.tokenExpiresAt), scopes: c.scopes, meta: {tokenRefreshedAt: now.toISOString()},
         status: 'CONNECTED' as const, errorMessage: null, disconnectedAt: null, lastVerifiedAt: now,
       };
+      const fresh = old ? {} : await newChannelDefaults(tx, owner.workspaceId, PLATFORM);
       const account = await tx.socialAccount.upsert({
         where,
-        create: {...data, workspaceId: owner.workspaceId, platform: PLATFORM, platformUserId: c.platformUserId, connectedAt: now},
+        create: {...data, ...fresh, workspaceId: owner.workspaceId, platform: PLATFORM, platformUserId: c.platformUserId, connectedAt: now},
         update: {...data, ...(old?.status === 'CONNECTED' ? {} : {connectedAt: now})},
       });
       return {accountId: account.id, created: !old};

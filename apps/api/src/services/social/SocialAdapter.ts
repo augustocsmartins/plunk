@@ -40,7 +40,7 @@ export function getSocialCapabilities(adapter: SocialAdapter, scopes: readonly s
   };
 }
 
-type SocialChannelIdentityDto = Omit<SocialChannelDto, 'automation'>;
+type SocialChannelIdentityDto = Omit<SocialChannelDto, 'automation' | 'timezone' | 'postingGoal' | 'postingSchedule' | 'position' | 'missingPermissions'>;
 
 type SocialChannelRecord = Omit<
   SocialChannelIdentityDto,

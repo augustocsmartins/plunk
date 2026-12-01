@@ -80,6 +80,17 @@ describe('tool registration', () => {
     await close();
   });
 
+  it('the MCP server no longer registers a channel toggle tool', async () => {
+    const {client, close} = await connect(baseConfig);
+
+    const names = (await client.listTools()).tools.map((t) => t.name);
+
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => /toggle|pause|social|channel/i.test(name))).toEqual([]);
+
+    await close();
+  });
+
   it('annotates every tool with a title and a read-only hint', async () => {
     // Both are hard requirements for the Claude Connectors Directory.
     const {client, close} = await connect(baseConfig);

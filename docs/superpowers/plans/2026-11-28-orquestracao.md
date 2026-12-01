@@ -112,3 +112,5 @@ Início: 28/11/2026 23:25
 - 30/11 21:57 ciclo: Sonnet porta Pinterest.
 - 30/11 22:18 Pinterest fechado (153/3287, tsc 0). Pendente etapa 6: quadros via API/MCP. Commit enviado ao PR #2.
 - 30/11 22:58 ciclo: Sonnet porta Telegram.
+- 30/11 23:20 Telegram fechado (155 arquivos, 0 falhas; tsc 0). As 7 redes conectam. Falta a linha Transversal. Commit enviado ao PR #2.
+- 30/11 23:58 ciclo: Sonnet faz a linha Transversal da área de canais.

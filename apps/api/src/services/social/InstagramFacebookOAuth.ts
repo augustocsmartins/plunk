@@ -10,10 +10,10 @@ const REQUIRED_SCOPES = [
   'pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish',
   'instagram_manage_comments', 'instagram_manage_messages', 'pages_manage_metadata',
 ];
-const REQUESTED_SCOPES = ['public_profile', 'business_management', 'instagram_manage_insights', ...REQUIRED_SCOPES];
+export const INSTAGRAM_FACEBOOK_DEFAULT_SCOPES = ['public_profile', 'business_management', 'instagram_manage_insights', ...REQUIRED_SCOPES];
 const CONSENT_REQUIRED_SCOPES = ['instagram_content_publish', 'pages_show_list', 'pages_read_engagement', 'instagram_basic'];
 const PUBLISH_SCOPE = 'instagram_content_publish';
-const FACEBOOK_SCOPES = ['public_profile', 'business_management', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts'];
+export const FACEBOOK_DEFAULT_SCOPES = ['public_profile', 'business_management', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts'];
 const PAGE_FIELDS = 'id,name,access_token,instagram_business_account';
 const LOOKUP_CONCURRENCY = 20;
 const MAX_CONTINUATIONS = 25;
@@ -227,7 +227,7 @@ export class InstagramFacebookOAuth extends InstagramAdapter {
   }
 
   requestedScopes(): string[] {
-    return [...new Set([...(this.facebook.scopes ?? (this.pagesOnly ? FACEBOOK_SCOPES : REQUESTED_SCOPES)), ...(this.pagesOnly ? ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'] : CONSENT_REQUIRED_SCOPES)])];
+    return [...new Set([...(this.facebook.scopes ?? (this.pagesOnly ? FACEBOOK_DEFAULT_SCOPES : INSTAGRAM_FACEBOOK_DEFAULT_SCOPES)), ...(this.pagesOnly ? ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'] : CONSENT_REQUIRED_SCOPES)])];
   }
 
   private facebookUrl(path: string, parameters: Record<string, string>): URL {

@@ -1,4 +1,4 @@
-import type {InstagramAutomationMode, InstagramLoginMethod, SocialChannelDto, SocialChannelStatus} from '@plunk/types';
+import type {InstagramAutomationMode, InstagramLoginMethod, SocialChannelDto, SocialChannelStatus, SocialPlatform} from '@plunk/types';
 import {
   Badge,
   Button,
@@ -11,12 +11,15 @@ import {
   Input,
   Skeleton,
 } from '@plunk/ui';
-import {AtSign, ExternalLink, Instagram, LayoutGrid, Link2, Music2, Pin, Plus, RefreshCw, Send, Unplug, Youtube} from 'lucide-react';
+import {AtSign, ChevronDown, ChevronUp, ExternalLink, Instagram, LayoutGrid, Link2, Music2, Pin, Plus, RefreshCw, Send, Settings, TriangleAlert, Unplug, Youtube} from 'lucide-react';
 import {useRouter} from 'next/router';
 import {useEffect, useRef, useState} from 'react';
 
+import {slotsOf} from '../lib/channelSchedule';
 import {useInstagramConnectionOffer, useSocialChannels} from '../lib/hooks/useSocialChannels';
 import {useTranslation} from '../lib/i18n';
+import {ChannelPostingGoalDialog} from './ChannelPostingGoalDialog';
+import {ChannelSettingsDialog} from './ChannelSettingsDialog';
 import {INSTAGRAM_METHODS, InstagramConnectDialog} from './InstagramConnectDialog';
 import {InstagramConnectionFinish} from './InstagramConnectionFinish';
 import {PinterestBoardsDialog} from './PinterestBoardsDialog';
@@ -37,6 +40,35 @@ function readOAuthResult(value: string | string[] | undefined) {
   return value === 'connected' || value === 'cancelled' || value === 'error' ? value : null;
 }
 
+const NETWORK_NAMES: Record<SocialPlatform, string> = {
+  INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', THREADS: 'Threads', TIKTOK: 'TikTok', YOUTUBE: 'YouTube', PINTEREST: 'Pinterest', TELEGRAM: 'Telegram',
+};
+
+const KNOWN_KEY = (workspaceId: string) => `plunk.social.known.${workspaceId}`;
+
+function readKnown(workspaceId: string): string[] | null {
+  try {
+    const raw = window.sessionStorage.getItem(KNOWN_KEY(workspaceId));
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeKnown(workspaceId: string, ids: string[] | null) {
+  try {
+    if (ids) window.sessionStorage.setItem(KNOWN_KEY(workspaceId), JSON.stringify(ids));
+    else window.sessionStorage.removeItem(KNOWN_KEY(workspaceId));
+  } catch {
+    // Storage unavailable: the goal flow just does not open by itself.
+  }
+}
+
+function channelName(account: SocialChannelDto) {
+  return account.displayName || (account.username ? `@${account.username}` : account.platformUserId);
+}
+
 function webhookLabel(account: SocialChannelDto) {
   if (!account.capabilities.webhooks) return 'Webhooks unavailable';
   if (account.status !== 'CONNECTED') return 'Webhook inactive';
@@ -48,11 +80,14 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
 }) {
   const {t, locale} = useTranslation();
   const router = useRouter();
-  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer, connectYouTube, finishYouTubeOffer, connectPinterest, finishPinterestOffer, connectTelegram, telegramStatus} = useSocialChannels(workspaceId);
+  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer, connectYouTube, finishYouTubeOffer, connectPinterest, finishPinterestOffer, connectTelegram, telegramStatus, reorder} = useSocialChannels(workspaceId);
   const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connecting, setConnecting] = useState<{accountId?: string; telegram?: boolean} | null>(null);
   const [search, setSearch] = useState('');
+  const [network, setNetwork] = useState<SocialPlatform | ''>('');
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const [goalFor, setGoalFor] = useState<string | null>(null);
   const [connectionError, setConnectionError] = useState<string>();
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const [boardsFor, setBoardsFor] = useState<SocialChannelDto | null>(null);
@@ -91,7 +126,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     const timer = window.setTimeout(() => {
       setNotice(OAUTH_NOTICE[oauthResult]);
       void router.replace('/settings?tab=social', undefined, {shallow: true});
-      if (oauthResult === 'connected') void mutate();
+      if (oauthResult === 'connected') void openGoalForNew();
     }, 0);
     return () => window.clearTimeout(timer);
   }, [router, oauthResult, oauthWorkspaceId, workspaceId, mutate, flowResult]);
@@ -102,18 +137,30 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     setConnecting({accountId, telegram: true});
   }
 
-  function handleTelegramConnected() {
+  function handleTelegramConnected(result?: {accountId: string; created: boolean}) {
     setConnecting(null);
     setNotice({message: 'Telegram connected.', error: false});
     void mutate();
+    if (result?.created) setGoalFor(result.accountId);
+  }
+
+  /** A channel the page has not seen before the connect started is a new one: it opens the posting goal flow. */
+  async function openGoalForNew() {
+    const known = readKnown(workspaceId);
+    writeKnown(workspaceId, null);
+    const fresh = await mutate();
+    const created = known ? fresh?.data.find(account => !known.includes(account.id)) : undefined;
+    if (created && mounted.current) setGoalFor(created.id);
   }
 
   function openConnect(accountId?: string) {
+    writeKnown(workspaceId, channels.map(account => account.id));
     setConnectionError(undefined);
     setConnecting({accountId});
   }
 
   async function handleConnect(accountId?: string, method?: InstagramLoginMethod, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setNotice(null);
     setConnectionError(undefined);
     setIsConnecting(true);
@@ -133,6 +180,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   async function handleFacebookConnect(accountId?: string, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setConnectionError(undefined);
     setIsConnecting(true);
     try {
@@ -146,6 +194,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   async function handleThreadsConnect(accountId?: string, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setConnectionError(undefined);
     setIsConnecting(true);
     try {
@@ -159,6 +208,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   async function handleTikTokConnect(accountId?: string, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setConnectionError(undefined);
     setIsConnecting(true);
     try {
@@ -172,6 +222,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   async function handleYouTubeConnect(accountId?: string, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setConnectionError(undefined);
     setIsConnecting(true);
     try {
@@ -185,6 +236,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   }
 
   async function handlePinterestConnect(accountId?: string, switchAccount?: boolean) {
+    writeKnown(workspaceId, readKnown(workspaceId) ?? channels.map(account => account.id));
     setConnectionError(undefined);
     setIsConnecting(true);
     try {
@@ -215,7 +267,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
           : isYouTube ? {message: 'YouTube connected.', error: false}
           : isPinterest ? {message: 'Pinterest connected.', error: false} : OAUTH_NOTICE.connected);
         closeOffer();
-        void mutate();
+        void openGoalForNew();
       }
     } catch (error) {
       if (mounted.current) {
@@ -260,8 +312,39 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
 
   const disconnectPlatform = channels.find(account => account.id === disconnectId)?.platform;
   const query = search.trim().toLocaleLowerCase(locale).replace(/^@/, '');
-  const filtered = channels.filter(account => [account.displayName, account.username, account.platform]
+  const filtered = channels.filter(account => (!network || account.platform === network) && [account.displayName, account.username, account.platform]
     .some(value => value?.toLocaleLowerCase(locale).includes(query)));
+  const networks = [...new Set(channels.map(account => account.platform))].sort();
+  // The order is the whole workspace's: moving a channel inside a filtered list would be ambiguous.
+  const canReorder = canManage && !query && !network && channels.length > 1;
+
+  async function move(index: number, direction: -1 | 1) {
+    const ids = channels.map(account => account.id);
+    const target = index + direction;
+    if (target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    setNotice(null);
+    try {
+      await reorder(ids);
+    } catch (error) {
+      const stale = typeof error === 'object' && error !== null && 'status' in error && error.status === 422;
+      if (mounted.current) setNotice({message: stale ? 'Your channels changed since you loaded the page. Refresh and try again.' : 'Could not reorder your channels. Try again.', error: true});
+      void mutate();
+    }
+  }
+
+  function reconnect(account: SocialChannelDto) {
+    if (account.platform === 'TELEGRAM') openTelegram(account.id);
+    else void (account.platform === 'FACEBOOK' ? handleFacebookConnect(account.id)
+      : account.platform === 'THREADS' ? handleThreadsConnect(account.id)
+      : account.platform === 'TIKTOK' ? handleTikTokConnect(account.id)
+      : account.platform === 'YOUTUBE' ? handleYouTubeConnect(account.id)
+      : account.platform === 'PINTEREST' ? handlePinterestConnect(account.id) : handleConnect(account.id, account.metaLogin));
+  }
+  const canReconnect = (account: SocialChannelDto) => canManage && (account.platform === 'FACEBOOK' || (account.platform === 'THREADS' && threadsEnabled)
+    || (account.platform === 'TIKTOK' && tiktokEnabled) || (account.platform === 'YOUTUBE' && youtubeEnabled) || (account.platform === 'PINTEREST' && pinterestEnabled)
+    || (account.platform === 'TELEGRAM' && telegramEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM')));
+  const disconnectAccount = channels.find(account => account.id === disconnectId);
   const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled || tiktokEnabled || youtubeEnabled || pinterestEnabled || telegramEnabled);
   const formatter = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const renderDate = (date: string | null) =>
@@ -326,11 +409,20 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
           </div>
         ) : (
           <>
-            <Input aria-label={t('Search by name, @username or network')} value={search} onChange={event => setSearch(event.target.value)}
-              placeholder={t('Search by name, @username or network')} />
+            <div className="flex flex-wrap gap-2">
+              <Input className="min-w-56 flex-1" aria-label={t('Search by name, @username or network')} value={search} onChange={event => setSearch(event.target.value)}
+                placeholder={t('Search by name, @username or network')} />
+              {networks.length > 1 && (
+                <select aria-label={t('Networks')} className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm" value={network}
+                  onChange={event => setNetwork(event.target.value as SocialPlatform | '')}>
+                  <option value="">{t('All networks')}</option>
+                  {networks.map(platform => <option key={platform} value={platform}>{NETWORK_NAMES[platform]}</option>)}
+                </select>
+              )}
+            </div>
             {!filtered.length && <p className="text-sm text-neutral-500">{t('No channels match your search.')}</p>}
             <ul className="space-y-3">
-              {filtered.map(account => {
+              {filtered.map((account, index) => {
                 const {label, variant} = STATUS[account.status];
                 // Members of the workspace can read and create boards; only admins change the connection.
                 const boardsButton = account.platform === 'PINTEREST' && account.status === 'CONNECTED' && (
@@ -365,6 +457,18 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {canReorder && (
+                          <>
+                            <Button variant="ghost" size="icon" className="size-8" title={t('Move {name} up', {name: channelName(account)})} aria-label={t('Move {name} up', {name: channelName(account)})}
+                              disabled={index === 0 || actionPending} onClick={() => void move(index, -1)}><ChevronUp className="size-4" /></Button>
+                            <Button variant="ghost" size="icon" className="size-8" title={t('Move {name} down', {name: channelName(account)})} aria-label={t('Move {name} down', {name: channelName(account)})}
+                              disabled={index === filtered.length - 1 || actionPending} onClick={() => void move(index, 1)}><ChevronDown className="size-4" /></Button>
+                          </>
+                        )}
+                        {canManage && (
+                          <Button variant="ghost" size="icon" className="size-8" title={t('Channel settings')} aria-label={t('Channel settings')}
+                            disabled={actionPending} onClick={() => setSettingsFor(account.id)}><Settings className="size-4" /></Button>
+                        )}
                         {account.platform === 'INSTAGRAM' && account.metaLogin === 'UNIFIED' && <Badge variant="neutral">{t('Instagram via Facebook')}</Badge>}
                         <Badge variant={variant}>{t(label)}</Badge>
                       {account.username && (
@@ -396,6 +500,42 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         <dd>{t(webhookLabel(account))}</dd>
                       </div>
                     </dl>
+                    <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3" data-testid="channel-posting-info">
+                      <div>
+                        <dt className="text-xs text-neutral-500">{t('Time zone')}</dt>
+                        <dd>{account.timezone}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-neutral-500">{t('Posting goal')}</dt>
+                        <dd>
+                          {account.postingGoal ? t(account.postingGoal === 1 ? '{count} time/week' : '{count} times/week', {count: account.postingGoal})
+                            : canManage ? <button type="button" className="underline underline-offset-2" onClick={() => setSettingsFor(account.id)}>{t('Set a posting goal')}</button> : '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-neutral-500">{t('Posting times')}</dt>
+                        <dd>{slotsOf(account.postingSchedule) ? t('{count} per week', {count: slotsOf(account.postingSchedule)}) : t('No posting times')}</dd>
+                      </div>
+                    </dl>
+                    {account.status !== 'CONNECTED' ? (
+                      <p className="flex items-start gap-2 text-sm text-red-700" data-testid="connection-lost">
+                        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        <span>{t('This channel lost its connection')}. {t('Reconnect this channel to keep publishing.')}</span>
+                      </p>
+                    ) : Object.keys(account.missingPermissions ?? {}).length > 0 && (
+                      <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="missing-permissions">
+                        <p className="flex items-center gap-2 font-medium"><TriangleAlert className="size-4 shrink-0" aria-hidden />{t('This channel needs new permissions')}</p>
+                        <ul className="list-disc space-y-1 pl-6">
+                          {[...new Set(Object.values(account.missingPermissions ?? {}).map(entry => canManage ? entry.message : entry.memberMessage))]
+                            .map(message => <li key={message}>{t(message, {network: NETWORK_NAMES[account.platform]})}</li>)}
+                        </ul>
+                        {canReconnect(account) && (
+                          <Button variant="outline" size="sm" disabled={actionPending} onClick={() => reconnect(account)}>
+                            <RefreshCw className="size-4" />{t('Reconnect')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     {account.platform === 'INSTAGRAM' && account.status === 'CONNECTED' && account.automation && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3">
                         <div>
@@ -424,11 +564,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                             variant="outline"
                             size="sm"
                             disabled={actionPending}
-                            onClick={() => account.platform === 'TELEGRAM' ? openTelegram(account.id) : void (account.platform === 'FACEBOOK' ? handleFacebookConnect(account.id)
-                              : account.platform === 'THREADS' ? handleThreadsConnect(account.id)
-                              : account.platform === 'TIKTOK' ? handleTikTokConnect(account.id)
-                              : account.platform === 'YOUTUBE' ? handleYouTubeConnect(account.id)
-                              : account.platform === 'PINTEREST' ? handlePinterestConnect(account.id) : handleConnect(account.id, account.metaLogin))}
+                            onClick={() => reconnect(account)}
                           >
                             <RefreshCw className="h-4 w-4" />
                             {t(account.status === 'CONNECTED' ? 'Refresh connection' : 'Reconnect')}
@@ -478,6 +614,14 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
             : isPinterest ? handlePinterestConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
           onFinish={ids => void handleFinish(ids)} />
       )}
+      {canManage && settingsFor && channels.find(account => account.id === settingsFor) && (
+        <ChannelSettingsDialog key={settingsFor} workspaceId={workspaceId} account={channels.find(account => account.id === settingsFor)!}
+          onClose={() => setSettingsFor(null)} onSaved={() => void mutate()} />
+      )}
+      {canManage && goalFor && channels.find(account => account.id === goalFor) && !settingsFor && (
+        <ChannelPostingGoalDialog key={goalFor} workspaceId={workspaceId} account={channels.find(account => account.id === goalFor)!}
+          onClose={() => setGoalFor(null)} onSaved={() => void mutate()} onCustomize={() => { setSettingsFor(goalFor); setGoalFor(null); }} />
+      )}
       {boardsFor && <PinterestBoardsDialog workspaceId={workspaceId} account={boardsFor} onClose={() => setBoardsFor(null)} />}
       <ConfirmDialog
         open={canManage && !!disconnectId}
@@ -492,6 +636,14 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
           : disconnectPlatform === 'PINTEREST' ? 'This workspace will no longer be connected to this Pinterest profile.'
           : disconnectPlatform === 'TELEGRAM' ? 'This workspace will no longer be connected to this Telegram channel or group.'
           : 'This workspace will stop receiving Instagram updates for this account.')}
+        details={disconnectAccount && disconnectAccount.status === 'CONNECTED' && canReconnect(disconnectAccount) ? (
+          <p className="text-sm text-neutral-500">
+            {t('Having issues with your connection? Try')}{' '}
+            <button type="button" className="font-medium text-neutral-900 underline underline-offset-2"
+              onClick={() => { const target = disconnectAccount; setDisconnectId(null); reconnect(target); }}>{t('Refresh connection')}</button>{' '}
+            {t('first.')}
+          </p>
+        ) : undefined}
         confirmText={t('Disconnect')}
         loadingText={t('Disconnecting…')}
         icon={Unplug}

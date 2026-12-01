@@ -7,3 +7,4 @@ export * from './unsubscribe.js';
 export * from './delivery.js';
 export * from './workflow-events.js';
 export * from './whatsapp.js';
+export * from './posting-schedule.js';

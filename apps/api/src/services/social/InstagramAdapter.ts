@@ -24,7 +24,7 @@ export const INSTAGRAM_REQUIRED_SCOPES = [
   'instagram_business_manage_messages',
 ] as const;
 
-const AUTHORIZATION_SCOPES = [
+export const INSTAGRAM_AUTHORIZATION_SCOPES = [
   INSTAGRAM_REQUIRED_SCOPES[0],
   PUBLISH_SCOPE,
   INSTAGRAM_REQUIRED_SCOPES[1],
@@ -292,7 +292,7 @@ export class InstagramAdapter implements SocialAdapter {
       client_id: this.config.appId,
       redirect_uri: this.config.redirectUri,
       response_type: 'code',
-      scope: AUTHORIZATION_SCOPES.join(','),
+      scope: INSTAGRAM_AUTHORIZATION_SCOPES.join(','),
       state,
       enable_fb_login: '0',
       force_reauth: 'true',
