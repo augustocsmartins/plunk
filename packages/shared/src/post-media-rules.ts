@@ -6,6 +6,9 @@ import {
   acceptsGif,
   acceptsMov,
   aspectRatioBounds,
+  contentTypeLabel,
+  contentTypeNetwork,
+  platformLabel,
   autoFitsImage,
   type ContentType,
   isComment,
@@ -188,13 +191,14 @@ export function inheritSharedAltText(media: MediaItemInput[], shared: MediaItemI
 
 const TOLERANCE = 0.0001;
 
-function dimensionViolation(type: ContentType, width: number, height: number, mimeType: string | null | undefined, kind: 'image' | 'video'): string | null {
+/** The ratio message and its values as TryPost words it: the ratio and the bound to two decimals, the destination as "Network · Post type". */
+function dimensionViolation(type: ContentType, width: number, height: number, mimeType: string | null | undefined, kind: 'image' | 'video'): {code: string; params: Record<string, string>} | null {
   const bounds = aspectRatioBounds(type, kind, isGif(mimeType));
   const ratio = width / height;
-  if (bounds !== null) {
-    if (ratio < bounds.min - TOLERANCE) return 'posts.form.warnings.aspect_ratio_too_narrow';
-    if (ratio > bounds.max + TOLERANCE) return 'posts.form.warnings.aspect_ratio_too_wide';
-  }
+  if (bounds === null) return null;
+  const destination = `${platformLabel(contentTypeNetwork(type))} · ${contentTypeLabel(type)}`;
+  if (ratio < bounds.min - TOLERANCE) return {code: 'posts.form.warnings.aspect_ratio_too_narrow', params: {current: ratio.toFixed(2), min: bounds.min.toFixed(2), destination}};
+  if (ratio > bounds.max + TOLERANCE) return {code: 'posts.form.warnings.aspect_ratio_too_wide', params: {current: ratio.toFixed(2), max: bounds.max.toFixed(2), destination}};
   return null;
 }
 
@@ -234,8 +238,8 @@ export function mediaViolation(type: ContentType, items: MediaItemInput[]): Rule
     const width = Number(item.meta?.width ?? 0);
     const height = Number(item.meta?.height ?? 0);
     if (!(width > 0 && height > 0)) continue;
-    const code = dimensionViolation(type, width, height, item.mime_type, kind);
-    if (code !== null) return {field, code, params: {index}};
+    const violation = dimensionViolation(type, width, height, item.mime_type, kind);
+    if (violation !== null) return {field, code: violation.code, params: {index, ...violation.params}};
   }
 
   const maxDuration = maxVideoDurationSec(type);

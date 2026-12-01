@@ -5,6 +5,7 @@ import {classifyMedia, MEDIA_ALLOWED_MIME_TYPES, MEDIA_HARD_LIMIT_BYTES, type Me
 import {prisma} from '../../database/prisma.js';
 import {BadRequest, ConflictError, HttpException, NotFound} from '../../exceptions/index.js';
 import * as S3Service from '../S3Service.js';
+import {loadMediaTransformConfig} from './MediaTransforms.js';
 
 /** Minutes a presigned upload URL stays valid. */
 export const SIGNED_UPLOAD_TTL_MINUTES = 15;
@@ -20,6 +21,16 @@ const EXTENSIONS_BY_MIME: Record<string, readonly string[]> = {
   'application/pdf': ['pdf'],
 };
 
+/** HEIC/HEIF (what iPhones shoot): accepted only while Cloudflare Images can turn it into a JPEG (`MEDIA_TRANSFORM_BASE_URL`). */
+const HEIC_EXTENSIONS_BY_MIME: Record<string, readonly string[]> = {'image/heic': ['heic', 'heif'], 'image/heif': ['heic', 'heif']};
+const HEIC_SEQUENCE_MIMES = ['image/heic-sequence', 'image/heif-sequence'];
+const HEIC_STILL_BRANDS = ['heic', 'heix', 'heim', 'heis', 'mif1'];
+export const HEIC_UNAVAILABLE_MESSAGE = "HEIC photos can't be converted on this server. Save the photo as JPEG or PNG and upload it again.";
+export const HEIC_INVALID_MESSAGE = 'This HEIC file could not be read. It may be damaged or a multi-photo file. Export it as JPEG or PNG and try again.';
+
+/** Whether HEIC uploads are accepted: the edge conversion is configured. The server itself never decodes media. */
+export const heicEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => loadMediaTransformConfig(env).transformBaseUrl !== null;
+
 const ascii = (buffer: Buffer, start: number, end: number): string => buffer.subarray(start, end).toString('latin1');
 
 /** Whether the first bytes of a stored file are those of its declared type (what the browser sent is not trusted). */
@@ -33,6 +44,9 @@ export function signatureMatches(mime: string, head: Buffer): boolean {
       return ['GIF87a', 'GIF89a'].includes(ascii(head, 0, 6));
     case 'image/webp':
       return ascii(head, 0, 4) === 'RIFF' && ascii(head, 8, 12) === 'WEBP';
+    case 'image/heic':
+    case 'image/heif':
+      return ascii(head, 4, 8) === 'ftyp' && [ascii(head, 8, 12), ...Array.from({length: 12}, (_, i) => ascii(head, 16 + i * 4, 20 + i * 4))].some(brand => HEIC_STILL_BRANDS.includes(brand)) && !['msf1', 'hevc', 'hevx', 'hevm', 'hevs'].includes(ascii(head, 8, 12));
     case 'video/mp4':
       return ascii(head, 4, 8) === 'ftyp';
     case 'video/quicktime':
@@ -74,10 +88,15 @@ function extensionOf(filename: string): string {
 /** Checks a declared upload against the allow-list, the extension and the size cap of its kind. */
 export function validateUpload(request: Pick<UploadRequest, 'filename' | 'contentType' | 'size'>): {mime: string; kind: MediaKind; extension: string} {
   const mime = normalizeMime(request.contentType);
-  const kind = (['image', 'video', 'document'] as const).find(candidate => MEDIA_ALLOWED_MIME_TYPES[candidate].includes(mime));
+  const heic = mime in HEIC_EXTENSIONS_BY_MIME || HEIC_SEQUENCE_MIMES.includes(mime);
+  if (heic) {
+    if (!heicEnabled()) throw new BadRequest(HEIC_UNAVAILABLE_MESSAGE);
+    if (HEIC_SEQUENCE_MIMES.includes(mime)) throw new BadRequest(HEIC_INVALID_MESSAGE);
+  }
+  const kind = heic ? 'image' : (['image', 'video', 'document'] as const).find(candidate => MEDIA_ALLOWED_MIME_TYPES[candidate].includes(mime));
   if (!kind || classifyMedia(mime) !== kind) throw new BadRequest('File type is not supported');
   const extension = extensionOf(request.filename);
-  if (!EXTENSIONS_BY_MIME[mime]?.includes(extension)) throw new BadRequest('File extension does not match its type');
+  if (!(EXTENSIONS_BY_MIME[mime] ?? HEIC_EXTENSIONS_BY_MIME[mime])?.includes(extension)) throw new BadRequest('File extension does not match its type');
   if (!Number.isInteger(request.size) || request.size <= 0) throw new BadRequest('File size is required');
   const max = MEDIA_HARD_LIMIT_BYTES[kind];
   if (request.size > max) throw new HttpException(413, `File is larger than the ${Math.round(max / 1024 / 1024)} MB limit for ${kind}s`);
@@ -157,7 +176,7 @@ export async function completeUpload(workspaceId: string, token: string): Promis
     }
     if (!signatureMatches(media.mimeType, await S3Service.readObjectHead(media.path))) {
       await discard(media.id, media.path);
-      throw new BadRequest('File contents do not match the declared type');
+      throw new BadRequest(media.mimeType in HEIC_EXTENSIONS_BY_MIME ? HEIC_INVALID_MESSAGE : 'File contents do not match the declared type');
     }
     meta.uploadedAt = new Date().toISOString();
     await prisma.media.update({where: {id: media.id}, data: {meta: meta as object}});

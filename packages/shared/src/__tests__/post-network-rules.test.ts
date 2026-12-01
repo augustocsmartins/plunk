@@ -91,6 +91,8 @@ describe('threadReplyViolations', () => {
     expect(codes('instagram_feed', ['a', 'b'])).toEqual(['thread_replies:posts.form.thread.too_many']);
     expect(codes('instagram_feed', [{text: 'a', media: [{id: '1'}]}])).toEqual(['thread_replies.0.media:posts.form.warnings.max_files_exceeded']);
     expect(codes('instagram_feed', [{text: '<p>&nbsp;</p>'}])).toEqual(['thread_replies.0:posts.form.thread.comment_empty']);
+    // Invisible characters are empty like on the server (TryPost: a reply of zero-width characters).
+    expect(codes('instagram_feed', [{text: '\u200b\u2060 \ufeff'}])).toEqual(['thread_replies.0:posts.form.thread.comment_empty']);
     expect(codes('instagram_feed', ['a'.repeat(2201)])).toEqual(['thread_replies.0:posts.form.thread.comment_too_long']);
     expect(codes('instagram_feed', ['a'.repeat(2200)])).toEqual([]);
   });

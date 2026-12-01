@@ -3,7 +3,7 @@ import cookieParser from 'cookie-parser';
 import {json, type NextFunction, type Request, type Response} from 'express';
 import {Readable} from 'node:stream';
 import request from 'supertest';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
@@ -274,4 +274,78 @@ describe('upload request rate limit', () => {
     expect(refused.status).toBe(429);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
   }, 60_000);
+});
+
+// Adapted from TryPost: HeicUploadTest. The edge (Cloudflare Images) converts HEIC; the server never reads the pixels.
+describe('HEIC uploads', () => {
+  const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.alloc(24)]);
+  const HEIF = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmif1'), Buffer.alloc(24)]);
+  const SEQUENCE = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmsf1'), Buffer.alloc(24)]);
+  const UNAVAILABLE = "HEIC photos can't be converted on this server. Save the photo as JPEG or PNG and upload it again.";
+  const UNREADABLE = 'This HEIC file could not be read. It may be damaged or a multi-photo file. Export it as JPEG or PNG and try again.';
+
+  beforeEach(() => {
+    storage.enabled = true;
+    storage.objects.clear();
+    storage.deleted.length = 0;
+    vi.stubEnv('MEDIA_TRANSFORM_BASE_URL', 'https://midia.example.com');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['photo.heic', 'image/heic'],
+    ['IMG_0001.HEIC', 'image/heic'],
+    ['photo.heif', 'image/heif'],
+  ])('accepts %s (%s) and stores the original', async (filename, contentType) => {
+    const {workspace, cookie} = await setup();
+    const res = await ask(workspace.id, cookie, {filename, contentType, size: 3 * MB});
+    expect(res.status).toBe(201);
+    expect(res.body.data.key).toMatch(/\.(heic|heif)$/);
+    const row = await prisma.media.findUniqueOrThrow({where: {uploadToken: res.body.data.token}});
+    expect(row).toMatchObject({type: 'image', mimeType: contentType, originalFilename: filename});
+  });
+
+  it('refuses HEIC with a clear message when the Cloudflare transformation is not configured', async () => {
+    vi.stubEnv('MEDIA_TRANSFORM_BASE_URL', '');
+    const {workspace, cookie} = await setup();
+    const res = await ask(workspace.id, cookie, {filename: 'photo.heic', contentType: 'image/heic', size: MB});
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(UNAVAILABLE);
+    expect(await prisma.media.count({where: {workspaceId: workspace.id}})).toBe(0);
+  });
+
+  it('refuses a sequence type (burst, Live Photo) as unreadable', async () => {
+    const {workspace, cookie} = await setup();
+    const res = await ask(workspace.id, cookie, {filename: 'burst.heic', contentType: 'image/heic-sequence', size: MB});
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(UNREADABLE);
+  });
+
+  it('refuses a HEIC name that does not carry a HEIC extension and keeps the 10 MB image cap', async () => {
+    const {workspace, cookie} = await setup();
+    expect((await ask(workspace.id, cookie, {filename: 'photo.jpg', contentType: 'image/heic', size: MB})).status).toBe(400);
+    expect((await ask(workspace.id, cookie, {filename: 'photo.heic', contentType: 'image/heic', size: 11 * MB})).status).toBe(413);
+  });
+
+  it('completes a HEIC upload from its ftyp signature', async () => {
+    const {workspace, cookie} = await setup();
+    for (const [name, mime, bytes] of [['a.heic', 'image/heic', HEIC], ['b.heif', 'image/heif', HEIF]] as const) {
+      const {token, key} = (await ask(workspace.id, cookie, {filename: name, contentType: mime, size: 3 * MB})).body.data;
+      storage.objects.set(key, {size: 3 * MB, contentType: mime, head: bytes});
+      const done = await complete(workspace.id, cookie, token);
+      expect(done.status).toBe(200);
+      expect(done.body.data).toMatchObject({type: 'image', mimeType: mime});
+    }
+  });
+
+  it('discards a stored file that is not a readable HEIC still image', async () => {
+    const {workspace, cookie} = await setup();
+    for (const bytes of [PNG, SEQUENCE]) {
+      const {token, key} = (await ask(workspace.id, cookie, {filename: 'x.heic', contentType: 'image/heic', size: 3 * MB})).body.data;
+      storage.objects.set(key, {size: 3 * MB, contentType: 'image/heic', head: bytes});
+      const done = await complete(workspace.id, cookie, token);
+      expect(done.status).toBe(400);
+      expect(storage.deleted).toContain(key);
+    }
+  });
 });

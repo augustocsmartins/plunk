@@ -38,11 +38,18 @@ export function composerValidation(state: CompositionState, accounts: ComposerAc
   const input = {...composition, scheduled_at: status === 'scheduled' && !queue ? scheduledInstant || null : null} as unknown as Composition;
   const result = validateComposition(input, channelInfo(accounts), now);
 
+  const permissionIssues: ComposerIssue[] = composition.destinations.flatMap(destination => {
+    const channel = accounts.find(candidate => candidate.id === destination.social_account_id);
+    const missing = channel?.missing_permissions.thread_replies;
+    const replies = (destination.meta as {thread_replies?: unknown[]} | undefined)?.thread_replies;
+    return channel && missing && Array.isArray(replies) && replies.length > 0 ? [{field: 'thread_replies.permission', code: 'channel_permission', message: missing.message, accountId: channel.id}] : [];
+  });
   const issues: ComposerIssue[] = result.errors.map(violation => {
     const match = DESTINATION.exec(violation.field);
     const accountId = match ? (composition.destinations[Number(match[1])]?.social_account_id ?? null) : null;
     return {field: match?.[2] ?? violation.field, code: violation.code, message: violationMessage(violation), accountId, params: violation.params};
   });
+  issues.push(...permissionIssues);
   const byAccount: Record<string, ComposerIssue[]> = {};
   for (const issue of issues) if (issue.accountId) (byAccount[issue.accountId] ??= []).push(issue);
   return {issues, byAccount, blocking: issues[0] ?? null};

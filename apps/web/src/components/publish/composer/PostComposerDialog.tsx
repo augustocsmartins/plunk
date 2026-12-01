@@ -14,10 +14,12 @@ import {
   toAutosaveOverride,
   useComposerAutosave,
 } from '../../../lib/composer/autosave';
+import {withoutRenewableAudio} from '../../../lib/composer/instagramSettings';
 import {readWorkspaceItem, writeWorkspaceItem} from '../../../lib/composer/browserStorage';
 import {
   customize as customizeState,
   discardCustomization,
+  dropGroupCovers,
   initialState,
   isCustomizing,
   isSharedStep,
@@ -33,7 +35,7 @@ import {
 import {accountsWithoutSlots, composerTimezone, restoreSchedule, useComposerSchedule, utcToWallClock} from '../../../lib/composer/schedule';
 import type {ComposerAccount, ComposerInitialDraft, ComposerInitialPost, ComposerScheduleMode, MediaItem, NetworkGroup, PostComposition} from '../../../lib/composer/types';
 import {type GuardRouter, useComposerUnsavedChanges} from '../../../lib/composer/unsavedChanges';
-import {remaining, useComposerValidation} from '../../../lib/composer/validation';
+import {type ComposerIssue, remaining, useComposerValidation} from '../../../lib/composer/validation';
 import {useTranslation} from '../../../lib/i18n';
 import {uploadLimits} from '../../../lib/media/mediaType';
 import {LabelFilterPopover} from '../LabelFilterPopover';
@@ -53,6 +55,26 @@ export interface ComposerSlotContext {
   /** The group a card is open for, or null on the shared step. */
   group: NetworkGroup | null;
   setContent: (value: string) => void;
+  /** Applies a change to the composition (the media tray and the network settings write through it). */
+  update: (fn: (current: CompositionState, accounts: ComposerAccount[]) => CompositionState) => void;
+  /** The text, post type, meta and media the open card (or the shared step) shows. */
+  destination: {content: string; content_type: string; meta: Record<string, unknown>; media: MediaItem[]} | null;
+  /** Writes the media of the open card, or of the shared step. */
+  setMedia: (items: MediaItem[]) => void;
+  /** Writes the meta of the open network (every channel of its card). */
+  setMeta: (meta: Record<string, unknown>) => void;
+  /** The rule violations of the channels of the open card. */
+  issues: ComposerIssue[];
+  disabled: boolean;
+  workspaceId?: string;
+  userId?: string;
+  canManageAccounts: boolean;
+  /** Saves the post as a draft, then leaves for the channel's Facebook connection (music needs it). */
+  linkFacebook: (account: ComposerAccount) => void;
+  /** The channels of the post whose edits go with them: the types of the card, for the media editor's rules. */
+  contentTypes: string[];
+  /** Tells the shell a media upload is running or failed (it blocks closing and saving). */
+  reportUploads: (key: string, status: {busy: boolean; failed: boolean}) => void;
 }
 export interface ComposerSlots {
   /** D5: the media tray (and its uploader) of the shared step or of one card. */
@@ -63,6 +85,8 @@ export interface ComposerSlots {
   templatesPanel?: (context: ComposerSlotContext & {close: () => void}) => ReactNode;
   /** D6: the writing assistant panel (shows the assistant button when given and `aiEnabled`). */
   assistantPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void; replace: (text: string) => void}) => ReactNode;
+  /** D5: files pasted or dropped on a text box; true when the card's tray took them. */
+  pasteFiles?: (context: ComposerSlotContext, files: File[]) => boolean;
   /** D4: the network previews; the shell shows the text as plain preview cards without it. */
   preview?: (context: ComposerSlotContext & {previewAccountId: string | null}) => ReactNode;
 }
@@ -97,6 +121,8 @@ export interface PostComposerDialogProps {
   loadFailed?: boolean;
   onRetryLoad?: () => void;
   onConnectChannel?: () => void;
+  /** Where music leads once the post is saved as a draft: the channel's Facebook connection. */
+  onLinkFacebook?: (account: ComposerAccount) => void;
   fetchTakenSlots?: (channelId: string, from: string, to: string) => Promise<string[]>;
   onSubmit: (composition: PostComposition, createAnother: boolean, onSaved: () => void) => void;
   slots?: ComposerSlots;
@@ -118,7 +144,7 @@ const scheduleDescription = (mode: ComposerScheduleMode): string =>
  * through `slots` (D4 to D6).
  */
 export function PostComposerDialog(props: PostComposerDialogProps) {
-  const {open, onOpenChange, workspaceId, userId, socialAccounts, initialPost = null, initialDraft = null, postId = null, labels = NO_LABELS, signatures = NO_SIGNATURES, aiEnabled = false, userTimezone = 'UTC', slots = {}, submitting = false, uploading = false, uploadFailed = false, now} = props;
+  const {open, onOpenChange, workspaceId, userId, socialAccounts, initialPost = null, initialDraft = null, postId = null, labels = NO_LABELS, signatures = NO_SIGNATURES, aiEnabled = false, userTimezone = 'UTC', slots = {}, submitting = false, now} = props;
   const {t} = useTranslation();
   const nextRouter = useRouter();
   const router = props.router ?? (nextRouter as unknown as GuardRouter);
@@ -160,6 +186,12 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   const [scheduleMenuOpen, setScheduleMenuOpen] = useState(false);
   const [schedulePanel, setSchedulePanel] = useState<'menu' | 'picker'>('menu');
   const [createAnother, setCreateAnother] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  // Every media tray (the shared one, one per card) reports its uploads here; a running or failed one blocks closing and saving.
+  const [trayUploads, setTrayUploads] = useState<Record<string, {busy: boolean; failed: boolean}>>({});
+  const reportUploads = useCallback((key: string, status: {busy: boolean; failed: boolean}) => setTrayUploads(current => (current[key]?.busy === status.busy && current[key]?.failed === status.failed ? current : status.busy || status.failed ? {...current, [key]: status} : Object.fromEntries(Object.entries(current).filter(([other]) => other !== key)))), []);
+  const uploading = Boolean(props.uploading) || Object.values(trayUploads).some(status => status.busy);
+  const uploadFailed = Boolean(props.uploadFailed) || Object.values(trayUploads).some(status => status.failed);
   const [confirmingBack, setConfirmingBack] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [sidePanel, setSidePanel] = useState<'templates' | 'assistant' | 'preview'>(props.openAssistant ? 'assistant' : 'preview');
@@ -237,7 +269,11 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   const customWithoutTime = schedule.mode === 'custom' && !state.scheduledAt;
 
   const queue = schedule.mode === 'next' || schedule.mode === 'top' ? schedule.mode : null;
-  const snapshotForGuard = () => JSON.stringify({submission: materialize(state, selected, 'scheduled', queue), scheduleMode: schedule.mode});
+  // A track's title, cover and preview link are renewed by Instagram after the post opens; that is not a change the user made.
+  const snapshotForGuard = () => {
+    const submission = materialize(state, selected, 'scheduled', queue);
+    return JSON.stringify({submission: {...submission, destinations: submission.destinations.map(destination => ({...destination, meta: withoutRenewableAudio(destination.meta)}))}, scheduleMode: schedule.mode});
+  };
   const closeComposer = () => onOpenChange(false);
 
   const autosaveEnabled = !initialPost && !postId && !initialDraft;
@@ -327,7 +363,36 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
     if (scheduleMenuOpen) setSchedulePanel(schedule.mode === 'custom' && state.scheduledAt ? 'picker' : 'menu');
   }, [scheduleMenuOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const slotContext = (group: NetworkGroup | null): ComposerSlotContext => ({state, accounts: socialAccounts, group, setContent: value => writeContent(group, value)});
+  const linkFacebook = (account: ComposerAccount) => {
+    if (!uploading && !uploadFailed) {
+      setLinkError(null);
+      // A scheduled post stays scheduled (never published now by this detour); anything else is saved as a draft.
+      const keepsSchedule = Boolean(initialPost) && initialPost?.status === 'scheduled' && schedule.mode !== 'now' && !blocking;
+      submit(keepsSchedule ? 'scheduled' : 'draft', () => props.onLinkFacebook?.(account));
+    } else setLinkError(t("This post can't be saved yet. Wait for uploads to finish and fix what's highlighted, then try again."));
+  };
+  const slotContext = (group: NetworkGroup | null): ComposerSlotContext => {
+    const destination = group ? resolvedDestination(state, group.anchor) : null;
+    const owners = group ? group.accounts : [];
+    return {
+      state,
+      accounts: socialAccounts,
+      group,
+      setContent: value => writeContent(group, value),
+      update,
+      destination: destination ? {content: destination.content, content_type: destination.content_type, meta: destination.meta, media: destination.media} : null,
+      setMedia: items => update((current, accounts) => (group ? setGroupOverride(current, accounts, group.key, 'media', items) : {...current, media: items})),
+      setMeta: meta => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'meta', meta)),
+      issues: owners.flatMap(account => validation.byAccount[account.id] ?? []),
+      disabled: submitting,
+      workspaceId,
+      userId,
+      canManageAccounts: Boolean(props.canManageAccounts),
+      linkFacebook,
+      contentTypes: group ? group.accounts.map(account => resolvedDestination(state, account).content_type) : [],
+      reportUploads,
+    };
+  };
   const accountName = (account: ComposerAccount) => account.display_label || account.display_name || account.username;
   const withoutSlotsLabel = withoutSlots.map(accountName).join(', ');
 
@@ -350,7 +415,15 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
         remaining={left ?? undefined}
         issues={[...new Set(issues)]}
         onContent={value => writeContent(group, value)}
-        onContentType={value => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'content_type', value))}
+        onContentType={value => group && update((current, accounts) => dropGroupCovers(setGroupOverride(current, accounts, group.key, 'content_type', value), accounts, group.key))}
+        onPaste={event => {
+          const files = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith('image/'));
+          if (files.length > 0 && slots.pasteFiles?.(slotContext(group), files)) event.preventDefault();
+        }}
+        onDrop={event => {
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (files.length > 0 && slots.pasteFiles?.(slotContext(group), files)) event.preventDefault();
+        }}
         media={slots.mediaTray?.(slotContext(group))}
         settings={group ? slots.networkSettings?.({...slotContext(group), group}) : undefined}
         toolbar={
@@ -507,6 +580,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
 
           <div className="flex min-h-0 flex-1">
             <div data-testid="composer-editor-column" className={`flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-8 ${mobileView === 'preview' ? 'max-lg:hidden' : ''}`}>
+              {linkError && <p data-testid="composer-link-error" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{linkError}</p>}
               {props.error && <p data-testid="composer-errors" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{props.error}</p>}
               {props.loadFailed && (
                 <div role="alert" data-testid="composer-live-data-failed" className="mx-auto flex w-full max-w-[744px] items-center justify-between gap-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">

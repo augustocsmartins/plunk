@@ -164,6 +164,32 @@ describe('feed image', () => {
   });
 });
 
+describe('HEIC sources (converted by Cloudflare, never by the server)', () => {
+  const JPEG = `${MEDIA_BASE}/cdn-cgi/image/format=jpeg,quality=90,fit=scale-down,width=1440`;
+  const heic = (name = 'photo') => item('image', {path: `plunk/w1/${name}.heic`, mime_type: 'image/heic'});
+
+  it('sends a JPEG URL through the Cloudflare transformation for a single HEIC image', async () => {
+    const run = await publishWith(makePost({media: [heic()]}));
+    expect(containerBody(run.graph).image_url).toBe(`${JPEG}/plunk/w1/photo.heic`);
+  });
+
+  it('does the same for HEIF and for every image of a carousel, leaving JPEG items alone', async () => {
+    const heif = item('image', {path: 'plunk/w1/b.heif', mime_type: 'image/heif'});
+    const plain = item('image', {path: 'plunk/w1/c.jpg'});
+    const run = await publishWith(makePost({media: [heic('a'), heif, plain]}));
+    expect(media(run).map(call => (call.body as Record<string, unknown>).image_url).slice(0, 3)).toEqual([
+      `${JPEG}/plunk/w1/a.heic`,
+      `${JPEG}/plunk/w1/b.heif`,
+      `${MEDIA_BASE}/plunk/w1/c.jpg`,
+    ]);
+  });
+
+  it('hands the Story Worker the converted JPEG of a HEIC source', async () => {
+    const run = await publishWith(makePost({contentType: 'instagram_story', media: [item('image', {path: 'plunk/w1/s.heic', mime_type: 'image/heic', meta: {width: 1080, height: 1350}})]}));
+    expect(new URL(containerBody(run.graph).image_url as string).searchParams.get('src')).toBe(`${JPEG}/plunk/w1/s.heic`);
+  });
+});
+
 describe('carousel', () => {
   const two = () => [item('image', {meta: {alt_text: 'first', user_tags: [{username: 'ana', x: 0.1, y: 0.2}]}}), item('video')];
 

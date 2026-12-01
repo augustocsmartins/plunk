@@ -27,6 +27,7 @@ import {loadMediaTransformConfig} from '../services/media/MediaTransforms.js';
 import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
+import {heicEnabled} from '../services/media/MediaUploads.js';
 import {pinterestConfig} from '../services/social/PinterestConnection.js';
 import {telegramConfig} from '../services/social/TelegramConnection.js';
 import {youtubeConfig} from '../services/social/YouTubeConnection.js';
@@ -58,6 +59,8 @@ export class Config {
           s3Enabled: S3_ENABLED,
           // Origin that answers Cloudflare Images URLs (`/cdn-cgi/image/...`); lets the composer preview HEIC photos and resized images.
           mediaTransformBaseUrl: loadMediaTransformConfig().transformBaseUrl,
+          // HEIC/HEIF uploads are accepted while that transformation exists: Cloudflare turns them into JPEG, the server never does.
+          heic: heicEnabled(),
         },
         authProviders: {
           github: GITHUB_OAUTH_ENABLED,

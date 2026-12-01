@@ -117,3 +117,49 @@ describe('composition: network cards', () => {
     expect(resolvedDestination(state, ig1)).toMatchObject({content: 'Saved', content_type: 'instagram_reel', meta: {share_to_feed: true}});
   });
 });
+
+// Ported from TryPost: tests/Browser/MediaEditorTest.php (what an edit made for one network does to the others).
+describe('composition: media edits stay with their network', () => {
+  const photo = image('a');
+  const edited = {...photo, meta: {alt_text: 'for Instagram'}, original: photo};
+  const editFor = (state: CompositionState) => setGroupOverride(state, accounts, 'INSTAGRAM', 'media', [edited]);
+  const altOf = (state: CompositionState, id: string) => resolvedDestination(state, accounts.find(candidate => candidate.id === id)!).media[0]?.meta?.alt_text;
+
+  it('an alt text written for one network stays with it, and a network added later starts without one', () => {
+    let state = editFor(pick({...initialState(), media: [photo]}, 'ig1'));
+    expect(altOf(state, 'ig1')).toBe('for Instagram');
+    state = pick(state, 'tt');
+    expect(altOf(state, 'ig1')).toBe('for Instagram');
+    expect(altOf(state, 'tt')).toBeUndefined();
+  });
+
+  it('removing the network added later gives the first one back its edits', () => {
+    let state = pick(editFor(pick({...initialState(), media: [photo]}, 'ig1')), 'tt');
+    state = pick(state, 'tt');
+    expect(state.media[0]!.meta?.alt_text).toBe('for Instagram');
+  });
+
+  it('a second channel of the edited network gets its edits, and another network does not', () => {
+    const state = pick(editFor(pick({...initialState(), media: [photo]}, 'ig1')), 'tt', 'ig2');
+    expect(altOf(state, 'ig2')).toBe('for Instagram');
+    expect(altOf(state, 'tt')).toBeUndefined();
+  });
+
+  it('a network picked after the edited one was removed starts without its edits', () => {
+    let state = pick(editFor(pick({...initialState(), media: [photo]}, 'ig1')), 'tt');
+    state = pick(state, 'ig1');
+    state = pick(state, 'ig2');
+    expect(altOf(state, 'ig2')).toBeUndefined();
+  });
+
+  it('what the server receives is the item without its composer-only original', () => {
+    const state = editFor(pick({...initialState(), media: [photo]}, 'ig1'));
+    expect(materialize(state, accounts, 'draft').destinations[0]!.media![0]!).not.toHaveProperty('original');
+  });
+
+  it('going back from customizing drops every network edit', () => {
+    let state = pick(editFor(pick({...initialState(), media: [photo]}, 'ig1')), 'tt');
+    state = discardCustomization(customize(state, accounts));
+    expect(altOf(state, 'ig1')).toBeUndefined();
+  });
+});

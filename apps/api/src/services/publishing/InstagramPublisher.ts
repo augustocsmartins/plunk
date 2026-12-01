@@ -308,7 +308,7 @@ export class InstagramPublisher {
   }
 
   private async publishSingleImage(instagramId: string, content: string | null, media: MediaFile): Promise<PublishResult> {
-    const params: Params = {image_url: currentUrl(media), caption: content};
+    const params: Params = {image_url: this.imageUrl(media), caption: content};
     const alt = altTextFor(media);
     if (alt !== null) params.alt_text = alt;
     Object.assign(params, jsonList('user_tags', userTagsOf(media)), this.sharedOptions(), this.collaboratorsParam());
@@ -349,7 +349,7 @@ export class InstagramPublisher {
       if (video) {
         Object.assign(params, {video_url: currentUrl(media), media_type: 'VIDEO'}, this.thumbOffsetParam(media));
       } else {
-        params.image_url = currentUrl(media);
+        params.image_url = this.imageUrl(media);
         const alt = altTextFor(media);
         if (alt !== null) params.alt_text = alt;
         Object.assign(params, jsonList('user_tags', userTagsOf(media)));
@@ -436,6 +436,13 @@ export class InstagramPublisher {
   private thumbOffsetParam(media: MediaFile): Params {
     const offset = coverOffsetMs(media);
     return offset === null ? {} : {thumb_offset: offset};
+  }
+
+  /** The URL an image goes out with: HEIC is published as the JPEG Cloudflare answers (the server never converts). */
+  private imageUrl(media: MediaFile): string {
+    const variant = this.options.transforms.feedImage(media);
+    if (variant.warning) this.warn(variant.warning);
+    return variant.url;
   }
 
   private warn(code: string): void {

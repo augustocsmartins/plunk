@@ -8,10 +8,12 @@ import {useActiveWorkspace} from '../../../lib/contexts/ActiveWorkspaceProvider'
 import {useConfig} from '../../../lib/hooks/useConfig';
 import {useSocialChannels} from '../../../lib/hooks/useSocialChannels';
 import {useUser} from '../../../lib/hooks/useUser';
+import type {LinkCard} from '../../../lib/composer/linkCard';
 import type {ComposerAccount, PostComposition} from '../../../lib/composer/types';
 import {useTranslation} from '../../../lib/i18n';
 import {network} from '../../../lib/network';
 import {closePostComposer, openPostComposer, usePostComposerRequest} from './composerStore';
+import {composerSlots} from './composerSlots';
 import {PostComposerDialog, type ComposerSlots} from './PostComposerDialog';
 
 /** The composer's channel list: the connected channels the composer bundle knows, in the workspace order, with their zone, posting times and limits. */
@@ -87,6 +89,9 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
     [workspaceId],
   );
 
+  const fetchLinkCard = useCallback(async (url: string) => (await network.fetch<{success: true; data: LinkCard | null}>('POST', `/workspaces/${workspaceId}/posts/link-preview`, {url} as never)).data, [workspaceId]);
+  const allSlots = useMemo(() => slots ?? composerSlots({fetchLinkCard}), [slots, fetchLinkCard]);
+
   // The dialog starts from the channels it is given (the ones asked for are selected when it opens), so it waits for the fresh data of the workspace.
   if (!open || !workspaceId) return null;
   if (!loadError && (!bundle || isValidating)) return null;
@@ -140,7 +145,11 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
       }}
       fetchTakenSlots={fetchTakenSlots}
       onSubmit={(composition, createAnother, onSaved) => void onSubmit(composition, createAnother, onSaved)}
-      slots={slots}
+      onLinkFacebook={account => {
+        closePostComposer();
+        void router.push(`/settings?tab=social&channel=${encodeURIComponent(account.id)}&link=facebook`);
+      }}
+      slots={allSlots}
     />
   );
 }

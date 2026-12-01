@@ -133,3 +133,5 @@ Início: 28/11/2026 23:25
 - 01/12 15:31 ciclo: Sonnet faz D1 (navegação Publicar) e E1 (etiquetas e assinaturas).
 - 01/12 16:13 D1/E1 feitos (213/4532). Teste do convite saiu de pages/ (quebrava o build). Publicando etapa 4 (parcial) no forge-2.
 - 01/12 16:41 ciclo: Sonnet faz D2 (mídia no navegador/Cloudflare) e começa D3 (editor).
+- 01/12 17:26 D2/D3 feitos (224/4711, tsc 0, build web ok). Pendente: API aceitar image/heic (Cloudflare converte). D3 com 54 linhas adiadas para D4-D8.
+- 01/12 17:42 ciclo: Sonnet faz HEIC na API, D4 (opções e prévia do Instagram) e D5 (bandeja e editor de mídia).

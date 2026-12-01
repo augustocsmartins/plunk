@@ -213,7 +213,7 @@ export function threadReplyViolations(type: ContentType, meta: PostMeta | null |
     const field = `thread_replies.${index}`;
     if (reply.media.length > 0) return [{field: `${field}.media`, code: 'posts.form.warnings.max_files_exceeded', params: {max: 0, current: reply.media.length}}];
     const text = plainText(reply.text);
-    if (text.trim() === '') return [{field, code: 'posts.form.thread.comment_empty'}];
+    if (text.replace(/[\p{Z}\p{Cc}\p{Cf}\s]/gu, '') === '') return [{field, code: 'posts.form.thread.comment_empty'}];
     const over = displayLength(text) - limit;
     if (over > 0) return [{field, code: 'posts.form.thread.comment_too_long', params: {limit, over}}];
   }

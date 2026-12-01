@@ -48,7 +48,7 @@ export function currentUrl(file: MediaFile): string {
 export interface Variant {
   url: string;
   /** Set when the file went out as it was because the transformation is not configured. */
-  warning?: 'story_not_composed' | 'story_not_scaled' | 'cover_not_converted';
+  warning?: 'story_not_composed' | 'story_not_scaled' | 'cover_not_converted' | 'heic_not_converted';
 }
 
 /** The Worker side of the Story background, behind an interface: the Worker project is a separate deliverable (plan B4). */
@@ -68,6 +68,18 @@ export class WorkerStoryComposer implements StoryComposer {
   }
 }
 
+const HEIC_MIMES = ['image/heic', 'image/heif'];
+
+/** Whether a stored file is HEIC/HEIF, by MIME type or file extension (what the iPhone camera produces). */
+export function isHeicFile(file: MediaFile): boolean {
+  const mime = (file.mime_type ?? '').split(';')[0]!.trim().toLowerCase();
+  if (HEIC_MIMES.includes(mime)) return true;
+  return /\.hei[cf]$/i.test(file.path ?? '');
+}
+
+/** Same options as the composer's HEIC preview (`heicPreviewUrl`): the JPEG an image post is published with. */
+const HEIC_JPEG_OPTIONS = 'format=jpeg,quality=90,fit=scale-down,width=1440';
+
 export const COVER_MAX_BYTES = 8 * 1024 * 1024;
 
 export class MediaTransforms {
@@ -82,6 +94,17 @@ export class MediaTransforms {
     if (base === null) return null;
     const relative = source.startsWith(`${base}/`) ? source.slice(base.length + 1) : source;
     return `${base}/cdn-cgi/image/${options}/${relative}`;
+  }
+
+  /**
+   * The URL an image is published with. HEIC/HEIF goes out as the JPEG Cloudflare Images answers (the server never
+   * decodes it); without the transformation configured the original goes and the post records `heic_not_converted`.
+   */
+  feedImage(file: MediaFile): Variant {
+    const url = currentUrl(file);
+    if (!isHeicFile(file)) return {url};
+    const converted = this.imageUrl(HEIC_JPEG_OPTIONS, url);
+    return converted === null ? {url, warning: 'heic_not_converted'} : {url: converted};
   }
 
   /**
@@ -110,7 +133,8 @@ export class MediaTransforms {
       const scaled = this.imageUrl(`format=jpeg,quality=90,fit=scale-down,width=${canvas.width},height=${canvas.height}`, url);
       return scaled === null ? {url, warning: 'story_not_scaled'} : {url: scaled};
     }
-    const composed = this.composer.compose(url, canvas);
+    const source = isHeicFile(file) ? (this.imageUrl(HEIC_JPEG_OPTIONS, url) ?? url) : url;
+    const composed = this.composer.compose(source, canvas);
     return composed === null ? {url, warning: 'story_not_composed'} : {url: composed};
   }
 }

@@ -85,6 +85,8 @@ describe('media against a content type', () => {
     expect(mediaViolation('instagram_feed', [image(191, 100)])).toBeNull();
     expect(mediaViolation('instagram_feed', [image(3, 4)])).toBeNull();
     expect(mediaViolation('instagram_feed', [image(1920, 900)])?.code).toBe('posts.form.warnings.aspect_ratio_too_wide');
+    // The message needs the ratio, its bound and the destination (TryPost `aspect_ratio_too_wide`).
+    expect(mediaViolation('instagram_feed', [image(1920, 900)])?.params).toMatchObject({current: '2.13', max: '1.91', destination: expect.stringContaining('Instagram')});
     expect(mediaViolation('instagram_feed', [image(1000, 1500)])?.code).toBe('posts.form.warnings.aspect_ratio_too_narrow');
   });
 
