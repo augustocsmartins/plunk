@@ -137,3 +137,7 @@ Início: 28/11/2026 23:25
 - 01/12 17:42 ciclo: Sonnet faz HEIC na API, D4 (opções e prévia do Instagram) e D5 (bandeja e editor de mídia).
 - 01/12 18:32 HEIC, D4, D5 feitos (239/4904, tsc 0, build web ok). Pendente: arrastar recorte (roteiro manual), rotas de prévia de link, bloco F, parâmetro 'vincular Facebook' nas configurações.
 - 01/12 18:42 ciclo: Sonnet faz D6 (painéis do editor) e D7 (calendário).
+- 01/12 19:51 D6/D7 feitos (249/5099, tsc 0, build web ok). Falta D8, D9, D10, bloco F, G.
+- 01/12 19:51 ciclo: Sonnet faz D8 (página Publicar e quadro de posts).
+- 01/12 20:30 usuário não via nada: menu Criar/Publicar/Novo post estava escondido sem chaves do Instagram (falha de paridade) e o forge-2 estava na versão 16:20. Menu liberado em DashboardLayout; publicar após o D8.
+- 01/12 20:46 publicado no forge-2 a partir de cópia limpa (~/.plunk-forge/build-tree, up-tree.sh) com HEAD 6272fb6 + menu liberado. Rollback: plunk-rollback-1620.

@@ -44,6 +44,9 @@ const calendarData = {
   posts: {}, filterAccounts: [], filters: {labels: [], untagged: false, channels: [], status: 'all', type: 'all'},
 };
 
+/** The first request for a Publish page (the page also asks for the workspaces and channels). */
+const requested = (part: string): string => (mocks.fetch.mock.calls.map(call => call[1]).find(path => path.includes(part)) as string | undefined) ?? '';
+
 beforeEach(() => {
   installDomShims();
   window.localStorage.clear();
@@ -109,12 +112,13 @@ describe('sidebar', () => {
     expect(screen.getAllByTestId('nav-/create')[0]!.className).toContain('bg-neutral-100');
   });
 
-  it('hides Create, Publish and the New post shortcut when social channels are off', () => {
+  it('keeps Create, Publish and the New post shortcut when social channels are off; only the Inbox needs Instagram', () => {
     mocks.config = {features: {socialChannels: {enabled: false}, sponsor: {enabled: false}}};
     render(<DashboardLayout><p>page</p></DashboardLayout>, {wrapper});
-    expect(screen.queryByTestId('nav-/publish')).toBeNull();
-    expect(screen.queryByTestId('nav-/create')).toBeNull();
-    expect(screen.queryByTestId('sidebar-new-post')).toBeNull();
+    expect(screen.getAllByTestId('nav-/publish').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('nav-/create').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('sidebar-new-post').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('nav-/inbox')).toBeNull();
   });
 });
 
@@ -131,9 +135,10 @@ describe('Publish pages', () => {
     mocks.router.query = {'labels[]': 'l1', untagged: '1'};
     render(<PublishPage kind="drafts" />, {wrapper});
     await screen.findByTestId('publish-tab-queue');
-    expect(screen.getByTestId('publish-tab-queue').textContent).toBe('Queue (3)');
+    expect(screen.getByTestId('publish-tab-queue').textContent).toBe('Queue3');
+    expect(screen.getByTestId('publish-tab-count-drafts').textContent).toBe('2');
     expect(screen.getByTestId('publish-tab-drafts').getAttribute('aria-selected')).toBe('true');
-    const path = decodeURIComponent(mocks.fetch.mock.calls[0]![1]);
+    const path = decodeURIComponent(requested('/publish/list'));
     expect(path).toContain('/workspaces/studio/publish/list?labels[]=l1&untagged=1&tab=drafts');
     expect(decodeURIComponent(screen.getByTestId('publish-tab-sent').getAttribute('href')!)).toBe('/publish/sent?labels[]=l1&untagged=1');
   });
@@ -142,7 +147,7 @@ describe('Publish pages', () => {
     mocks.router.query = {channel: 'c1'};
     const {unmount} = render(<PublishPage kind="queue" />, {wrapper});
     await screen.findByTestId('publish-tab-queue');
-    expect(mocks.fetch.mock.calls[0]![1]).toContain('/workspaces/studio/social-channels/c1/publish/list?');
+    expect(requested('/publish/list')).toContain('/workspaces/studio/social-channels/c1/publish/list?');
     unmount();
     mocks.fetch.mockClear();
     mocks.router.query = {view: 'month'};
@@ -150,14 +155,15 @@ describe('Publish pages', () => {
     const calendar = render(<PublishPage kind="calendar" />, {wrapper});
     // The calendar is the real one (D7): the month grid of the data the page asked for.
     expect(await screen.findByTestId('calendar-month-grid')).toBeTruthy();
-    expect(mocks.fetch.mock.calls[0]![1]).toContain('/workspaces/studio/publish/calendar?view=month');
+    expect(requested('/publish/calendar')).toContain('/workspaces/studio/publish/calendar?view=month');
     expect(screen.getAllByTestId(/^calendar-day-/).length).toBeGreaterThanOrEqual(28);
     calendar.unmount();
     mocks.fetch.mockClear();
-    mocks.fetch.mockResolvedValue({success: true, data: {...pageData, boardColumns: [{key: 'draft', type: 'status'}], columns: {draft: {total: 4, posts: {data: [], nextCursor: null}}}}});
+    mocks.fetch.mockResolvedValue({success: true, data: {...pageData, group: 'status', groups: ['status', 'tag', 'channel'], hasChannels: true, displayTimezone: 'UTC', boardColumns: [{key: 'draft', type: 'status'}], columns: {draft: {total: 4, posts: {data: [], nextCursor: null}}}}});
     render(<PublishPage kind="board" />, {wrapper});
-    expect((await screen.findByTestId('publish-summary')).textContent).toBe('draft4');
-    expect(mocks.fetch.mock.calls[0]![1]).toContain('/workspaces/studio/publish/board?');
+    // The board is the real one (D8): its column with the count the API sent.
+    expect((await screen.findByTestId('board-column-count-draft')).textContent).toBe('4');
+    expect(requested('/publish/board')).toContain('/workspaces/studio/publish/board?');
   });
 
   it('opening a view remembers it, and the label filter and New post write to the address', async () => {
@@ -165,8 +171,11 @@ describe('Publish pages', () => {
     mocks.router.pathname = '/publish/calendar';
     render(<PublishPage kind="calendar" />, {wrapper});
     await screen.findByTestId('publish-view-calendar');
-    expect(readPublishView()).toBe('calendar');
+    // Landing on a view does not remember it: only picking it in the view switch does (TryPost `rememberPublishView`).
+    expect(readPublishView()).toBe('list');
     expect(screen.getByTestId('publish-view-calendar').getAttribute('aria-current')).toBe('page');
+    await user.click(screen.getByTestId('publish-view-calendar'));
+    expect(readPublishView()).toBe('calendar');
     expect(screen.getByTestId('publish-view-board').getAttribute('href')).toBe('/publish/board');
     await user.click(screen.getByTestId('posts-label-filter'));
     await user.click(await screen.findByTestId('posts-label-checkbox-l1'));
@@ -178,7 +187,8 @@ describe('Publish pages', () => {
     mocks.router.pathname = '/publish/queue';
     render(<PublishPage kind="queue" />, {wrapper});
     await user.click(await screen.findByTestId('publish-new-post'));
-    expect(mocks.router.replace).toHaveBeenLastCalledWith({pathname: '/publish/queue', query: {compose: '1'}}, undefined, {shallow: true});
+    // New post opens the composer over the page, with the channel the page is on; the address does not change.
+    expect(mocks.router.replace).not.toHaveBeenLastCalledWith({pathname: '/publish/queue', query: {compose: '1'}}, undefined, {shallow: true});
   });
 
   it('says so when the posts cannot be loaded', async () => {

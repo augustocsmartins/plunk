@@ -5,11 +5,13 @@ import {useSWRConfig} from 'swr';
 
 import {useActiveWorkspace} from '../../../lib/contexts/ActiveWorkspaceProvider';
 import {useUser} from '../../../lib/hooks/useUser';
+import {findPost} from '../../../lib/calendar/cards';
 import {type CalendarQuery, calendarPageSearch, readCalendarQuery} from '../../../lib/calendar/query';
 import {timeZones, weekStartDay} from '../../../lib/channelSchedule';
 import {useTranslation} from '../../../lib/i18n';
 import {network} from '../../../lib/network';
 import {readPublishQuery} from '../../../lib/publishFilters';
+import {PostDetailsDialog} from '../board/PostDetailsDialog';
 import {openPostComposer} from '../composer/composerStore';
 import {CalendarPage} from './CalendarPage';
 
@@ -106,6 +108,8 @@ export function CalendarRoute({data, swrKey, scopePath, search}: {data: Calendar
       loadMoreUndated={loadMoreUndated}
       onCompose={options => openPostComposer({date: options.date ?? null, socialAccountIds: options.socialAccountIds, queueSlot: options.queueSlot ?? null})}
       manageSlotsHref={data.channel ? `/settings?tab=social&channel=${encodeURIComponent(data.channel.id)}` : null}
+      // The details of a post are the Publish page's dialog, with its actions; it follows the post as the calendar reloads (a publish-now shows the new status).
+      renderDetails={(post, close) => (post ? <PostDetailsDialog post={findPost(data.posts, post.id) ?? post} testKey={post.id} timezone={timezone} open onOpenChange={open => !open && close()} /> : null)}
     />
   );
 }

@@ -13,9 +13,9 @@ export const commentWasSkipped = (post: {meta?: Record<string, unknown> | null; 
  * The warning on a sent Instagram post card whose first comment was not added (TryPost `publish.instagram_comment_warning`): a
  * badge that opens a popover saying what happened and what to do. Shows nothing when the comment went out.
  */
-export function InstagramCommentWarningCard({postId, post}: {postId: string; post: {meta?: Record<string, unknown> | null; errorContext?: Record<string, unknown> | null}}) {
+export function InstagramCommentWarningCard({postId, post, skipped}: {postId: string; post?: {meta?: Record<string, unknown> | null; errorContext?: Record<string, unknown> | null}; skipped?: boolean}) {
   const {t} = useTranslation();
-  if (!commentWasSkipped(post)) return null;
+  if (!(skipped ?? (post ? commentWasSkipped(post) : false))) return null;
   return (
     <Popover>
       <PopoverTrigger asChild>

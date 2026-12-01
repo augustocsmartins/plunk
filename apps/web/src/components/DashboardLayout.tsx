@@ -79,8 +79,8 @@ const navigation: NavSection[] = [
   {
     title: t('Content'),
     items: [
-      {name: t('Create'), href: '/create/ideas', icon: Lightbulb, requiresInstagram: true, activePrefix: '/create'},
-      {name: t('Publish'), href: PUBLISH_HREF, icon: CalendarClock, requiresInstagram: true, activePrefix: '/publish'},
+      {name: t('Create'), href: '/create/ideas', icon: Lightbulb, activePrefix: '/create'},
+      {name: t('Publish'), href: PUBLISH_HREF, icon: CalendarClock, activePrefix: '/publish'},
     ],
   },
   {
@@ -194,8 +194,8 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         </DropdownMenu>
       </div>
 
-      {/* New post shortcut: opens the composer on the Publish page (`?compose=1`) */}
-      {config?.features.socialChannels?.enabled && (
+      {/* New post shortcut: opens the composer on the Publish page (`?compose=1`). Always visible, as in TryPost. */}
+      {(
         <div className="px-4 pt-4">
           <Button asChild className="w-full" data-testid="sidebar-new-post">
             <Link
@@ -372,7 +372,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           </div>
         </main>
       </div>
-      {config?.features.socialChannels?.enabled && <GlobalPostComposer />}
+      <GlobalPostComposer />
     </div>
   );
 }

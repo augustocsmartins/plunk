@@ -1,3 +1,4 @@
+import type {PostDto} from '@plunk/types';
 import {useSyncExternalStore} from 'react';
 
 import type {ComposerInitialDraft} from '../../../lib/composer/types';
@@ -10,6 +11,8 @@ export interface PostComposerRequest {
   socialAccountIds: string[];
   draft: ComposerInitialDraft | null;
   queueSlot: string | null;
+  /** A saved post to edit (the card's Edit, `?edit=<id>`, a copy just made): the composer opens on it and saves with `PUT`. */
+  edit: PostDto | null;
 }
 
 let nextId = 0;
@@ -24,7 +27,7 @@ const subscribe = (listener: () => void) => {
 
 export function openPostComposer(options: Partial<Omit<PostComposerRequest, 'id'>> = {}): void {
   if (typeof window === 'undefined') return;
-  request = {id: ++nextId, date: options.date ?? null, assistant: options.assistant ?? false, socialAccountIds: options.socialAccountIds ?? [], draft: options.draft ?? null, queueSlot: options.queueSlot ?? null};
+  request = {id: ++nextId, date: options.date ?? null, assistant: options.assistant ?? false, socialAccountIds: options.socialAccountIds ?? [], draft: options.draft ?? null, queueSlot: options.queueSlot ?? null, edit: options.edit ?? null};
   emit();
 }
 
