@@ -27,17 +27,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * the cache; the server never draws buckets past the current time.
  */
 function parseQuery(req: Request, res: Response): AnalyticsQuery {
-  return {projectId: res.locals.auth.projectId, ...parseFilter(req)};
+  return {workspaceId: res.locals.auth.workspaceId, ...parseFilter(req)};
 }
 
 /**
  * The global endpoints take the same filter, plus:
- * - projects: comma-separated project ids to narrow the scope to. Defaults to every project
+ * - workspaces: comma-separated workspace ids to narrow the scope to. Defaults to every workspace
  *   the user is a member of; ids outside those memberships are ignored.
  */
 function parseGlobalQuery(req: Request, res: Response): GlobalAnalyticsQuery {
-  const raw = req.query.projects === undefined ? '' : String(req.query.projects);
-  const projectIds = [
+  const raw = req.query.workspaces === undefined ? '' : String(req.query.workspaces);
+  const workspaceIds = [
     ...new Set(
       raw
         .split(',')
@@ -46,12 +46,12 @@ function parseGlobalQuery(req: Request, res: Response): GlobalAnalyticsQuery {
     ),
   ];
 
-  if (projectIds.length > GlobalAnalyticsService.MAX_REQUESTED_PROJECTS || projectIds.some(id => id.length > 64)) {
+  if (workspaceIds.length > GlobalAnalyticsService.MAX_REQUESTED_WORKSPACES || workspaceIds.some(id => id.length > 64)) {
     throw new ValidationError([
       {
-        field: 'projects',
-        message: `projects must list at most ${GlobalAnalyticsService.MAX_REQUESTED_PROJECTS} project ids`,
-        code: 'invalid_projects',
+        field: 'workspaces',
+        message: `workspaces must list at most ${GlobalAnalyticsService.MAX_REQUESTED_WORKSPACES} workspace ids`,
+        code: 'invalid_workspaces',
       },
     ]);
   }
@@ -59,14 +59,14 @@ function parseGlobalQuery(req: Request, res: Response): GlobalAnalyticsQuery {
   const filter = parseFilter(req);
   return {
     userId: res.locals.auth.userId,
-    projectIds,
+    workspaceIds,
     ...filter,
     from: snapToQuarterHour(filter.from, 'down'),
     to: snapToQuarterHour(filter.to, 'up'),
   };
 }
 
-function parseFilter(req: Request): Omit<AnalyticsQuery, 'projectId'> {
+function parseFilter(req: Request): Omit<AnalyticsQuery, 'workspaceId'> {
   const errors: FieldError[] = [];
 
   const parseDate = (field: 'from' | 'to'): Date | undefined => {
@@ -219,7 +219,7 @@ export class Analytics {
 
   /**
    * GET /analytics/global/overview
-   * Totals across every project the user is a member of, one row per project, and alerts
+   * Totals across every workspace the user is a member of, one row per workspace, and alerts
    */
   @Get('global/overview')
   @Middleware([isAuthenticated, requireEmailVerified])
@@ -230,7 +230,7 @@ export class Analytics {
 
   /**
    * GET /analytics/global/timeseries
-   * Email counts per bucket, summed across the user's projects
+   * Email counts per bucket, summed across the user's workspaces
    */
   @Get('global/timeseries')
   @Middleware([isAuthenticated, requireEmailVerified])

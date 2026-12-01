@@ -26,7 +26,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "API Key",
-        "description": "API Key authentication. The project is automatically derived from the key.\n\n**`/v1/track` requires a public key (`pk_*`)** — it is the one endpoint intended for client-side use, and a secret key is rejected there with `401`.\n\n**Every other endpoint requires a secret key (`sk_*`)** and rejects public keys with `401`.\n\nSo the two key types are not interchangeable in either direction: pick the key that matches the endpoint you are calling."
+        "description": "API Key authentication. The workspace is automatically derived from the key.\n\n**`/v1/track` requires a public key (`pk_*`)** — it is the one endpoint intended for client-side use, and a secret key is rejected there with `401`.\n\n**Every other endpoint requires a secret key (`sk_*`)** and rejects public keys with `401`.\n\nSo the two key types are not interchangeable in either direction: pick the key that matches the endpoint you are calling."
       }
     },
     "schemas": {
@@ -108,9 +108,9 @@
           "tracking": {
             "type": "boolean",
             "nullable": true,
-            "description": "Open and click tracking for emails sent with this template. `null` follows the project's tracking mode."
+            "description": "Open and click tracking for emails sent with this template. `null` follows the workspace's tracking mode."
           },
-          "projectId": {
+          "workspaceId": {
             "type": "string"
           },
           "createdAt": {
@@ -163,7 +163,7 @@
           "tracking": {
             "type": "boolean",
             "nullable": true,
-            "description": "Open and click tracking for this campaign. `null` follows the project's tracking mode."
+            "description": "Open and click tracking for this campaign. `null` follows the workspace's tracking mode."
           },
           "status": {
             "type": "string",
@@ -211,7 +211,7 @@
           "bouncedCount": {
             "type": "integer"
           },
-          "projectId": {
+          "workspaceId": {
             "type": "string"
           },
           "sentAt": {
@@ -264,7 +264,7 @@
             "type": "integer",
             "description": "Cached member count, refreshed by a background job rather than computed per request."
           },
-          "projectId": {
+          "workspaceId": {
             "type": "string"
           },
           "createdAt": {
@@ -557,7 +557,7 @@
           "type": "string",
           "maxLength": 255
         },
-        "description": "Optional key that guarantees this request runs at most once. If the key was already used by your project, the request is refused with `409` instead of being performed a second time. Keys are scoped to your project, expire after 24 hours (configurable when self-hosting), and must be 1-255 printable ASCII characters."
+        "description": "Optional key that guarantees this request runs at most once. If the key was already used by your workspace, the request is refused with `409` instead of being performed a second time. Keys are scoped to your workspace, expire after 24 hours (configurable when self-hosting), and must be 1-255 printable ASCII characters."
       }
     },
     "responses": {
@@ -610,7 +610,7 @@
         }
       },
       "UnverifiedDomain": {
-        "description": "The sender domain is not registered to this project, or has not completed DNS verification. Add and verify the domain in your project settings first.",
+        "description": "The sender domain is not registered to this workspace, or has not completed DNS verification. Add and verify the domain in your workspace settings first.",
         "content": {
           "application/json": {
             "schema": {
@@ -630,7 +630,7 @@
         }
       },
       "NotFound": {
-        "description": "The requested resource does not exist in this project.",
+        "description": "The requested resource does not exist in this workspace.",
         "content": {
           "application/json": {
             "schema": {
@@ -805,7 +805,7 @@
                   },
                   "tracking": {
                     "type": "boolean",
-                    "description": "Open and click tracking for this email, overriding the template's and the project's setting. Omit to use them. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
+                    "description": "Open and click tracking for this email, overriding the template's and the workspace's setting. Omit to use them. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
                   },
                   "attachments": {
                     "type": "array",
@@ -877,9 +877,9 @@
                               },
                               "scope": {
                                 "type": "string",
-                                "enum": ["recipient", "project"],
+                                "enum": ["recipient", "workspace"],
                                 "default": "recipient",
-                                "description": "`recipient` holds the notification for each person separately. `project` holds it once for the whole project, whoever it was sent to."
+                                "description": "`recipient` holds the notification for each person separately. `workspace` holds it once for the whole workspace, whoever it was sent to."
                               }
                             }
                           }
@@ -1121,7 +1121,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "The project is disabled and cannot send.",
+            "description": "The workspace is disabled and cannot send.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1131,7 +1131,7 @@
             }
           },
           "404": {
-            "description": "The `template` ID does not exist in this project.",
+            "description": "The `template` ID does not exist in this workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1712,7 +1712,7 @@
                   "email": {
                     "type": "string",
                     "format": "email",
-                    "description": "Change the contact's email address. Returns 409 if another contact in the project already uses this email."
+                    "description": "Change the contact's email address. Returns 409 if another contact in the workspace already uses this email."
                   },
                   "subscribed": {
                     "type": "boolean",
@@ -1869,7 +1869,7 @@
       "post": {
         "tags": ["Templates"],
         "summary": "Create template",
-        "description": "Create a new email template.\n\n`from` is required and its domain must already be verified for this project, otherwise the request is rejected.",
+        "description": "Create a new email template.\n\n`from` is required and its domain must already be verified for this workspace, otherwise the request is rejected.",
         "operationId": "createTemplate",
         "requestBody": {
           "required": true,
@@ -1897,7 +1897,7 @@
                   "from": {
                     "type": "string",
                     "format": "email",
-                    "description": "Sender address. Must belong to a domain verified for this project."
+                    "description": "Sender address. Must belong to a domain verified for this workspace."
                   },
                   "fromName": {
                     "type": "string",
@@ -1916,7 +1916,7 @@
                   "tracking": {
                     "type": "boolean",
                     "nullable": true,
-                    "description": "Open and click tracking for emails sent with this template, overriding the project's tracking mode. Omit or pass `null` to follow the project. A `tracking` field on `POST /v1/send` overrides this in turn. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
+                    "description": "Open and click tracking for emails sent with this template, overriding the workspace's tracking mode. Omit or pass `null` to follow the workspace. A `tracking` field on `POST /v1/send` overrides this in turn. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
                   }
                 }
               },
@@ -2058,7 +2058,7 @@
       "post": {
         "tags": ["Campaigns"],
         "summary": "Create campaign",
-        "description": "Create a new email campaign. Campaigns are created as `DRAFT`; use `POST /campaigns/{id}/send` to send or schedule one.\n\nThe sender domain must already be verified for this project.\n\n**Audience:** `audienceType` decides which companion field is required — `SEGMENT` requires `segmentId`, `FILTERED` requires `audienceCondition`, and `ALL` requires neither.",
+        "description": "Create a new email campaign. Campaigns are created as `DRAFT`; use `POST /campaigns/{id}/send` to send or schedule one.\n\nThe sender domain must already be verified for this workspace.\n\n**Audience:** `audienceType` decides which companion field is required — `SEGMENT` requires `segmentId`, `FILTERED` requires `audienceCondition`, and `ALL` requires neither.",
         "operationId": "createCampaign",
         "requestBody": {
           "required": true,
@@ -2107,7 +2107,7 @@
                   "tracking": {
                     "type": "boolean",
                     "nullable": true,
-                    "description": "Open and click tracking for this campaign, overriding the project's tracking mode. Omit or pass `null` to follow the project. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
+                    "description": "Open and click tracking for this campaign, overriding the workspace's tracking mode. Omit or pass `null` to follow the workspace. Only takes effect on instances with a no-tracking configuration set (`SES_CONFIGURATION_SET_NO_TRACKING`)."
                   },
                   "audienceType": {
                     "type": "string",
@@ -2340,7 +2340,7 @@
       "get": {
         "tags": ["Segments"],
         "summary": "List segments",
-        "description": "Get all audience segments for the project, newest first. This endpoint is not paginated — it returns a bare array of every segment.",
+        "description": "Get all audience segments for the workspace, newest first. This endpoint is not paginated — it returns a bare array of every segment.",
         "operationId": "listSegments",
         "responses": {
           "200": {
@@ -2530,7 +2530,7 @@
         "tags": ["Emails"],
         "summary": "Get email",
         "operationId": "getEmail",
-        "description": "Get one email of the project: its status, and when it is scheduled for or was sent.",
+        "description": "Get one email of the workspace: its status, and when it is scheduled for or was sent.",
         "parameters": [
           {
             "name": "id",

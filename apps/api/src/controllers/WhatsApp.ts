@@ -14,7 +14,7 @@ import {WhatsAppService} from '../services/WhatsAppService.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
 /**
- * Dashboard endpoints for the project's WhatsApp connection (Evolution API).
+ * Dashboard endpoints for the workspace's WhatsApp connection (Evolution API).
  */
 @Controller('whatsapp')
 export class WhatsApp {
@@ -29,10 +29,10 @@ export class WhatsApp {
   public async info(_req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, auth.projectId!);
+      await MembershipService.requireAdminAccess(auth.userId!, auth.workspaceId!);
     }
 
-    return res.status(200).json(await WhatsAppService.getConnectionInfo(auth.projectId!));
+    return res.status(200).json(await WhatsAppService.getConnectionInfo(auth.workspaceId!));
   }
 
   /** POST /whatsapp/connect — fresh QR code */
@@ -42,10 +42,10 @@ export class WhatsApp {
   public async connect(_req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, auth.projectId!);
+      await MembershipService.requireAdminAccess(auth.userId!, auth.workspaceId!);
     }
 
-    return res.status(200).json(await WhatsAppService.connect(auth.projectId!));
+    return res.status(200).json(await WhatsAppService.connect(auth.workspaceId!));
   }
 
   /** POST /whatsapp/disconnect — log the number out */
@@ -55,10 +55,10 @@ export class WhatsApp {
   public async disconnect(_req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, auth.projectId!);
+      await MembershipService.requireAdminAccess(auth.userId!, auth.workspaceId!);
     }
 
-    return res.status(200).json(await WhatsAppService.disconnect(auth.projectId!));
+    return res.status(200).json(await WhatsAppService.disconnect(auth.workspaceId!));
   }
 
   /** POST /whatsapp/test — send a test message */
@@ -68,12 +68,12 @@ export class WhatsApp {
   public async test(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     if (auth.type === 'jwt') {
-      await MembershipService.requireAdminAccess(auth.userId!, auth.projectId!);
+      await MembershipService.requireAdminAccess(auth.userId!, auth.workspaceId!);
     }
 
     const {to, body} = WhatsAppSchemas.test.parse(req.body);
     const message = await WhatsAppService.queueMessage({
-      projectId: auth.projectId!,
+      workspaceId: auth.workspaceId!,
       phone: to,
       body,
       sourceType: WhatsAppSourceType.TRANSACTIONAL,
@@ -91,7 +91,7 @@ export class WhatsApp {
     const auth = res.locals.auth;
     const {cursor, limit} = WhatsAppSchemas.messages.parse(req.query);
 
-    return res.status(200).json(await WhatsAppService.listMessages(auth.projectId!, {cursor, limit}));
+    return res.status(200).json(await WhatsAppService.listMessages(auth.workspaceId!, {cursor, limit}));
   }
 }
 
@@ -107,7 +107,7 @@ export class WhatsAppActions {
    * Body:
    * - to: string (required) — phone number; "+<country><number>" or a Brazilian national number
    * - body: string (required) — message text, max 4096 characters
-   * - email: string (optional) — links the message to the project's contact with this email
+   * - email: string (optional) — links the message to the workspace's contact with this email
    */
   @Post('send')
   @Middleware([requireSecretKey, sendRateLimit, idempotency])
@@ -116,10 +116,10 @@ export class WhatsAppActions {
     const auth = res.locals.auth;
     const {to, body, email} = WhatsAppSchemas.send.parse(req.body);
 
-    const contact = email ? await ContactService.findByEmail(auth.projectId!, email) : null;
+    const contact = email ? await ContactService.findByEmail(auth.workspaceId!, email) : null;
 
     const message = await WhatsAppService.queueMessage({
-      projectId: auth.projectId!,
+      workspaceId: auth.workspaceId!,
       phone: to,
       body,
       contactId: contact?.id ?? null,

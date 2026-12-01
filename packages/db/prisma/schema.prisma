@@ -23,7 +23,8 @@ model User {
   emailVerified Boolean    @default(false)
 
   // Relations
-  memberships Membership[]
+  memberships     Membership[]
+  invitationsSent WorkspaceInvitation[]
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -32,7 +33,7 @@ model User {
   @@map("users")
 }
 
-model Project {
+model Workspace {
   id String @id @default(uuid())
 
   // Details
@@ -43,8 +44,8 @@ model Project {
   secret String @unique
 
   // Admin
-  disabled       Boolean                @default(false)
-  disabledReason ProjectDisabledReason?
+  disabled       Boolean                  @default(false)
+  disabledReason WorkspaceDisabledReason?
 
   // Billing
   customer     String? @unique
@@ -53,13 +54,13 @@ model Project {
   // Card verification: Checkout saves the card while the customer is present, which proves
   // nothing about whether it accepts the merchant-initiated renewal a month later. A single
   // off-session charge at activation tests that directly. See CardVerificationService.
-  cardVerification       CardVerificationStatus?
-  cardVerificationIntent String? // PaymentIntent of the last attempt, for support/debugging
-  cardVerificationAt     DateTime? // When the current status was set; drives the reconciliation sweep
-  cardVerificationSession String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
+  cardVerification              CardVerificationStatus?
+  cardVerificationIntent        String? // PaymentIntent of the last attempt, for support/debugging
+  cardVerificationAt            DateTime? // When the current status was set; drives the reconciliation sweep
+  cardVerificationSession       String? // Attempt key (checkout session, or payment method on a card change); a retry reuses its Stripe idempotency key
   cardVerificationPaymentMethod String? // Card the current attempt tests; dedupes the webhooks a single card change fires
-  cardVerificationFingerprint String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
-  cardVerificationAttempts Int @default(0) // Sweep retries spent; bounds them and marks escalation
+  cardVerificationFingerprint   String? // Fingerprint of the last verified card, so re-adding the same card skips a charge
+  cardVerificationAttempts      Int                     @default(0) // Sweep retries spent; bounds them and marks escalation
 
   // Billing Limits (per calendar month, null = unlimited)
   billingLimitWorkflows     Int? // Max workflow emails per month
@@ -74,16 +75,23 @@ model Project {
   language String @default("en") // Language code for customer-facing content (ISO 639-1)
 
   // Relations
-  members     Membership[]
-  contacts    Contact[]
-  templates   Template[]
-  segments    Segment[]
-  workflows   Workflow[]
-  campaigns   Campaign[]
-  emails      Email[]
-  events      Event[]
-  domains     Domain[]
-  apiRequests ApiRequest[]
+  members                 Membership[]
+  invitations             WorkspaceInvitation[]
+  socialAccounts          SocialAccount[]
+  dmLogs                  DmLog[]
+  instagramSendOperations InstagramSendOperation[]
+  trackedLinks            TrackedLink[]
+  linkClicks              LinkClick[]
+  webhookEvents           WebhookEvent[]
+  contacts                Contact[]
+  templates               Template[]
+  segments                Segment[]
+  workflows               Workflow[]
+  campaigns               Campaign[]
+  emails                  Email[]
+  events                  Event[]
+  domains                 Domain[]
+  apiRequests             ApiRequest[]
 
   idempotencyKeys IdempotencyKey[]
   throttleClaims  ThrottleClaim[]
@@ -96,14 +104,14 @@ model Project {
   updatedAt DateTime @updatedAt
 
   @@index([cardVerification, cardVerificationAt]) // Supports the reconciliation sweep
-  @@map("projects")
+  @@map("workspaces")
 }
 
 model Membership {
-  user      User    @relation(fields: [userId], references: [id])
-  userId    String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  user        User      @relation(fields: [userId], references: [id])
+  userId      String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Details
   role Role @default(MEMBER)
@@ -112,8 +120,151 @@ model Membership {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@id([userId, projectId])
+  @@id([userId, workspaceId])
   @@map("memberships")
+}
+
+enum WorkspaceInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+/// Invitation to join a workspace by link. The link carries `token`; it is only usable by the
+/// account whose normalized e-mail equals `email`, and only while status is PENDING and unexpired.
+/// `role` is never OWNER (enforced at create and at accept).
+model WorkspaceInvitation {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  email  String // trimmed and lowercased
+  role   Role                      @default(MEMBER)
+  token  String                    @unique
+  status WorkspaceInvitationStatus @default(PENDING)
+
+  invitedBy       User?   @relation(fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  invitedByUserId String?
+
+  expiresAt  DateTime
+  acceptedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, email])
+  @@index([email])
+  @@index([workspaceId, status, createdAt, id]) // pending list, keyset-paginated
+  @@map("workspace_invitations")
+}
+
+enum SocialAccountStatus {
+  CONNECTED
+  TOKEN_EXPIRED
+  DISCONNECTED
+}
+
+enum MetaLogin {
+  INSTAGRAM
+  UNIFIED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum WebhookEventKind {
+  INGRESS
+  DELIVERY
+}
+
+/// A connected social profile (Instagram first). Tokens are ciphertext; NULL after disconnect.
+/// `platformUserId` is the professional user_id; the app-scoped id lives in `meta.appScopedId`.
+model SocialAccount {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  platform       String
+  platformUserId String
+  username       String?
+  displayName    String?
+  avatarUrl      String?
+
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  scopes         Json?
+  meta           Json?
+
+  status         SocialAccountStatus @default(CONNECTED)
+  errorMessage   String?
+  disconnectedAt DateTime?
+  lastUsedAt     DateTime?
+  lastVerifiedAt DateTime?
+
+  timezone        String @default("UTC")
+  postingGoal     Int?   @db.SmallInt
+  postingSchedule Json?
+  position        Int    @default(0)
+
+  metaLogin         MetaLogin @default(INSTAGRAM)
+  webhookSubscribed Boolean   @default(false)
+  connectedAt       DateTime  @default(now())
+
+  // Webhook subscription revision; 0 marks accounts subscribed before revisions existed.
+  webhookSubscriptionRevision Int @default(0)
+
+  workflowExecutions     WorkflowExecution[]
+  dmLogs                 DmLog[]
+  sendOperations         InstagramSendOperation[]
+  trackedLinks           TrackedLink[]
+  linkClicks             LinkClick[]
+  nextReelBindings       InstagramNextReelBinding[]
+  automationChannel      InstagramAutomationChannel?
+  lastInteractions       InstagramLastInteraction[]
+  adMediaMappings        InstagramAdMediaMapping[]
+  commentSweep           InstagramCommentSweep?
+  observedCommentReplies InstagramObservedCommentReply[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, workspaceId])
+  @@unique([workspaceId, platform, platformUserId])
+  @@index([workspaceId, position])
+  @@index([platform, platformUserId, status]) // webhook fan-out
+  @@index([status, tokenExpiresAt]) // token renewal
+  @@index([status, lastVerifiedAt]) // health checks
+  @@map("social_accounts")
+}
+
+/// Received webhooks (INGRESS, workspaceId NULL) and their per-workspace fan-out (DELIVERY).
+/// `deliveryKey` deduplicates both.
+model WebhookEvent {
+  id String @id @default(uuid())
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String?
+
+  kind         WebhookEventKind   @default(INGRESS)
+  deliveryKey  String             @unique
+  object       String?
+  payload      Json
+  status       WebhookEventStatus @default(PENDING)
+  errorMessage String?
+
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([kind, status, createdAt, id])
+  @@index([workspaceId, createdAt])
+  @@map("webhook_events")
 }
 
 model Domain {
@@ -127,16 +278,16 @@ model Domain {
   dkimTokens Json? // Array of DKIM token strings
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, domain])
-  @@index([projectId])
-  @@index([projectId, verified])
+  @@unique([workspaceId, domain])
+  @@index([workspaceId])
+  @@index([workspaceId, verified])
   @@map("domains")
 }
 
@@ -164,8 +315,8 @@ model Contact {
   snoozedUntil DateTime?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails             Email[]
   workflowExecutions WorkflowExecution[]
@@ -178,9 +329,9 @@ model Contact {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, email])
-  @@index([projectId])
-  @@index([projectId, subscribed])
+  @@unique([workspaceId, email])
+  @@index([workspaceId])
+  @@index([workspaceId, subscribed])
   @@index([snoozedUntil]) // Drives the snooze sweep's "who is due?" query
   @@index([data(ops: JsonbOps)], type: Gin) // GIN index for fast JSON queries on Contact.data
   @@map("contacts")
@@ -204,12 +355,12 @@ model Template {
   type TemplateType @default(MARKETING)
 
   // Open and click tracking for emails sent with this template: null follows the
-  // project's TrackingMode, true/false overrides it
+  // workspace's TrackingMode, true/false overrides it
   tracking Boolean?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails        Email[]
   workflowSteps WorkflowStep[]
@@ -218,8 +369,8 @@ model Template {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
-  @@index([projectId, type])
+  @@index([workspaceId])
+  @@index([workspaceId, type])
   @@map("templates")
 }
 
@@ -269,8 +420,8 @@ model Segment {
   memberCount Int @default(0)
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   memberships SegmentMembership[]
   campaigns   Campaign[]
@@ -279,7 +430,7 @@ model Segment {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
+  @@index([workspaceId])
   @@index([condition(ops: JsonbOps)], type: Gin) // GIN index for segment condition queries
   @@map("segments")
 }
@@ -329,7 +480,7 @@ model Campaign {
   // Campaign type
   type TemplateType @default(MARKETING)
 
-  // Open and click tracking: null follows the project's TrackingMode, true/false overrides it
+  // Open and click tracking: null follows the workspace's TrackingMode, true/false overrides it
   tracking Boolean?
 
   // Audience selection
@@ -343,24 +494,24 @@ model Campaign {
   scheduledFor DateTime?
 
   // Stats (computed)
-  totalRecipients Int @default(0)
-  sentCount       Int @default(0)
-  deliveredCount  Int @default(0)
-  openedCount     Int @default(0)
-  clickedCount    Int @default(0)
-  bouncedCount    Int @default(0)
+  totalRecipients   Int   @default(0)
+  sentCount         Int   @default(0)
+  deliveredCount    Int   @default(0)
+  openedCount       Int   @default(0)
+  clickedCount      Int   @default(0)
+  bouncedCount      Int   @default(0)
   // Recipients who reported this campaign as spam. Traced to the exact email by
   // the SES complaint webhook, which stamps Email.complainedAt.
-  complainedCount Int @default(0)
+  complainedCount   Int   @default(0)
   // Recipients who opted out from this campaign's mail. Counts deliberate
   // unsubscribes only; bounce- and complaint-driven suppression is reported by
   // bouncedCount and complainedCount, and would otherwise be counted twice.
-  unsubscribedCount Int @default(0)
+  unsubscribedCount Int   @default(0)
   // Recipients the send never reached: emails that ended FAILED without SES accepting them
   // (sentAt null), e.g. once the account's daily sending quota ran out mid-send. Emails the
   // user stopped by cancelling are not counted. Written at finalization and by
   // CampaignService.reconcileStats alongside the engagement counters.
-  failedCount       Int @default(0)
+  failedCount       Int   @default(0)
   // The most common errors behind failedCount, as [{error, count}], most common first.
   // Computed once when the send finalizes -- failed rows cannot change after that -- so
   // the stats endpoint never has to aggregate them. Null when nothing failed.
@@ -373,8 +524,8 @@ model Campaign {
   archived Boolean @default(false)
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   emails Email[]
 
@@ -383,12 +534,12 @@ model Campaign {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  @@index([projectId, status])
-  @@index([status, sentAt]) // finalizeStalled: every SENDING campaign, across projects
-  // Serves the scoped campaign list (every list query filters projectId + archived and
-  // defaults to `ORDER BY createdAt DESC`) and, via its projectId+archived prefix, the
+  @@index([workspaceId, status])
+  @@index([status, sentAt]) // finalizeStalled: every SENDING campaign, across workspaces
+  // Serves the scoped campaign list (every list query filters workspaceId + archived and
+  // defaults to `ORDER BY createdAt DESC`) and, via its workspaceId+archived prefix, the
   // archived-count query that drives the list's Archived toggle.
-  @@index([projectId, archived, createdAt])
+  @@index([workspaceId, archived, createdAt])
   @@index([scheduledFor])
   @@index([segmentId])
   @@index([audienceCondition(ops: JsonbOps)], type: Gin) // GIN index for campaign audience condition queries
@@ -421,19 +572,31 @@ model Workflow {
   throttleKey           String?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   steps          WorkflowStep[]
   executions     WorkflowExecution[]
   throttleClaims ThrottleClaim[]
 
+  // Versions apply only to INSTAGRAM-trigger workflows; email and WhatsApp workflows leave these empty.
+  publishedVersion   WorkflowVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  publishedVersionId String?           @unique
+  versions           WorkflowVersion[] @relation("WorkflowVersions")
+
+  dmLogs           DmLog[]
+  sendOperations   InstagramSendOperation[]
+  trackedLinks     TrackedLink[]
+  linkClicks       LinkClick[]
+  nextReelBindings InstagramNextReelBinding[]
+
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId])
-  @@index([projectId, enabled])
+  @@unique([id, workspaceId])
+  @@index([workspaceId])
+  @@index([workspaceId, enabled])
   @@map("workflows")
 }
 
@@ -463,6 +626,10 @@ model WorkflowStep {
   template   Template? @relation(fields: [templateId], references: [id])
   templateId String? // For SEND_EMAIL steps
 
+  // Immutable copy owned by a published version (INSTAGRAM workflows only)
+  workflowVersion   WorkflowVersion? @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  workflowVersionId String?
+
   // Graph connections
   outgoingTransitions WorkflowTransition[] @relation("FromStep")
   incomingTransitions WorkflowTransition[] @relation("ToStep")
@@ -477,6 +644,7 @@ model WorkflowStep {
 
   @@index([workflowId])
   @@index([templateId])
+  @@index([workflowVersionId])
   @@map("workflow_steps")
 }
 
@@ -510,8 +678,20 @@ model WorkflowExecution {
   workflow   Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
   workflowId String
 
-  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  contactId String
+  // Nullable since Instagram executions have no contact. A CHECK in the database requires
+  // contactId or the (socialAccountId, networkUserId) pair.
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String?
+
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  socialAccountId String?
+  networkUserId   String?
+  networkUsername String?
+  sourceEventKey  String?
+  ownerEpoch      Int?
+
+  workflowVersion   WorkflowVersion? @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  workflowVersionId String?
 
   // Execution state
   status WorkflowExecutionStatus @default(RUNNING)
@@ -537,10 +717,13 @@ model WorkflowExecution {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([workflowId, sourceEventKey])
   @@index([workflowId, contactId]) // Index for querying executions by workflow and contact
   @@index([workflowId, status])
   @@index([contactId, status])
   @@index([status, currentStepId])
+  @@index([socialAccountId, networkUserId, status])
+  @@index([workflowVersionId])
   @@map("workflow_executions")
 }
 
@@ -623,7 +806,7 @@ model Email {
   workflowStepExecutionId String? // For WORKFLOW (specific step)
 
   /// The `tracking` field of the `POST /v1/send` call that created this email. Null leaves the
-  /// decision to the template (or campaign), then the project's TrackingMode.
+  /// decision to the template (or campaign), then the workspace's TrackingMode.
   trackingOverride Boolean?
 
   // Delivery
@@ -667,8 +850,8 @@ model Email {
   error String?
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   events Event[]
 
@@ -676,7 +859,7 @@ model Email {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId, contactId])
+  @@index([workspaceId, contactId])
   @@index([contactId])
   @@index([campaignId])
   @@index([campaignId, status]) // Cheap "any email still pending?" probe for campaign finalization
@@ -684,7 +867,7 @@ model Email {
   @@index([workflowStepExecutionId])
   @@index([status])
   @@index([createdAt])
-  @@index([projectId, sourceType, createdAt]) // For billing limit queries
+  @@index([workspaceId, sourceType, createdAt]) // For billing limit queries
   @@index([contactId, openedAt]) // For email activity segment queries
   @@index([contactId, clickedAt]) // For email activity segment queries
   @@index([contactId, bouncedAt]) // For email activity segment queries
@@ -704,8 +887,8 @@ model Event {
   data Json? // Event payload
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
   contactId String?
@@ -716,13 +899,13 @@ model Event {
   // Timestamps
   createdAt DateTime @default(now())
 
-  @@index([projectId, name])
+  @@index([workspaceId, name])
   @@index([contactId])
   @@index([emailId])
   @@index([createdAt])
-  @@index([projectId, contactId, name, createdAt]) // For event-based segment queries (fast!)
+  @@index([workspaceId, contactId, name, createdAt]) // For event-based segment queries (fast!)
   @@index([contactId, name, createdAt]) // For per-contact event lookups
-  @@index([projectId, name, createdAt]) // For event stats and analytics by type over time
+  @@index([workspaceId, name, createdAt]) // For event stats and analytics by type over time
   @@index([contactId, createdAt]) // For contact activity timeline (recent events)
   @@index([data(ops: JsonbOps)], type: Gin) // GIN index for event data queries
   @@map("events")
@@ -739,8 +922,8 @@ model IdempotencyKey {
   key String
 
   // Relations
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // Which request claimed the key (surfaced in the 409 response)
   method String
@@ -753,12 +936,12 @@ model IdempotencyKey {
   createdAt DateTime @default(now())
   expiresAt DateTime // Key becomes reusable after this point
 
-  @@unique([projectId, key]) // Enforces the guarantee; the claim races on this constraint
+  @@unique([workspaceId, key]) // Enforces the guarantee; the claim races on this constraint
   @@index([expiresAt]) // Supports the cleanup job's expired-key sweep
   @@map("idempotency_keys")
 }
 
-/// One transactional notification held for one recipient (or for the whole project) by a
+/// One transactional notification held for one recipient (or for the whole workspace) by a
 /// send with `delivery.throttle`. While it is held, the same notification is not sent again.
 ///
 /// The claim is taken by inserting (or taking over an expired) row, so the unique constraint
@@ -768,13 +951,13 @@ model IdempotencyKey {
 model ThrottleClaim {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   // The notification: template id (or "-" for inline sends) plus the caller's optional key
   key String
 
-  // Who it is held for: the contact id, or "*" for `scope: 'project'`
+  // Who it is held for: the contact id, or "*" for `scope: 'workspace'`
   recipientKey String
 
   // Set for recipient-scoped claims, so deleting the contact deletes what was held for it
@@ -797,7 +980,7 @@ model ThrottleClaim {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([projectId, key, recipientKey]) // Enforces the guarantee; the claim races on this constraint
+  @@unique([workspaceId, key, recipientKey]) // Enforces the guarantee; the claim races on this constraint
   @@index([emailId]) // Re-anchor and release look the claim up by its email
   @@index([workflowId]) // Cascade from a deleted workflow
   @@index([contactId]) // Cascade from a deleted contact without scanning every claim
@@ -809,7 +992,7 @@ model ThrottleClaim {
 // ENUMS
 // ============================================
 
-enum ProjectDisabledReason {
+enum WorkspaceDisabledReason {
   PAYMENT_FAILED // Subscription renewal payment failed
   EMAIL_REPUTATION // Bounce or complaint rate thresholds exceeded
   PHISHING_DETECTED // Phishing content detected by LLM scan
@@ -868,6 +1051,7 @@ enum WorkflowTriggerType {
   EVENT // Triggered by an event (e.g., user.signup)
   MANUAL // Manually started via API
   SCHEDULE // Runs on a schedule (cron)
+  INSTAGRAM // Instagram comment, DM or Story reply
 }
 
 enum WorkflowStepType {
@@ -880,6 +1064,9 @@ enum WorkflowStepType {
   WEBHOOK // Call external webhook
   UPDATE_CONTACT // Update contact fields
   SEND_WHATSAPP // Send a transactional WhatsApp message
+  INSTAGRAM_DM // Send an Instagram direct message
+  INSTAGRAM_PUBLIC_REPLY // Reply publicly to an Instagram comment
+  INSTAGRAM_FOLLOW_GATE // Check whether the user follows the account
 }
 
 enum WorkflowExecutionStatus {
@@ -905,10 +1092,10 @@ model ApiRequest {
   duration   Int // Response time in milliseconds
 
   // Authentication context
-  projectId String? // Project that made the request (if authenticated)
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  userId    String? // User that made the request (if JWT auth)
-  authType  String? // "apiKey" or "jwt"
+  workspaceId String? // Workspace that made the request (if authenticated)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  userId      String? // User that made the request (if JWT auth)
+  authType    String? // "apiKey" or "jwt"
 
   // Request details
   ip        String? // Client IP address
@@ -926,12 +1113,12 @@ model ApiRequest {
   createdAt DateTime @default(now())
 
   // Indexes for efficient querying
-  @@index([projectId, createdAt(sort: Desc)]) // Query requests by project, most recent first
+  @@index([workspaceId, createdAt(sort: Desc)]) // Query requests by workspace, most recent first
   @@index([userId, createdAt(sort: Desc)]) // Query requests by user
   @@index([statusCode, createdAt(sort: Desc)]) // Query errors (WHERE statusCode >= 400)
   @@index([path, createdAt(sort: Desc)]) // Query by endpoint
   @@index([createdAt(sort: Desc)]) // General time-based queries
-  @@index([projectId, statusCode, createdAt(sort: Desc)]) // Composite for project error queries
+  @@index([workspaceId, statusCode, createdAt(sort: Desc)]) // Composite for workspace error queries
   @@map("api_requests")
 }
 
@@ -980,13 +1167,13 @@ enum EmailStatus {
 // WHATSAPP (Evolution API)
 // ============================================
 
-/// One WhatsApp number per project, provisioned as an Evolution API instance.
+/// One WhatsApp number per workspace, provisioned as an Evolution API instance.
 /// Only used for transactional messages (API and workflows), never for campaigns.
 model WhatsAppConnection {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String  @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String    @unique
 
   instanceName   String  @unique // Evolution instance name
   tokenEncrypted String? // Per-instance apikey, AES-256-GCM encrypted with a key derived from JWT_SECRET
@@ -1007,8 +1194,8 @@ model WhatsAppConnection {
 model WhatsAppMessage {
   id String @id @default(uuid())
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  projectId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
 
   contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   contactId String?
@@ -1034,7 +1221,7 @@ model WhatsAppMessage {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([projectId, createdAt])
+  @@index([workspaceId, createdAt])
   @@index([contactId])
   @@index([externalId])
   @@map("whatsapp_messages")
@@ -1058,4 +1245,347 @@ enum WhatsAppMessageStatus {
   DELIVERED
   READ
   FAILED
+}
+
+// ============================================
+// INSTAGRAM WORKFLOWS
+// ============================================
+
+model WorkflowVersion {
+  id String @id @default(uuid())
+
+  workflow   Workflow @relation("WorkflowVersions", fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowId String
+
+  number      Int
+  entryConfig Json
+  publishedAt DateTime @default(now())
+
+  publishedFor    Workflow?                 @relation("PublishedVersion")
+  steps           WorkflowStep[]
+  executions      WorkflowExecution[]
+  trackedLinks    TrackedLink[]
+  nextReelBinding InstagramNextReelBinding?
+
+  @@unique([workflowId, number])
+  @@map("workflow_versions")
+}
+
+enum InstagramAutomationMode {
+  OFF
+  SHADOW
+  ACTIVE
+}
+
+/// One row per professional account. Survives disconnect so the owner election and epoch persist.
+model InstagramAutomationChannel {
+  id String @id @default(uuid())
+
+  platformUserId String @unique
+
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId String?        @unique
+  workspaceId     String?
+
+  mode        InstagramAutomationMode @default(OFF)
+  epoch       Int                     @default(0)
+  activatedAt DateTime?
+  pauseState  Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("instagram_automation_channels")
+}
+
+/// Reel bound once per published version for NEXT_REEL comment scope.
+model InstagramNextReelBinding {
+  id String @id @default(uuid())
+
+  workflow          Workflow        @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  workflowId        String
+  workflowVersion   WorkflowVersion @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  workflowVersionId String          @unique
+  socialAccount     SocialAccount   @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  socialAccountId   String
+
+  armedAt DateTime  @default(now())
+  mediaId String?
+  boundAt DateTime?
+
+  @@index([socialAccountId, boundAt]) // pending bindings: boundAt IS NULL
+  @@index([workflowId])
+  @@map("instagram_next_reel_bindings")
+}
+
+enum DmStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED_DEDUP
+  SKIPPED_RATE_LIMIT
+  SKIPPED_PLAN_LIMIT
+  SKIPPED_NO_MATCH
+}
+
+model DmLog {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  workflow        Workflow      @relation(fields: [workflowId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  workflowId      String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  socialAccountId String
+
+  commenterId    String
+  commenterName  String?
+  commentText    String
+  commentId      String
+  matchedKeyword String?
+  status         DmStatus  @default(PENDING)
+  attempts       Int       @default(0)
+  dmSentAt       DateTime?
+  errorMessage   String?
+
+  // The public reply is delivered independently of the DM; each has its own uncertain-result flag.
+  dmDeliveryUnconfirmed          Boolean   @default(false)
+  publicReplyDeliveryUnconfirmed Boolean   @default(false)
+  publicReplySentAt              DateTime?
+  publicReplyError               String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workflowId, commentId])
+  @@index([workspaceId, socialAccountId, createdAt])
+  @@index([socialAccountId, commentId])
+  @@index([workflowId])
+  @@index([status])
+  @@map("dm_logs")
+}
+
+/// Claims persist independently of queue retention so old taps never resend.
+model PostbackDelivery {
+  id        String   @id
+  createdAt DateTime @default(now())
+
+  @@map("postback_deliveries")
+}
+
+model TrackedLink {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  workflow          Workflow         @relation(fields: [workflowId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  workflowId        String
+  socialAccount     SocialAccount    @relation(fields: [socialAccountId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  socialAccountId   String
+  workflowVersion   WorkflowVersion? @relation(fields: [workflowVersionId], references: [id], onDelete: Cascade)
+  workflowVersionId String?
+
+  slug           String  @unique
+  label          String?
+  destinationUrl String
+  // DM button index starting at 0; read links ordered by (position, id), never by createdAt alone.
+  position       Int     @default(0)
+
+  clicks LinkClick[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@index([workflowId])
+  @@index([workflowVersionId, position])
+  @@map("tracked_links")
+}
+
+model LinkClick {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  workflow        Workflow      @relation(fields: [workflowId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  workflowId      String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  socialAccountId String
+  trackedLink     TrackedLink   @relation(fields: [trackedLinkId], references: [id], onDelete: Cascade)
+  trackedLinkId   String
+
+  ipHash        String?
+  // Recipient token from the link's `?r=`; clicks count once per recipient, falling back to ipHash.
+  recipientHash String?
+  userAgent     String?
+  referrer      String?
+
+  createdAt DateTime @default(now())
+
+  @@index([trackedLinkId, recipientHash])
+  @@index([workspaceId, createdAt])
+  @@index([workflowId])
+  @@index([socialAccountId])
+  @@map("link_clicks")
+}
+
+enum InstagramSendKind {
+  PUBLIC_REPLY
+  PRIVATE_REPLY
+  DM
+}
+
+enum InstagramSendStatus {
+  SCHEDULED
+  RESERVED
+  SENT
+  FAILED
+  UNCERTAIN
+  CANCELLED
+}
+
+/// Scheduled sends. References are SET NULL on purpose: idempotencyKey is global per professional
+/// account and comment, and must outlive the workflow, account or Workspace that consumed it.
+model InstagramSendOperation {
+  id String @id @default(uuid())
+
+  idempotencyKey String @unique
+
+  kind     InstagramSendKind
+  status   InstagramSendStatus @default(SCHEDULED)
+  reason   String?
+  attempts Int                 @default(0)
+
+  workspace           Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  workspaceId         String?
+  socialAccount       SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId     String?
+  workflow            Workflow?      @relation(fields: [workflowId], references: [id], onDelete: SetNull)
+  workflowId          String?
+  workflowExecutionId String?
+
+  platformUserId String
+  commentId       String?
+  recipientId     String?
+  conversationId  String? // present for manual inbox sends
+
+  scheduledFor DateTime  @default(now())
+  reservedAt   DateTime?
+  sentAt       DateTime?
+
+  /// Rendered content (DM/private reply: message content; public reply: the text).
+  payload Json?
+  /// Epoch captured by the caller; a send of a previous epoch never leaves.
+  ownerEpoch Int?
+  /// Absolute limit for holds (rate cap, pacing, pauses); expired holds fail without sending.
+  holdUntil         DateTime?
+  providerMessageId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, scheduledFor]) // due operations
+  @@index([socialAccountId, conversationId, status, createdAt], map: "instagram_send_inbox_status_idx")
+  @@index([socialAccountId, reservedAt]) // reservations per account
+  @@index([platformUserId, reservedAt]) // hourly cap and pacing per professional account
+  @@map("instagram_send_operations")
+}
+
+/// Last eligible interaction per local account and user (messaging window).
+model InstagramLastInteraction {
+  id String @id @default(uuid())
+
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  socialAccountId String
+  networkUserId   String
+
+  kind        String
+  lastEventAt DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([socialAccountId, networkUserId])
+  @@map("instagram_last_interactions")
+}
+
+/// Ad to media mapping derived from webhooks.
+model InstagramAdMediaMapping {
+  id String @id @default(uuid())
+
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  socialAccountId String
+  adId            String
+  mediaId         String
+  commentMediaId  String? // Graph media ID of the ad copy, distinct from the ad ID
+
+  createdAt DateTime @default(now())
+
+  @@unique([socialAccountId, adId])
+  @@index([socialAccountId, mediaId])
+  @@map("instagram_ad_media_mappings")
+}
+
+/// A persisted scan followed by oldest-first admission. The epoch fences stale workers.
+model InstagramCommentSweep {
+  socialAccountId String @id
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  epoch           Int
+  revision        Int @default(0)
+  startedAt       DateTime
+  completedAt     DateTime?
+  phase           String @default("SCOPES")
+  discoveryCursor String?
+  scanRecentMedia Boolean @default(false)
+  admissionAt     DateTime?
+  admitted        Int @default(0)
+
+  media      InstagramCommentScanMedia[]
+  candidates InstagramCommentCandidate[]
+
+  @@map("instagram_comment_sweeps")
+}
+
+model InstagramCommentScanMedia {
+  socialAccountId String
+  sweep           InstagramCommentSweep @relation(fields: [socialAccountId], references: [socialAccountId], onDelete: Cascade)
+  mediaId         String
+  originalMediaId String?
+  cursor          String?
+  complete        Boolean @default(false)
+
+  @@id([socialAccountId, mediaId])
+  @@index([socialAccountId, complete, mediaId], map: "instagram_scan_media_incomplete_idx")
+  @@map("instagram_comment_scan_media")
+}
+
+model InstagramCommentCandidate {
+  socialAccountId String
+  sweep           InstagramCommentSweep @relation(fields: [socialAccountId], references: [socialAccountId], onDelete: Cascade)
+  commentId       String
+  mediaId         String
+  originalMediaId String?
+  authorId        String
+  authorUsername  String?
+  text            String
+  occurredAt      DateTime
+  ownerReplied    Boolean
+
+  @@id([socialAccountId, commentId])
+  @@index([socialAccountId, occurredAt, commentId], map: "instagram_comment_candidates_order_idx")
+  @@map("instagram_comment_candidates")
+}
+
+/// A public observation is independent from the outcome of any individual send operation.
+model InstagramObservedCommentReply {
+  socialAccountId String
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  commentId       String
+  observedAt      DateTime
+
+  @@id([socialAccountId, commentId])
+  @@index([socialAccountId, observedAt], map: "instagram_observed_replies_expiry_idx")
+  @@map("instagram_observed_comment_replies")
 }

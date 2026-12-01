@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Atsisakyti prenumeratos",
-      "description": "Nebegauti {projectName} laiškų adresu {email}?",
+      "description": "Nebegauti {workspaceName} laiškų adresu {email}?",
       "button": "Atsisakyti",
       "buttonLoading": "Atsisakoma...",
       "managePreferences": "Verčiau tvarkyti nustatymus",
       "successTitle": "Prenumeratos atsisakėte",
-      "successDescription": "{email} daugiau negaus {projectName} laiškų.",
+      "successDescription": "{email} daugiau negaus {workspaceName} laiškų.",
       "changedMind": "Persigalvojote?",
       "subscribeAgain": "Prenumeruoti vėl"
     },
     "subscribe": {
       "title": "Prenumeruoti naujienas",
-      "description": "Gauti {projectName} laiškus adresu {email}?",
+      "description": "Gauti {workspaceName} laiškus adresu {email}?",
       "button": "Prenumeruoti",
       "buttonLoading": "Prenumeruojama...",
       "successTitle": "Prenumerata aktyvuota!",
-      "successDescription": "{email} dabar gaus {projectName} laiškus."
+      "successDescription": "{email} dabar gaus {workspaceName} laiškus."
     },
     "manage": {
       "title": "Prenumeratos nustatymai",
-      "description": "Tvarkykite laiškus, kuriuos {projectName} siunčia adresu {email}.",
+      "description": "Tvarkykite laiškus, kuriuos {workspaceName} siunčia adresu {email}.",
       "subscriptionLabel": "El. laiškų prenumerata",
       "subscribedStatus": "Šiuo metu jūs gaunate laiškus",
       "unsubscribedStatus": "Šiuo metu laiškų negaunate",
@@ -41,7 +41,7 @@
       "buttonLoading": "Stabdoma...",
       "cancel": "Atšaukti",
       "successTitle": "Laiškai laikinai sustabdyti",
-      "successDescription": "{email} negaus {projectName} laiškų iki {date}. Vėliau jie bus siunčiami automatiškai.",
+      "successDescription": "{email} negaus {workspaceName} laiškų iki {date}. Vėliau jie bus siunčiami automatiškai.",
       "status": "Sustabdyta iki {date}",
       "resume": "Atnaujinti laiškus dabar"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Gavote šį laišką, nes sutikote gauti {projectName} laiškus. Jei nebenorite gauti tokių laiškų,",
+      "unsubscribeText": "Gavote šį laišką, nes sutikote gauti {workspaceName} laiškus. Jei nebenorite gauti tokių laiškų,",
       "updatePreferences": "pakeiskite nustatymus"
     }
   }

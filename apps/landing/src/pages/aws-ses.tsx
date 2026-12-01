@@ -40,7 +40,7 @@ const claims: Claim[] = [
   },
   {
     title: 'Reputation you can see',
-    copy: 'Bounce and complaint rates per project, with a warning before they reach the levels SES reviews accounts for.',
+    copy: 'Bounce and complaint rates per workspace, with a warning before they reach the levels SES reviews accounts for.',
     fragment: <ReputationFragment />,
   },
 ];

@@ -105,6 +105,7 @@ export class Google {
     const token = jwt.sign(user.id);
     const cookie = UserService.cookieOptions();
 
+    UserService.expireLegacyCookie(res);
     res.cookie(UserService.COOKIE_NAME, token, cookie).redirect(DASHBOARD_URI);
   }
 }

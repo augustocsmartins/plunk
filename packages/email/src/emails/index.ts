@@ -1,5 +1,5 @@
-export {ProjectDisabledEmail} from './ProjectDisabled';
-export {ProjectDisabledPaymentEmail} from './ProjectDisabledPayment';
+export {WorkspaceDisabledEmail} from './WorkspaceDisabled';
+export {WorkspaceDisabledPaymentEmail} from './WorkspaceDisabledPayment';
 export {CardVerificationFailedEmail} from './CardVerificationFailed';
 export {BillingLimitWarningEmail} from './BillingLimitWarning';
 export {BillingLimitExceededEmail} from './BillingLimitExceeded';

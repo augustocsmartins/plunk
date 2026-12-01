@@ -6,9 +6,16 @@
  * node dist/jobs/worker.js
  */
 
-import {Worker} from 'bullmq';
+import {type Queue, Worker} from 'bullmq';
 import signale from 'signale';
 
+import {loadInstagramConfig} from '../app/instagramConfig.js';
+import {
+  createSocialMaintenanceQueue,
+  createSocialMaintenanceWorker,
+  createSocialWebhookQueue,
+  syncSocialSchedulers,
+} from '../services/social/SocialQueues.js';
 import {createApiRequestCleanupWorker} from './api-request-cleanup-processor.js';
 import {buildBackgroundIndexes} from './background-index-builder.js';
 import {createIdempotencyKeyCleanupWorker} from './idempotency-key-cleanup-processor.js';
@@ -24,14 +31,19 @@ import {createCardVerificationSweepWorker} from './card-verification-sweep-proce
 import {createDomainVerificationWorker} from './domain-verification-processor.js';
 import {createEmailBodyCleanupWorker} from './email-body-cleanup-processor.js';
 import {createEmailWorker} from './email-processor.js';
+import {createInstagramReconciliationQueue, createInstagramReconciliationWorker} from './instagram-reconciliation.js';
+import {createInstagramSendQueue, createInstagramSendWorker} from './instagram-send-processor.js';
 import {createImportWorker} from './import-processor.js';
 import {createMeterWorker} from './meter-processor.js';
 import {createScheduledCampaignWorker} from './scheduled-processor.js';
 import {createSegmentCountWorker} from './segment-count-processor.js';
+import {createSocialWebhookWorker} from './social-webhook-processor.js';
 import {createWhatsAppWorker} from './whatsapp-processor.js';
 import {createWorkflowWorker} from './workflow-processor-queue.js';
 
 const workers: {name: string; worker: Worker}[] = [];
+const queues: Queue[] = [];
+let stopping = false;
 
 async function startWorkers() {
   signale.info('[WORKER] Starting queue workers...');
@@ -137,6 +149,31 @@ async function startWorkers() {
     workers.push({name: 'whatsapp', worker: whatsappWorker});
     signale.success('[WORKER] WhatsApp worker started');
 
+    // Social channels: webhook fan-out, token maintenance and their fixed-id schedulers
+    const socialWebhookWorker = createSocialWebhookWorker();
+    workers.push({name: 'social-webhook', worker: socialWebhookWorker});
+    const socialMaintenanceWorker = createSocialMaintenanceWorker();
+    workers.push({name: 'social-account-maintenance', worker: socialMaintenanceWorker});
+    const socialWebhookQueue = createSocialWebhookQueue();
+    const socialMaintenanceQueue = createSocialMaintenanceQueue();
+    const sendQueue = createInstagramSendQueue();
+    const reconciliationQueue = createInstagramReconciliationQueue();
+    queues.push(socialWebhookQueue, socialMaintenanceQueue, sendQueue, reconciliationQueue);
+    const instagramEnabled = loadInstagramConfig() !== null;
+    if (instagramEnabled) {
+      workers.push({name: 'instagram-send', worker: createInstagramSendWorker(sendQueue)});
+      workers.push({name: 'instagram-reconciliation', worker: createInstagramReconciliationWorker(reconciliationQueue)});
+    }
+    const syncSchedulers = () => syncSocialSchedulers(
+      instagramEnabled, socialWebhookQueue, socialMaintenanceQueue, sendQueue, reconciliationQueue,
+    );
+    const redis = await socialWebhookQueue.client;
+    redis.on('ready', () => {
+      if (!stopping) void syncSchedulers().catch(error => signale.error('[WORKER] Social scheduler recovery failed:', error));
+    });
+    await syncSchedulers();
+    signale.success('[WORKER] Social channel workers started');
+
     signale.success('[WORKER] All workers started successfully');
 
     // Not awaited: index builds can take a long time and must not hold up job processing
@@ -148,6 +185,8 @@ async function startWorkers() {
 }
 
 async function stopWorkers() {
+  if (stopping) return;
+  stopping = true;
   signale.info('[WORKER] Stopping workers...');
 
   for (const {name, worker} of workers) {
@@ -156,6 +195,14 @@ async function stopWorkers() {
       signale.info(`[WORKER] ${name} worker stopped`);
     } catch (error) {
       signale.error(`[WORKER] Error stopping ${name} worker:`, error);
+    }
+  }
+
+  for (const queue of queues) {
+    try {
+      await queue.close();
+    } catch (error) {
+      signale.error(`[WORKER] Error closing queue ${queue.name}:`, error);
     }
   }
 

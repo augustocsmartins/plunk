@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Отписване",
-      "description": "Искате ли да спрете да получавате имейли от {projectName} на {email}?",
+      "description": "Искате ли да спрете да получавате имейли от {workspaceName} на {email}?",
       "button": "Отпиши",
       "buttonLoading": "Отписване...",
       "managePreferences": "Управлявай настройки",
       "successTitle": "Отписани сте",
-      "successDescription": "{email} вече няма да получава имейли от {projectName}.",
+      "successDescription": "{email} вече няма да получава имейли от {workspaceName}.",
       "changedMind": "Размислихте?",
       "subscribeAgain": "Абонирай се пак"
     },
     "subscribe": {
       "title": "Абонамент за новини",
-      "description": "Искате ли да получавате имейли от {projectName} на {email}?",
+      "description": "Искате ли да получавате имейли от {workspaceName} на {email}?",
       "button": "Абонирай",
       "buttonLoading": "Абониране...",
       "successTitle": "Абонирани сте!",
-      "successDescription": "{email} вече ще получава имейли от {projectName}."
+      "successDescription": "{email} вече ще получава имейли от {workspaceName}."
     },
     "manage": {
       "title": "Настройки",
-      "description": "Управлявайте имейлите, които {projectName} изпраща до {email}.",
+      "description": "Управлявайте имейлите, които {workspaceName} изпраща до {email}.",
       "subscriptionLabel": "Абонамент",
       "subscribedStatus": "В момента сте абониран",
       "unsubscribedStatus": "В момента сте отписан",
@@ -41,7 +41,7 @@
       "buttonLoading": "Спиране...",
       "cancel": "Отказ",
       "successTitle": "Имейлите са спрени временно",
-      "successDescription": "{email} няма да получава имейли от {projectName} до {date}. След това изпращането ще продължи автоматично.",
+      "successDescription": "{email} няма да получава имейли от {workspaceName} до {date}. След това изпращането ще продължи автоматично.",
       "status": "Спряно до {date}",
       "resume": "Възобнови сега"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Получихте този имейл, защото сте се съгласили да получавате имейли от {projectName}. Ако не желаете повече такива имейли, моля",
+      "unsubscribeText": "Получихте този имейл, защото сте се съгласили да получавате имейли от {workspaceName}. Ако не желаете повече такива имейли, моля",
       "updatePreferences": "променете настройките"
     }
   }

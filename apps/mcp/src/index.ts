@@ -34,9 +34,9 @@ function main(): void {
     onerror: (error) => console.error(`[plunk-mcp] ${error.message}`),
   });
 
-  const projects = config.projects ? Object.keys(config.projects).sort() : undefined;
-  const target = projects
-    ? ` projects=${projects.join(',')}`
+  const workspaces = config.workspaces ? Object.keys(config.workspaces).sort() : undefined;
+  const target = workspaces
+    ? ` workspaces=${workspaces.join(',')}`
     : config.publicKey
       ? ''
       : ' (no public key: event tracking upserts the contact first)';

@@ -56,7 +56,7 @@ how great it is. Never markets to the user inside the app.
 ## Terminology
 
 User-facing vocabulary is fixed and matches the API and documentation. Do not rename these in
-the UI: Contact, Event, Action, Trigger, Campaign, Workflow, Template, Segment, Project, API key.
+the UI: Contact, Event, Action, Trigger, Campaign, Workflow, Template, Segment, Workspace, API key.
 Standardize the wording *around* them instead (one verb for delete, one for create, and so on).
 
 ## Aesthetic Direction

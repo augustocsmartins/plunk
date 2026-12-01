@@ -11,19 +11,19 @@ vi.mock('../../services/MeterService.js', () => ({
 }));
 
 describe('Email Processor', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
   const _serviceMocks = createServiceMocks();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject({}, {tracking: TrackingMode.ENABLED});
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace({}, {tracking: TrackingMode.ENABLED});
+    workspaceId = workspace.id;
   });
 
   describe('Email Processing', () => {
     it('should process a pending email', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         subject: 'Test Email',
         body: '<p>Hello {{firstName}}</p>',
         status: EmailStatus.PENDING,
@@ -51,8 +51,8 @@ describe('Email Processor', () => {
     });
 
     it('should skip emails that are not pending', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.SENT, // Already sent
       });
 
@@ -61,39 +61,39 @@ describe('Email Processor', () => {
       expect(shouldProcess).toBe(false);
     });
 
-    it('should fail email if project is disabled', async () => {
-      // Create project with disabled flag
-      const {project: disabledProject} = await factories.createUserWithProject({}, {disabled: true});
+    it('should fail email if workspace is disabled', async () => {
+      // Create workspace with disabled flag
+      const {workspace: disabledWorkspace} = await factories.createUserWithWorkspace({}, {disabled: true});
 
-      const contact = await factories.createContact({projectId: disabledProject.id});
-      const email = await factories.createEmail(disabledProject.id, contact.id, {
+      const contact = await factories.createContact({workspaceId: disabledWorkspace.id});
+      const email = await factories.createEmail(disabledWorkspace.id, contact.id, {
         status: EmailStatus.PENDING,
       });
 
-      // Verify project is disabled
-      const project = await prisma.project.findUnique({
-        where: {id: disabledProject.id},
+      // Verify workspace is disabled
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: disabledWorkspace.id},
       });
-      expect(project?.disabled).toBe(true);
+      expect(workspace?.disabled).toBe(true);
 
       // Processor should fail this email
       await prisma.email.update({
         where: {id: email.id},
         data: {
           status: EmailStatus.FAILED,
-          error: 'Project is disabled',
+          error: 'Workspace is disabled',
         },
       });
 
       const failed = await prisma.email.findUnique({where: {id: email.id}});
       expect(failed?.status).toBe(EmailStatus.FAILED);
-      expect(failed?.error).toBe('Project is disabled');
+      expect(failed?.error).toBe('Workspace is disabled');
     });
 
     it('should handle campaign emails', async () => {
-      const contact = await factories.createContact({projectId});
-      const campaign = await factories.createCampaign({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const campaign = await factories.createCampaign({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         campaignId: campaign.id,
         status: EmailStatus.PENDING,
       });
@@ -111,13 +111,13 @@ describe('Email Processor', () => {
     });
 
     it('should handle transactional emails without unsubscribe', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: 'TRANSACTIONAL',
       });
 
-      await factories.createEmail(projectId, contact.id, {
+      await factories.createEmail(workspaceId, contact.id, {
         templateId: template.id,
         status: EmailStatus.PENDING,
       });
@@ -128,8 +128,8 @@ describe('Email Processor', () => {
 
   describe('Email Status Transitions', () => {
     it('should transition PENDING -> SENDING -> SENT', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
 
@@ -156,8 +156,8 @@ describe('Email Processor', () => {
     });
 
     it('should handle PENDING -> SENDING -> FAILED', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
 
@@ -184,13 +184,13 @@ describe('Email Processor', () => {
 
   describe('Batch Processing', () => {
     it('should handle multiple emails from a campaign', async () => {
-      const campaign = await factories.createCampaign({projectId});
-      const contacts = await factories.createContacts(projectId, 10);
+      const campaign = await factories.createCampaign({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 10);
 
       // Create emails for all contacts
       const emails = await Promise.all(
         contacts.map(contact =>
-          factories.createEmail(projectId, contact.id, {
+          factories.createEmail(workspaceId, contact.id, {
             campaignId: campaign.id,
             status: EmailStatus.PENDING,
           }),
@@ -220,8 +220,8 @@ describe('Email Processor', () => {
 
   describe('Error Handling', () => {
     it('should record error message on failure', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
 
@@ -243,12 +243,12 @@ describe('Email Processor', () => {
 
   describe('Attachment Billing', () => {
     it('should verify emails with attachments have attachment data', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create email with attachments
       const emailWithAttachments = await prisma.email.create({
         data: {
-          projectId,
+          workspaceId,
           contactId: contact.id,
           subject: 'Email with attachments',
           body: '<p>Test email with attachments</p>',
@@ -266,7 +266,7 @@ describe('Email Processor', () => {
       });
 
       // Create email without attachments
-      const emailWithoutAttachments = await factories.createEmail(projectId, contact.id, {
+      const emailWithoutAttachments = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
 
@@ -288,12 +288,12 @@ describe('Email Processor', () => {
     });
 
     it('should verify attachment logic determines charging correctly', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create email with attachments
       const emailWithAttachments = await prisma.email.create({
         data: {
-          projectId,
+          workspaceId,
           contactId: contact.id,
           subject: 'Email with attachments',
           body: '<p>Test</p>',
@@ -303,7 +303,7 @@ describe('Email Processor', () => {
           attachments: toPrismaJson([{filename: 'file.pdf', content: 'base64', contentType: 'application/pdf'}]),
         },
         include: {
-          project: true,
+          workspace: true,
           contact: true,
         },
       });
@@ -320,7 +320,7 @@ describe('Email Processor', () => {
       expect(emailCount).toBe(2);
 
       // Test without attachments
-      const emailWithoutAttachments = await factories.createEmail(projectId, contact.id, {
+      const emailWithoutAttachments = await factories.createEmail(workspaceId, contact.id, {
         status: EmailStatus.PENDING,
       });
       const emailWithoutAttachmentsData = await prisma.email.findUnique({

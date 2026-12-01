@@ -27,41 +27,41 @@ export class DomainService {
   }
 
   /**
-   * Get all domains for a project
+   * Get all domains for a workspace
    */
-  public static async getProjectDomains(projectId: string) {
-    return wrapRedis(Keys.Domain.project(projectId), async () => {
+  public static async getWorkspaceDomains(workspaceId: string) {
+    return wrapRedis(Keys.Domain.workspace(workspaceId), async () => {
       return prisma.domain.findMany({
-        where: {projectId},
+        where: {workspaceId},
         orderBy: {createdAt: 'desc'},
       });
     });
   }
 
   /**
-   * Add a new domain to a project and start verification
+   * Add a new domain to a workspace and start verification
    */
-  public static async addDomain(projectId: string, domain: string) {
+  public static async addDomain(workspaceId: string, domain: string) {
     // Start verification process with AWS SES
     const dkimTokens = await verifyDomain(domain);
 
     // Create domain record
     const newDomain = await prisma.domain.create({
       data: {
-        projectId,
+        workspaceId,
         domain,
         verified: false,
         dkimTokens,
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
     });
 
     // Send notification about domain added
-    await NtfyService.notifyDomainAdded(domain, newDomain.project.name, projectId);
+    await NtfyService.notifyDomainAdded(domain, newDomain.workspace.name, workspaceId);
 
     return newDomain;
   }
@@ -121,7 +121,7 @@ export class DomainService {
         where: {id: domainId},
         data: {verified: true},
         include: {
-          project: {
+          workspace: {
             select: {name: true, id: true},
           },
         },
@@ -136,7 +136,7 @@ export class DomainService {
       }
 
       // Send notification about domain verified
-      await NtfyService.notifyDomainVerified(domain.domain, updatedDomain.project.name, updatedDomain.project.id);
+      await NtfyService.notifyDomainVerified(domain.domain, updatedDomain.workspace.name, updatedDomain.workspace.id);
 
       // Send email notification about domain verified
       try {
@@ -147,12 +147,12 @@ export class DomainService {
         // SETNX returns 1 if key was set (didn't exist), 0 if key already existed
         const wasSet = await redis.set(cacheKey, '1', 'EX', ttl, 'NX');
         if (wasSet) {
-          const members = await MembershipService.getMembers(updatedDomain.project.id);
+          const members = await MembershipService.getMembers(updatedDomain.workspace.id);
           const emails = members.map(m => m.email);
           if (emails.length > 0) {
             const template = React.createElement(DomainVerifiedEmail, {
-              projectName: updatedDomain.project.name,
-              projectId: updatedDomain.project.id,
+              workspaceName: updatedDomain.workspace.name,
+              workspaceId: updatedDomain.workspace.id,
               domain: domain.domain,
               dashboardUrl: DASHBOARD_URI,
               landingUrl: LANDING_URI,
@@ -168,7 +168,7 @@ export class DomainService {
         where: {id: domainId},
         data: {verified: false},
         include: {
-          project: {
+          workspace: {
             select: {name: true, id: true},
           },
         },
@@ -177,8 +177,8 @@ export class DomainService {
       // Send notification about domain verification failed
       await NtfyService.notifyDomainVerificationFailed(
         domain.domain,
-        updatedDomain.project.name,
-        updatedDomain.project.id,
+        updatedDomain.workspace.name,
+        updatedDomain.workspace.id,
       );
 
       // Send email notification about domain verification failed
@@ -194,12 +194,12 @@ export class DomainService {
         // SETNX returns 1 if key was set (didn't exist), 0 if key already existed
         const wasSet = await redis.set(cacheKey, '1', 'EX', ttl, 'NX');
         if (wasSet) {
-          const members = await MembershipService.getMembers(updatedDomain.project.id);
+          const members = await MembershipService.getMembers(updatedDomain.workspace.id);
           const emails = members.map(m => m.email);
           if (emails.length > 0) {
             const template = React.createElement(DomainUnverifiedEmail, {
-              projectName: updatedDomain.project.name,
-              projectId: updatedDomain.project.id,
+              workspaceName: updatedDomain.workspace.name,
+              workspaceId: updatedDomain.workspace.id,
               domain: domain.domain,
               dashboardUrl: DASHBOARD_URI,
               landingUrl: LANDING_URI,
@@ -221,13 +221,13 @@ export class DomainService {
   }
 
   /**
-   * Remove a domain from a project
+   * Remove a domain from a workspace
    */
   public static async removeDomain(domainId: string) {
     const domain = await prisma.domain.findUnique({
       where: {id: domainId},
       include: {
-        project: {
+        workspace: {
           select: {name: true, id: true},
         },
       },
@@ -243,7 +243,7 @@ export class DomainService {
     // Check if domain is used in any templates
     const templatesUsingDomain = await prisma.template.count({
       where: {
-        projectId: domain.projectId,
+        workspaceId: domain.workspaceId,
         from: {
           contains: `@${domainName}`,
         },
@@ -261,7 +261,7 @@ export class DomainService {
     const workflowStepsUsingDomain = await prisma.workflowStep.count({
       where: {
         workflow: {
-          projectId: domain.projectId,
+          workspaceId: domain.workspaceId,
         },
         template: {
           from: {
@@ -281,7 +281,7 @@ export class DomainService {
     // Check if domain is used in any active campaigns
     const campaignsUsingDomain = await prisma.campaign.count({
       where: {
-        projectId: domain.projectId,
+        workspaceId: domain.workspaceId,
         from: {
           contains: `@${domainName}`,
         },
@@ -300,54 +300,54 @@ export class DomainService {
 
     await prisma.domain.delete({where: {id: domainId}});
 
-    // Check if this domain is still attached to another project
+    // Check if this domain is still attached to another workspace
     const domainExistsElsewhere = await prisma.domain.findFirst({
       where: {
         domain: domainName,
       },
     });
 
-    // If domain is not used by any other project, remove it from AWS SES
+    // If domain is not used by any other workspace, remove it from AWS SES
     if (!domainExistsElsewhere) {
       try {
         await deleteIdentity(domainName);
-        signale.info(`[DOMAIN] Removed AWS SES identity for ${domainName} (no longer used by any project)`);
+        signale.info(`[DOMAIN] Removed AWS SES identity for ${domainName} (no longer used by any workspace)`);
       } catch (error) {
         // Log error but don't fail the domain removal if AWS cleanup fails
         signale.error(`[DOMAIN] Failed to remove AWS SES identity for ${domainName}:`, error);
       }
     } else {
       signale.info(
-        `[DOMAIN] Keeping AWS SES identity for ${domainName} (still used by project ${domainExistsElsewhere.projectId})`,
+        `[DOMAIN] Keeping AWS SES identity for ${domainName} (still used by workspace ${domainExistsElsewhere.workspaceId})`,
       );
     }
 
     // Send notification about domain removal
-    await NtfyService.notifyDomainRemoved(domainName, domain.project.name, domain.project.id);
+    await NtfyService.notifyDomainRemoved(domainName, domain.workspace.name, domain.workspace.id);
 
     return true;
   }
 
   /**
-   * Get verified domains for a project
+   * Get verified domains for a workspace
    */
-  public static async getVerifiedDomains(projectId: string) {
+  public static async getVerifiedDomains(workspaceId: string) {
     return prisma.domain.findMany({
       where: {
-        projectId,
+        workspaceId,
         verified: true,
       },
     });
   }
 
   /**
-   * Verify that an email domain belongs to the specified project and is verified
+   * Verify that an email domain belongs to the specified workspace and is verified
    * @param email Full email address (e.g., "hello@example.com")
-   * @param projectId Project ID to verify ownership
+   * @param workspaceId Workspace ID to verify ownership
    * @returns The verified domain object
-   * @throws HttpException if domain not found, not owned by project, or not verified
+   * @throws HttpException if domain not found, not owned by workspace, or not verified
    */
-  public static async verifyEmailDomain(email: string, projectId: string) {
+  public static async verifyEmailDomain(email: string, workspaceId: string) {
     // Extract domain from email
     const emailParts = email.split('@');
     if (emailParts.length !== 2) {
@@ -366,15 +366,15 @@ export class DomainService {
     if (!domain) {
       throw new HttpException(
         403,
-        `Domain "${domainName}" is not registered. Please add and verify this domain in your project settings.`,
+        `Domain "${domainName}" is not registered. Please add and verify this domain in your workspace settings.`,
       );
     }
 
-    // Verify domain belongs to the project
-    if (domain.projectId !== projectId) {
+    // Verify domain belongs to the workspace
+    if (domain.workspaceId !== workspaceId) {
       throw new HttpException(
         403,
-        `Domain "${domainName}" belongs to a different project. You cannot use this domain.`,
+        `Domain "${domainName}" belongs to a different workspace. You cannot use this domain.`,
       );
     }
 
@@ -398,12 +398,12 @@ export class DomainService {
   }
 
   /**
-   * Check whether the root domain of `domain` is owned by a disabled project.
+   * Check whether the root domain of `domain` is owned by a disabled workspace.
    * Prevents subdomains from being added when the parent domain is flagged.
    */
   public static async checkSubdomainOfDisabledRoot(
     domain: string,
-  ): Promise<{blocked: boolean; projectName?: string; projectId?: string}> {
+  ): Promise<{blocked: boolean; workspaceName?: string; workspaceId?: string}> {
     const root = this.rootDomain(domain);
 
     // Only relevant when the submitted domain is actually a subdomain
@@ -414,17 +414,17 @@ export class DomainService {
     const rootDomainRecord = await prisma.domain.findFirst({
       where: {domain: root},
       include: {
-        project: {
+        workspace: {
           select: {id: true, name: true, disabled: true},
         },
       },
     });
 
-    if (rootDomainRecord?.project.disabled) {
+    if (rootDomainRecord?.workspace.disabled) {
       return {
         blocked: true,
-        projectName: rootDomainRecord.project.name,
-        projectId: rootDomainRecord.project.id,
+        workspaceName: rootDomainRecord.workspace.name,
+        workspaceId: rootDomainRecord.workspace.id,
       };
     }
 
@@ -432,8 +432,8 @@ export class DomainService {
   }
 
   /**
-   * Check if a domain is already linked to another project
-   * Used when adding a new domain to verify if the user has access to the existing project
+   * Check if a domain is already linked to another workspace
+   * Used when adding a new domain to verify if the user has access to the existing workspace
    * @param domain Domain name to check
    * @param userId User ID to check membership
    * @returns Object with exists flag and membership info
@@ -442,7 +442,7 @@ export class DomainService {
     const existingDomain = await prisma.domain.findFirst({
       where: {domain},
       include: {
-        project: {
+        workspace: {
           select: {
             id: true,
             name: true,
@@ -460,9 +460,9 @@ export class DomainService {
     if (userId) {
       const membership = await prisma.membership.findUnique({
         where: {
-          userId_projectId: {
+          userId_workspaceId: {
             userId,
-            projectId: existingDomain.project.id,
+            workspaceId: existingDomain.workspace.id,
           },
         },
       });
@@ -472,8 +472,8 @@ export class DomainService {
 
     return {
       exists: true,
-      projectId: existingDomain.project.id,
-      projectName: existingDomain.project.name,
+      workspaceId: existingDomain.workspace.id,
+      workspaceName: existingDomain.workspace.name,
       isMember,
     };
   }

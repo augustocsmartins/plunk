@@ -2,7 +2,7 @@
  * Current user (account) types
  */
 
-import type {AuthMethod, Project, Role} from '@plunk/db';
+import type {AuthMethod, Workspace, Role} from '@plunk/db';
 
 /**
  * The authenticated user's own account, as returned by GET /users/@me.
@@ -27,7 +27,7 @@ export interface AccountUser {
 }
 
 /**
- * A project the current user belongs to, with their role in it.
- * Returned by GET /users/@me/projects.
+ * A workspace the current user belongs to, with their role in it.
+ * Returned by GET /users/@me/workspaces.
  */
-export type ProjectWithRole = Project & {role: Role};
+export type WorkspaceWithRole = Workspace & {role: Role};

@@ -10,24 +10,24 @@ import {WorkflowExecutionService} from '../WorkflowExecutionService';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
 describe('WorkflowExecutionService', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   describe('processTimeout', () => {
     it('should timeout a WAIT_FOR_EVENT step when event does not arrive', async () => {
       // Create workflow with WAIT_FOR_EVENT step
-      const _template = await factories.createTemplate({projectId});
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const _template = await factories.createTemplate({workspaceId});
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.WAIT_FOR_EVENT, timeout: 3600}, // 1 hour timeout
         {type: WorkflowStepType.SEND_EMAIL, templateId: _template.id},
       ]);
 
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       // Create step execution in WAITING state
@@ -53,12 +53,12 @@ describe('WorkflowExecutionService', () => {
     });
 
     it('should not timeout if event arrives before timeout', async () => {
-      await factories.createTemplate({projectId});
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      await factories.createTemplate({workspaceId});
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.WAIT_FOR_EVENT, timeout: 3600},
       ]);
 
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       const stepExecution = await prisma.workflowStepExecution.create({
@@ -93,15 +93,15 @@ describe('WorkflowExecutionService', () => {
 
   describe('workflow execution status', () => {
     it('should track workflow execution from start to completion', async () => {
-      const template = await factories.createTemplate({projectId});
-      const workflow = await factories.createWorkflow({projectId, enabled: true});
+      const template = await factories.createTemplate({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId, enabled: true});
       await factories.createWorkflowStep({
         workflowId: workflow.id,
         type: WorkflowStepType.SEND_EMAIL,
         templateId: template.id,
       });
 
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id, {
         status: WorkflowExecutionStatus.RUNNING,
@@ -130,14 +130,14 @@ describe('WorkflowExecutionService', () => {
 
   describe('step execution tracking', () => {
     it('should track individual step executions', async () => {
-      const template = await factories.createTemplate({projectId});
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const template = await factories.createTemplate({workspaceId});
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id},
         {type: WorkflowStepType.DELAY, delay: 3600},
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id},
       ]);
 
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       // Execute first step
@@ -172,16 +172,16 @@ describe('WorkflowExecutionService', () => {
   describe('Workflow + Subscription Status', () => {
     it('should skip marketing workflow emails for unsubscribed contacts', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: false, // Unsubscribed
       });
 
       const marketingTemplate = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: TemplateType.MARKETING,
       });
 
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.SEND_EMAIL, templateId: marketingTemplate.id},
       ]);
 
@@ -225,16 +225,16 @@ describe('WorkflowExecutionService', () => {
 
     it('should send transactional workflow emails to unsubscribed contacts', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: false, // Unsubscribed
       });
 
       const transactionalTemplate = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: TemplateType.TRANSACTIONAL,
       });
 
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.SEND_EMAIL, templateId: transactionalTemplate.id},
       ]);
 
@@ -256,16 +256,16 @@ describe('WorkflowExecutionService', () => {
 
     it('should handle contact unsubscribing mid-workflow', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true, // Initially subscribed
       });
 
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: TemplateType.MARKETING,
       });
 
-      const {workflow, steps} = await factories.createWorkflowWithSteps(projectId, [
+      const {workflow, steps} = await factories.createWorkflowWithSteps(workspaceId, [
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id},
         {type: WorkflowStepType.DELAY, delay: 3600},
         {type: WorkflowStepType.SEND_EMAIL, templateId: template.id}, // Should be skipped
@@ -308,10 +308,10 @@ describe('WorkflowExecutionService', () => {
 
   describe('Workflow Trigger Conditions', () => {
     it('should not trigger disabled workflows', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: false, // Disabled
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'test.event'},
@@ -326,10 +326,10 @@ describe('WorkflowExecutionService', () => {
     });
 
     it('should respect allowReentry setting', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: false, // Do not allow reentry
         triggerType: WorkflowTriggerType.EVENT,
@@ -355,10 +355,10 @@ describe('WorkflowExecutionService', () => {
     });
 
     it('should allow reentry when allowReentry is true', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: true, // Allow reentry
       });

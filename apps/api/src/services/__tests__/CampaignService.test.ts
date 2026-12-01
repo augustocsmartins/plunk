@@ -14,17 +14,17 @@ vi.mock('../../app/constants.js', async () => {
 });
 
 describe('CampaignService', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   describe('create', () => {
     it('should create a campaign with ALL audience type', async () => {
-      const campaign = await CampaignService.create(projectId, {
+      const campaign = await CampaignService.create(workspaceId, {
         name: 'Test Campaign',
         subject: 'Test Subject',
         body: '<p>Test Body</p>',
@@ -39,9 +39,9 @@ describe('CampaignService', () => {
     });
 
     it('should create a campaign with SEGMENT audience type', async () => {
-      const segment = await factories.createSegment(projectId, {name: 'VIP Users'});
+      const segment = await factories.createSegment(workspaceId, {name: 'VIP Users'});
 
-      const campaign = await CampaignService.create(projectId, {
+      const campaign = await CampaignService.create(workspaceId, {
         name: 'VIP Campaign',
         subject: 'Exclusive Offer',
         body: '<p>For VIP users only</p>',
@@ -55,7 +55,7 @@ describe('CampaignService', () => {
 
     it('should throw error when creating SEGMENT campaign without segmentId', async () => {
       await expect(
-        CampaignService.create(projectId, {
+        CampaignService.create(workspaceId, {
           name: 'Invalid Campaign',
           subject: 'Test',
           body: '<p>Test</p>',
@@ -67,7 +67,7 @@ describe('CampaignService', () => {
 
     it('should throw error when segment does not exist', async () => {
       await expect(
-        CampaignService.create(projectId, {
+        CampaignService.create(workspaceId, {
           name: 'Invalid Campaign',
           subject: 'Test',
           body: '<p>Test</p>',
@@ -82,12 +82,12 @@ describe('CampaignService', () => {
   describe('update', () => {
     it('should update a draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         name: 'Original Name',
         status: CampaignStatus.DRAFT,
       });
 
-      const updated = await CampaignService.update(projectId, campaign.id, {
+      const updated = await CampaignService.update(workspaceId, campaign.id, {
         name: 'Updated Name',
         subject: 'Updated Subject',
       });
@@ -97,23 +97,23 @@ describe('CampaignService', () => {
     });
 
     it('should set and clear the tracking override', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
       expect(campaign.tracking).toBeNull();
 
-      const off = await CampaignService.update(projectId, campaign.id, {tracking: false});
+      const off = await CampaignService.update(workspaceId, campaign.id, {tracking: false});
       expect(off.tracking).toBe(false);
 
-      const cleared = await CampaignService.update(projectId, campaign.id, {tracking: null});
+      const cleared = await CampaignService.update(workspaceId, campaign.id, {tracking: null});
       expect(cleared.tracking).toBeNull();
     });
 
     it('should throw error when updating non-draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SENT,
       });
 
-      await expect(CampaignService.update(projectId, campaign.id, {name: 'New Name'})).rejects.toThrow(
+      await expect(CampaignService.update(workspaceId, campaign.id, {name: 'New Name'})).rejects.toThrow(
         'Cannot update campaign that is sending or has been sent',
       );
     });
@@ -122,11 +122,11 @@ describe('CampaignService', () => {
   describe('delete', () => {
     it('should delete a draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
       });
 
-      await CampaignService.delete(projectId, campaign.id);
+      await CampaignService.delete(workspaceId, campaign.id);
 
       const deleted = await prisma.campaign.findUnique({where: {id: campaign.id}});
       expect(deleted).toBeNull();
@@ -134,33 +134,33 @@ describe('CampaignService', () => {
 
     it('should not delete a non-draft campaign', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SENT,
       });
 
-      await expect(CampaignService.delete(projectId, campaign.id)).rejects.toThrow('Can only delete draft campaigns');
+      await expect(CampaignService.delete(workspaceId, campaign.id)).rejects.toThrow('Can only delete draft campaigns');
     });
   });
 
   describe('bulkUpdate (delete)', () => {
-    it('should bulk-delete multiple draft campaigns in this project', async () => {
-      const a = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      const b = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      const c = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
+    it('should bulk-delete multiple draft campaigns in this workspace', async () => {
+      const a = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      const b = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      const c = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
 
-      const result = await CampaignService.bulkUpdate(projectId, {
+      const result = await CampaignService.bulkUpdate(workspaceId, {
         ids: [a.id, b.id, c.id],
         delete: true,
       });
 
       expect(result.deleted).toBe(3);
-      expect(await prisma.campaign.count({where: {projectId}})).toBe(0);
+      expect(await prisma.campaign.count({where: {workspaceId}})).toBe(0);
     });
 
     it('should dedup repeated ids so the deleted count is not inflated', async () => {
-      const a = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
+      const a = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
 
-      const result = await CampaignService.bulkUpdate(projectId, {
+      const result = await CampaignService.bulkUpdate(workspaceId, {
         ids: [a.id, a.id, a.id],
         delete: true,
       });
@@ -170,36 +170,36 @@ describe('CampaignService', () => {
     });
 
     it('should throw 404 (and delete nothing) when any id does not exist', async () => {
-      const a = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
+      const a = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
 
       await expect(
-        CampaignService.bulkUpdate(projectId, {ids: [a.id, '00000000-0000-0000-0000-000000000000'], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        CampaignService.bulkUpdate(workspaceId, {ids: [a.id, '00000000-0000-0000-0000-000000000000'], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
       // Nothing deleted — the whole operation rolled back.
       expect(await prisma.campaign.findUnique({where: {id: a.id}})).not.toBeNull();
     });
 
-    it('should throw 404 (and delete nothing) when an id belongs to another project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const mine = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      const foreign = await factories.createCampaign({projectId: otherProject.id, status: CampaignStatus.DRAFT});
+    it('should throw 404 (and delete nothing) when an id belongs to another workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const mine = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      const foreign = await factories.createCampaign({workspaceId: otherWorkspace.id, status: CampaignStatus.DRAFT});
 
       await expect(
-        CampaignService.bulkUpdate(projectId, {ids: [mine.id, foreign.id], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        CampaignService.bulkUpdate(workspaceId, {ids: [mine.id, foreign.id], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
-      // Both survive — atomic rollback, no cross-project leak.
+      // Both survive — atomic rollback, no cross-workspace leak.
       expect(await prisma.campaign.findUnique({where: {id: mine.id}})).not.toBeNull();
       expect(await prisma.campaign.findUnique({where: {id: foreign.id}})).not.toBeNull();
     });
 
     it('should throw 400 (and delete nothing) when any selected campaign is not a draft', async () => {
-      const draft = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      const sent = await factories.createCampaign({projectId, status: CampaignStatus.SENT});
+      const draft = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      const sent = await factories.createCampaign({workspaceId, status: CampaignStatus.SENT});
 
       await expect(
-        CampaignService.bulkUpdate(projectId, {ids: [draft.id, sent.id], delete: true}),
+        CampaignService.bulkUpdate(workspaceId, {ids: [draft.id, sent.id], delete: true}),
       ).rejects.toThrow(/can only delete draft campaigns/i);
 
       // Partial delete must be impossible — the draft must survive too.
@@ -208,9 +208,9 @@ describe('CampaignService', () => {
     });
 
     it('should return {updated: 0} when delete flag is omitted (forward-compat no-op)', async () => {
-      const a = await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
+      const a = await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
 
-      const result = await CampaignService.bulkUpdate(projectId, {ids: [a.id]});
+      const result = await CampaignService.bulkUpdate(workspaceId, {ids: [a.id]});
 
       expect(result).toEqual({updated: 0});
       // No-op: the campaign is untouched.
@@ -221,12 +221,12 @@ describe('CampaignService', () => {
   describe('duplicate', () => {
     it('should duplicate a campaign with (Copy) suffix', async () => {
       const original = await factories.createCampaign({
-        projectId,
+        workspaceId,
         name: 'Original Campaign',
         tracking: false,
       });
 
-      const duplicate = await CampaignService.duplicate(projectId, original.id);
+      const duplicate = await CampaignService.duplicate(workspaceId, original.id);
 
       expect(duplicate.name).toBe('Original Campaign (Copy)');
       expect(duplicate.tracking).toBe(false);
@@ -241,7 +241,7 @@ describe('CampaignService', () => {
     it('should list campaigns with pagination', async () => {
       // Create 25 campaigns using bulk insert to avoid memory issues
       const campaignData = Array.from({length: 25}, (_, i) => ({
-        projectId,
+        workspaceId,
         name: `Campaign ${i}`,
         subject: 'Test Subject',
         body: '<p>Test Body</p>',
@@ -251,7 +251,7 @@ describe('CampaignService', () => {
 
       await prisma.campaign.createMany({data: campaignData});
 
-      const result = await CampaignService.list(projectId, {page: 1, pageSize: 10});
+      const result = await CampaignService.list(workspaceId, {page: 1, pageSize: 10});
 
       expect(result.data).toHaveLength(10);
       expect(result.total).toBe(25);
@@ -260,11 +260,11 @@ describe('CampaignService', () => {
     });
 
     it('should filter campaigns by status', async () => {
-      await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      await factories.createCampaign({projectId, status: CampaignStatus.DRAFT});
-      await factories.createCampaign({projectId, status: CampaignStatus.SENT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.DRAFT});
+      await factories.createCampaign({workspaceId, status: CampaignStatus.SENT});
 
-      const result = await CampaignService.list(projectId, {status: CampaignStatus.DRAFT});
+      const result = await CampaignService.list(workspaceId, {status: CampaignStatus.DRAFT});
 
       expect(result.data).toHaveLength(2);
       expect(result.data.every(c => c.status === CampaignStatus.DRAFT)).toBe(true);
@@ -273,27 +273,27 @@ describe('CampaignService', () => {
 
   describe('get', () => {
     it('should get a campaign by id', async () => {
-      const campaign = await factories.createCampaign({projectId, name: 'Test Campaign'});
+      const campaign = await factories.createCampaign({workspaceId, name: 'Test Campaign'});
 
-      const retrieved = await CampaignService.get(projectId, campaign.id);
+      const retrieved = await CampaignService.get(workspaceId, campaign.id);
 
       expect(retrieved.id).toBe(campaign.id);
       expect(retrieved.name).toBe('Test Campaign');
     });
 
     it('should throw error when campaign does not exist', async () => {
-      await expect(CampaignService.get(projectId, 'non-existent-id')).rejects.toThrow('Campaign not found');
+      await expect(CampaignService.get(workspaceId, 'non-existent-id')).rejects.toThrow('Campaign not found');
     });
   });
 
   describe('Campaign + Segment Integration', () => {
     it('should create campaign targeting a segment', async () => {
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         name: 'VIP Users',
         filters: [{field: 'data.vip', operator: 'equals', value: true}],
       });
 
-      const campaign = await CampaignService.create(projectId, {
+      const campaign = await CampaignService.create(workspaceId, {
         name: 'VIP Campaign',
         subject: 'Exclusive Offer',
         body: '<p>For VIP users only</p>',
@@ -309,28 +309,28 @@ describe('CampaignService', () => {
     it('should only send to contacts matching segment criteria', async () => {
       // Create contacts - some match segment, some don't
       const vipContact1 = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {vip: true},
       });
       const vipContact2 = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {vip: true},
       });
       const regularContact = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {vip: false},
       });
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         name: 'VIP Users',
         filters: [{field: 'data.vip', operator: 'equals', value: true}],
       });
 
       const _campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         audienceType: CampaignAudienceType.SEGMENT,
         segmentId: segment.id,
       });
@@ -338,7 +338,7 @@ describe('CampaignService', () => {
       // In a real scenario, the campaign processor would create emails
       // For this test, we manually check which contacts match the segment filters
       const allContacts = await prisma.contact.findMany({
-        where: {projectId},
+        where: {workspaceId},
       });
       const contacts = allContacts.filter(c => (c.data as Record<string, unknown>)?.vip === true);
 
@@ -352,18 +352,18 @@ describe('CampaignService', () => {
 
     it('should exclude unsubscribed contacts from segment campaigns', async () => {
       const subscribedVip = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: true,
         data: {vip: true},
       });
       const _unsubscribedVip = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: false,
         data: {vip: true},
       });
 
       // Segment that requires BOTH vip AND subscribed
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         name: 'Subscribed VIP Users',
         filters: [
           {field: 'data.vip', operator: 'equals', value: true},
@@ -372,14 +372,14 @@ describe('CampaignService', () => {
       });
 
       const _campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         audienceType: CampaignAudienceType.SEGMENT,
         segmentId: segment.id,
       });
 
       // Verify only subscribed VIP is targeted
       const allContacts = await prisma.contact.findMany({
-        where: {projectId},
+        where: {workspaceId},
       });
       const matching = allContacts.filter(
         c => (c.data as Record<string, unknown>)?.vip === true && c.subscribed === true,
@@ -391,12 +391,12 @@ describe('CampaignService', () => {
 
     it('should handle campaigns for ALL audience type', async () => {
       // Create mix of contacts
-      await factories.createContact({projectId, subscribed: true});
-      await factories.createContact({projectId, subscribed: true});
-      await factories.createContact({projectId, subscribed: false}); // Should be excluded
+      await factories.createContact({workspaceId, subscribed: true});
+      await factories.createContact({workspaceId, subscribed: true});
+      await factories.createContact({workspaceId, subscribed: false}); // Should be excluded
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         audienceType: CampaignAudienceType.ALL,
       });
 
@@ -405,7 +405,7 @@ describe('CampaignService', () => {
 
       // Verify ALL campaigns should target subscribed contacts only
       const subscribedContacts = await prisma.contact.findMany({
-        where: {projectId, subscribed: true},
+        where: {workspaceId, subscribed: true},
       });
 
       expect(subscribedContacts).toHaveLength(2);
@@ -417,7 +417,7 @@ describe('CampaignService', () => {
       // Create 5 contacts matching segment
       for (let i = 0; i < 5; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           data: {plan: 'pro'},
         });
@@ -426,25 +426,25 @@ describe('CampaignService', () => {
       // Create 3 contacts not matching
       for (let i = 0; i < 3; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           data: {plan: 'free'},
         });
       }
 
-      const segment = await factories.createSegment(projectId, {
+      const segment = await factories.createSegment(workspaceId, {
         filters: [{field: 'data.plan', operator: 'equals', value: 'pro'}],
       });
 
       await factories.createCampaign({
-        projectId,
+        workspaceId,
         audienceType: CampaignAudienceType.SEGMENT,
         segmentId: segment.id,
       });
 
       const matching = await prisma.contact.count({
         where: {
-          projectId,
+          workspaceId,
           data: {
             path: ['plan'],
             equals: 'pro',
@@ -458,39 +458,39 @@ describe('CampaignService', () => {
 
   describe('send', () => {
     it('should throw error when campaign has no recipients', async () => {
-      // Create campaign with no contacts in project
+      // Create campaign with no contacts in workspace
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
       });
 
-      await expect(CampaignService.send(projectId, campaign.id)).rejects.toThrow('Campaign has no recipients');
+      await expect(CampaignService.send(workspaceId, campaign.id)).rejects.toThrow('Campaign has no recipients');
     });
 
     it('should send campaign successfully when recipients are under billing limit', async () => {
       // Set billing limit for campaigns
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: 100},
       });
 
       // Create 5 subscribed contacts
       for (let i = 0; i < 5; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       // Create campaign targeting all contacts
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
 
       // Should send successfully (5 recipients < 100 limit)
-      const sentCampaign = await CampaignService.send(projectId, campaign.id);
+      const sentCampaign = await CampaignService.send(workspaceId, campaign.id);
 
       expect(sentCampaign.status).toBe(CampaignStatus.SENDING);
       expect(sentCampaign.totalRecipients).toBe(5);
@@ -498,16 +498,16 @@ describe('CampaignService', () => {
 
     it('should throw 403 error when campaign would exceed billing limit', async () => {
       // Set billing limit for campaigns to 10
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: 10},
       });
 
       // Create 5 existing campaign emails (usage = 5)
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       for (let i = 0; i < 5; i++) {
         await factories.createEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           sourceType: 'CAMPAIGN',
         });
@@ -516,33 +516,33 @@ describe('CampaignService', () => {
       // Create campaign with 10 subscribed contacts (would result in 15 total)
       for (let i = 0; i < 10; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
 
       // Should throw error because 5 + 11 = 16 > 10 limit (11 contacts: 1 from email creation + 10 new)
-      await expect(CampaignService.send(projectId, campaign.id)).rejects.toThrow(/exceed billing limit/i);
+      await expect(CampaignService.send(workspaceId, campaign.id)).rejects.toThrow(/exceed billing limit/i);
     });
 
     it('should throw 403 error when scheduled campaign would exceed billing limit', async () => {
       // Set billing limit for campaigns to 20
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: 20},
       });
 
       // Create 15 existing campaign emails
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       for (let i = 0; i < 15; i++) {
         await factories.createEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           sourceType: 'CAMPAIGN',
         });
@@ -551,13 +551,13 @@ describe('CampaignService', () => {
       // Create campaign with 10 subscribed contacts (would result in 25 total)
       for (let i = 0; i < 10; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
@@ -565,34 +565,34 @@ describe('CampaignService', () => {
       const scheduledFor = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
 
       // Should throw error when scheduling because 15 + 10 = 25 > 20 limit
-      await expect(CampaignService.send(projectId, campaign.id, scheduledFor)).rejects.toThrow(
+      await expect(CampaignService.send(workspaceId, campaign.id, scheduledFor)).rejects.toThrow(
         /Cannot schedule campaign.*exceed billing limit/i,
       );
     });
 
     it('should send campaign successfully when billing limit is null (unlimited)', async () => {
       // Set billing limit to null (unlimited)
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: null},
       });
 
       // Create 1000 subscribed contacts
       for (let i = 0; i < 1000; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
 
       // Should send successfully (no limit)
-      const sentCampaign = await CampaignService.send(projectId, campaign.id);
+      const sentCampaign = await CampaignService.send(workspaceId, campaign.id);
 
       expect(sentCampaign.status).toBe(CampaignStatus.SENDING);
       expect(sentCampaign.totalRecipients).toBe(1000);
@@ -600,16 +600,16 @@ describe('CampaignService', () => {
 
     it('should allow campaign that exactly reaches billing limit', async () => {
       // Set billing limit for campaigns to 10
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: 10},
       });
 
       // Create 5 existing campaign emails
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       for (let i = 0; i < 5; i++) {
         await factories.createEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           sourceType: 'CAMPAIGN',
         });
@@ -618,19 +618,19 @@ describe('CampaignService', () => {
       // Create 4 more subscribed contacts (total of 5 with the one above: 1 + 4 = 5)
       for (let i = 0; i < 4; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
 
       // Should send successfully because 5 + 5 = 10 (exactly at limit)
-      const sentCampaign = await CampaignService.send(projectId, campaign.id);
+      const sentCampaign = await CampaignService.send(workspaceId, campaign.id);
 
       expect(sentCampaign.status).toBe(CampaignStatus.SENDING);
       expect(sentCampaign.totalRecipients).toBe(5);
@@ -638,32 +638,32 @@ describe('CampaignService', () => {
 
     it('should throw error when campaign has already been sent', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SENT,
       });
 
-      await expect(CampaignService.send(projectId, campaign.id)).rejects.toThrow(
+      await expect(CampaignService.send(workspaceId, campaign.id)).rejects.toThrow(
         'Campaign has already been sent or is currently sending',
       );
     });
 
     it('should schedule campaign successfully when recipients are under billing limit', async () => {
       // Set billing limit for campaigns
-      await prisma.project.update({
-        where: {id: projectId},
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {billingLimitCampaigns: 50},
       });
 
       // Create 10 subscribed contacts
       for (let i = 0; i < 10; i++) {
         await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.DRAFT,
         audienceType: CampaignAudienceType.ALL,
       });
@@ -671,7 +671,7 @@ describe('CampaignService', () => {
       const scheduledFor = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
 
       // Should schedule successfully (10 recipients < 50 limit)
-      const scheduledCampaign = await CampaignService.send(projectId, campaign.id, scheduledFor);
+      const scheduledCampaign = await CampaignService.send(workspaceId, campaign.id, scheduledFor);
 
       expect(scheduledCampaign.status).toBe(CampaignStatus.SCHEDULED);
       expect(scheduledCampaign.scheduledFor).toEqual(scheduledFor);
@@ -686,11 +686,11 @@ describe('CampaignService', () => {
     /** Create a SENDING campaign plus contacts, then run the first batch. */
     async function sendBatch({subject, body}: {subject: string; body: string}, contacts: Record<string, unknown>[]) {
       for (const data of contacts) {
-        await factories.createContact({projectId, subscribed: true, data});
+        await factories.createContact({workspaceId, subscribed: true, data});
       }
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         subject,
         body,
         status: CampaignStatus.SENDING,

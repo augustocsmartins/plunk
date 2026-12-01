@@ -203,11 +203,11 @@ function DnsRecordGroupSection({
 }
 
 interface DomainsSettingsProps {
-  projectId: string;
+  workspaceId: string;
 }
 
-export function DomainsSettings({projectId}: DomainsSettingsProps) {
-  const {domains, mutate: mutateDomains, isLoading} = useDomains(projectId);
+export function DomainsSettings({workspaceId}: DomainsSettingsProps) {
+  const {domains, mutate: mutateDomains, isLoading} = useDomains(workspaceId);
   const {addDomain} = useAddDomain();
   const {checkVerification} = useCheckDomainVerification();
   const {removeDomain} = useRemoveDomain();
@@ -228,7 +228,7 @@ export function DomainsSettings({projectId}: DomainsSettingsProps) {
   const [expandedDomains, setExpandedDomains] = useState<{[key: string]: boolean}>({});
 
   const form = useForm<{domain: string}>({
-    resolver: zodResolver(DomainSchemas.create.omit({projectId: true})),
+    resolver: zodResolver(DomainSchemas.create.omit({workspaceId: true})),
     defaultValues: {
       domain: '',
     },
@@ -301,7 +301,7 @@ export function DomainsSettings({projectId}: DomainsSettingsProps) {
   const onSubmit = async (values: {domain: string}) => {
     try {
       setErrorMessage(null);
-      const newDomain = await addDomain(projectId, values.domain);
+      const newDomain = await addDomain(workspaceId, values.domain);
 
       // Store DKIM tokens for display
       if (newDomain.dkimTokens) {

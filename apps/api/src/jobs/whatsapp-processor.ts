@@ -22,7 +22,7 @@ export function createWhatsAppWorker(): Worker {
     {
       connection: whatsappQueue.opts.connection,
       concurrency: 2,
-      // Paced across every project: bursts of identical messages get numbers flagged as spam
+      // Paced across every workspace: bursts of identical messages get numbers flagged as spam
       limiter: {
         max: Math.max(1, WHATSAPP_RATE_LIMIT_PER_MINUTE),
         duration: 60_000,

@@ -13,15 +13,15 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('ContactService - snoozing', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   const createContact = (email: string, subscribed = true) =>
-    factories.createContact({projectId, email, subscribed});
+    factories.createContact({workspaceId, email, subscribed});
 
   describe('snoozing a contact', () => {
     it('unsubscribes the contact and records when they come back', async () => {
@@ -126,7 +126,7 @@ describe('ContactService - snoozing', () => {
       const contact = await createContact('patch@example.com');
       await ContactService.snooze(contact.id, '1_year');
 
-      const updated = await ContactService.update(projectId, contact.id, {subscribed: false});
+      const updated = await ContactService.update(workspaceId, contact.id, {subscribed: false});
 
       expect(updated.snoozedUntil).toBeNull();
     });
@@ -135,7 +135,7 @@ describe('ContactService - snoozing', () => {
       const contact = await createContact('upsert@example.com');
       await ContactService.snooze(contact.id, '1_year');
 
-      const upserted = await ContactService.upsert(projectId, 'upsert@example.com', {}, false);
+      const upserted = await ContactService.upsert(workspaceId, 'upsert@example.com', {}, false);
 
       expect(upserted.snoozedUntil).toBeNull();
     });
@@ -145,7 +145,7 @@ describe('ContactService - snoozing', () => {
       const snoozed = await ContactService.snooze(contact.id, '1_year');
 
       // Editing custom fields is not a subscription decision and must not cancel a snooze.
-      const updated = await ContactService.update(projectId, contact.id, {data: {plan: 'pro'}});
+      const updated = await ContactService.update(workspaceId, contact.id, {data: {plan: 'pro'}});
 
       expect(updated.snoozedUntil?.toISOString()).toBe(snoozed.snoozedUntil!.toISOString());
     });
@@ -154,7 +154,7 @@ describe('ContactService - snoozing', () => {
       const contact = await createContact('bulksub@example.com');
       await ContactService.snooze(contact.id, '1_year');
 
-      await ContactService.bulkSubscribe(projectId, [contact.id]);
+      await ContactService.bulkSubscribe(workspaceId, [contact.id]);
 
       const after = await prisma.contact.findUnique({where: {id: contact.id}});
       expect(after!.subscribed).toBe(true);
@@ -167,7 +167,7 @@ describe('ContactService - snoozing', () => {
 
       // The contact is already `subscribed = false`, so it is reported as unchanged -- but an
       // operator who bulk-unsubscribes has still made a decision the sweep must not undo.
-      const result = await ContactService.bulkUnsubscribe(projectId, [contact.id]);
+      const result = await ContactService.bulkUnsubscribe(workspaceId, [contact.id]);
 
       const after = await prisma.contact.findUnique({where: {id: contact.id}});
       expect(after!.subscribed).toBe(false);
@@ -194,7 +194,7 @@ describe('ContactService - snoozing', () => {
     });
 
     const emailsFor = async (status: 'subscribed' | 'snoozed' | 'unsubscribed') => {
-      const page = await ContactService.list(projectId, 50, undefined, undefined, {status});
+      const page = await ContactService.list(workspaceId, 50, undefined, undefined, {status});
       return page.data.map(c => c.email).sort();
     };
 
@@ -206,7 +206,7 @@ describe('ContactService - snoozing', () => {
 
     it('builds the same buckets for the shared filter the bulk actions use', async () => {
       const emailsWhere = async (status: 'subscribed' | 'snoozed' | 'unsubscribed') => {
-        const contacts = await prisma.contact.findMany({where: ContactService.buildFilterWhere(projectId, {status})});
+        const contacts = await prisma.contact.findMany({where: ContactService.buildFilterWhere(workspaceId, {status})});
         return contacts.map(c => c.email).sort();
       };
 
@@ -216,7 +216,7 @@ describe('ContactService - snoozing', () => {
     });
 
     it('still honours the legacy subscribed=false filter, which spans both opt-out states', async () => {
-      const page = await ContactService.list(projectId, 50, undefined, undefined, {subscribed: false});
+      const page = await ContactService.list(workspaceId, 50, undefined, undefined, {subscribed: false});
 
       expect(page.data.map(c => c.email).sort()).toEqual(['left@example.com', 'sleeping@example.com']);
     });

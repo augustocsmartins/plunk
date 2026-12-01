@@ -45,37 +45,37 @@ interface StatisticsTarget {
 const INDEXES: BackgroundIndex[] = [
   {
     // Contact list: ORDER BY createdAt DESC, id DESC LIMIT n as an ordered walk instead of
-    // sorting every contact in the project. Only the default descending sort is covered,
+    // sorting every contact in the workspace. Only the default descending sort is covered,
     // since the id tiebreaker is always descending.
-    name: 'contacts_projectId_createdAt_id_idx',
-    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "contacts_projectId_createdAt_id_idx" ON "contacts"("projectId", "createdAt" DESC, "id" DESC)`,
+    name: 'contacts_workspaceId_createdAt_id_idx',
+    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "contacts_workspaceId_createdAt_id_idx" ON "contacts"("workspaceId", "createdAt" DESC, "id" DESC)`,
   },
   {
     // Contact search: email ILIKE '%term%', which no btree can serve. Needed alongside the
     // index above: with only the ordered walk, a term with few or no matches walks the
-    // whole project looking for rows that do not exist. Trigram indexes serve ILIKE as
+    // whole workspace looking for rows that do not exist. Trigram indexes serve ILIKE as
     // well as LIKE, so search stays case-insensitive.
     name: 'contacts_email_trgm_idx',
     sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "contacts_email_trgm_idx" ON "contacts" USING GIN ("email" gin_trgm_ops)`,
     extension: 'pg_trgm',
   },
   {
-    // Dashboard and analytics event counts per project over a createdAt range.
-    name: 'events_projectId_createdAt_idx',
-    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "events_projectId_createdAt_idx" ON "events"("projectId", "createdAt")`,
+    // Dashboard and analytics event counts per workspace over a createdAt range.
+    name: 'events_workspaceId_createdAt_idx',
+    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "events_workspaceId_createdAt_idx" ON "events"("workspaceId", "createdAt")`,
   },
   {
-    // Activity feed: a project's own events, newest first. Plunk writes an email.* event for
-    // every delivery, open and click, so on a sending project those are nearly every row,
-    // and the plain (projectId, createdAt) walk reads through all of them to fill a page.
+    // Activity feed: a workspace's own events, newest first. Plunk writes an email.* event for
+    // every delivery, open and click, so on a sending workspace those are nearly every row,
+    // and the plain (workspaceId, createdAt) walk reads through all of them to fill a page.
     // The predicate must match ActivityService.fetchRecentCustomEventIds character for
     // character, or the planner will not use this index.
-    name: 'events_projectId_createdAt_custom_idx',
-    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "events_projectId_createdAt_custom_idx" ON "events"("projectId", "createdAt" DESC) WHERE "name" NOT LIKE 'email.%'`,
+    name: 'events_workspaceId_createdAt_custom_idx',
+    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "events_workspaceId_createdAt_custom_idx" ON "events"("workspaceId", "createdAt" DESC) WHERE "name" NOT LIKE 'email.%'`,
   },
   {
     // Activity feed: each workflow's newest executions as an ordered walk, merged across a
-    // project's workflows. Without it the feed loads every execution the project ever had.
+    // workspace's workflows. Without it the feed loads every execution the workspace ever had.
     name: 'workflow_executions_workflowId_startedAt_idx',
     sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "workflow_executions_workflowId_startedAt_idx" ON "workflow_executions"("workflowId", "startedAt" DESC)`,
   },
@@ -97,22 +97,22 @@ const INDEXES: BackgroundIndex[] = [
     sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "emails_scheduledFor_scheduled_idx" ON "emails"("scheduledFor") WHERE "status" = 'SCHEDULED'`,
   },
   {
-    // Failed emails per project over a createdAt range, for the global analytics. status is
+    // Failed emails per workspace over a createdAt range, for the global analytics. status is
     // not in the stats index, and without this the planner reads every FAILED email of the
     // instance through the status index, a set that only grows. Partial, so it holds only
     // the failures, a tiny slice of the table. The predicate must match `status = 'FAILED'`.
-    name: 'emails_projectId_createdAt_failed_idx',
-    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "emails_projectId_createdAt_failed_idx" ON "emails"("projectId", "createdAt") WHERE "status" = 'FAILED'`,
+    name: 'emails_workspaceId_createdAt_failed_idx',
+    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "emails_workspaceId_createdAt_failed_idx" ON "emails"("workspaceId", "createdAt") WHERE "status" = 'FAILED'`,
   },
   {
-    // Dashboard and analytics stats: per-project counts over a createdAt range. INCLUDE
+    // Dashboard and analytics stats: per-workspace counts over a createdAt range. INCLUDE
     // lets those counts be answered from the index alone, without fetching email rows,
     // which are wide because of the stored body. Covers every column the analytics
     // overview and timeseries read: each lifecycle timestamp, the stream, and the
     // simulator flag they filter on.
-    name: 'emails_projectId_createdAt_stats_idx',
-    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "emails_projectId_createdAt_stats_idx" ON "emails"("projectId", "createdAt") INCLUDE ("sourceType", "simulated", "sentAt", "deliveredAt", "openedAt", "clickedAt", "bouncedAt", "complainedAt")`,
-    replaces: 'emails_projectId_createdAt_idx',
+    name: 'emails_workspaceId_createdAt_stats_idx',
+    sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS "emails_workspaceId_createdAt_stats_idx" ON "emails"("workspaceId", "createdAt") INCLUDE ("sourceType", "simulated", "sentAt", "deliveredAt", "openedAt", "clickedAt", "bouncedAt", "complainedAt")`,
+    replaces: 'emails_workspaceId_createdAt_idx',
   },
 ];
 

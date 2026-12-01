@@ -4,8 +4,8 @@ import {isMailboxSimulatorAddress} from '../mailbox-simulator.js';
 
 /**
  * The predicate behind the `Email.simulated` flag. What it decides is whether a bounce or
- * complaint counts against a project's security rates, so a false negative means a
- * rehearsed bounce can warn or disable a real project, and a false positive means a real
+ * complaint counts against a workspace's security rates, so a false negative means a
+ * rehearsed bounce can warn or disable a real workspace, and a false positive means a real
  * bounce is silently forgiven. The lookalike cases below are the ones that separate the
  * two.
  */

@@ -74,7 +74,7 @@ To rehearse your bounce and complaint handling, send to the Amazon SES mailbox s
 | `ooto@simulator.amazonses.com` | Out-of-office auto-reply |
 | `suppressionlist@simulator.amazonses.com` | Permanent bounce, as if the address were on the suppression list |
 
-These sends are fully visible in Plunk: the event fires, your workflows and webhooks run, and the bounce shows on the contact's activity feed. What they do **not** do is count toward your bounce and complaint rates, so they can never trigger a warning or suspend your project. AWS treats them the same way, excluding them from its own rates, quotas and reputation metrics.
+These sends are fully visible in Plunk: the event fires, your workflows and webhooks run, and the bounce shows on the contact's activity feed. What they do **not** do is count toward your bounce and complaint rates, so they can never trigger a warning or suspend your workspace. AWS treats them the same way, excluding them from its own rates, quotas and reputation metrics.
 
 ## Offer a pause, not just an exit
 

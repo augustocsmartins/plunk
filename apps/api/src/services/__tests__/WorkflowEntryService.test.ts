@@ -52,11 +52,11 @@ vi.mock('../../database/redis', () => {
 
 describe('Workflow entry throttle', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   afterEach(async () => {
@@ -67,7 +67,7 @@ describe('Workflow entry throttle', () => {
   });
 
   async function throttledWorkflow(throttle: {windowSeconds: number | null; key: string | null}) {
-    const workflow = await factories.createWorkflow({projectId, enabled: true, allowReentry: true});
+    const workflow = await factories.createWorkflow({workspaceId, enabled: true, allowReentry: true});
     const updated = await prisma.workflow.update({
       where: {id: workflow.id},
       data: {throttleWindowSeconds: throttle.windowSeconds, throttleKey: throttle.key},
@@ -93,7 +93,7 @@ describe('Workflow entry throttle', () => {
   describe('enter', () => {
     it('starts one run when the same event arrives five times at once', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: null});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const results = await Promise.all(
         Array.from({length: 5}, () => WorkflowEntryService.enter(workflow, contact.id, triggerId, {})),
@@ -105,11 +105,11 @@ describe('Workflow entry throttle', () => {
 
     it('refuses within the window and writes nothing', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: null});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
       await finishRuns(workflow.id);
-      const claimsBefore = await prisma.throttleClaim.findMany({where: {projectId}});
+      const claimsBefore = await prisma.throttleClaim.findMany({where: {workspaceId}});
 
       const second = await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
 
@@ -120,12 +120,12 @@ describe('Workflow entry throttle', () => {
         throw new Error('expected a throttled refusal');
       }
       expect(await prisma.workflowExecution.count({where: {workflowId: workflow.id}})).toBe(1);
-      expect(await prisma.throttleClaim.findMany({where: {projectId}})).toEqual(claimsBefore);
+      expect(await prisma.throttleClaim.findMany({where: {workspaceId}})).toEqual(claimsBefore);
     });
 
     it('lets the contact in again once the window has passed', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 3600, key: null});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
       await finishRuns(workflow.id);
@@ -138,7 +138,7 @@ describe('Workflow entry throttle', () => {
 
     it('keeps a contact out while an earlier run is waiting, even after the window', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 3600, key: null});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
       await prisma.workflowExecution.updateMany({
@@ -154,7 +154,7 @@ describe('Workflow entry throttle', () => {
 
     it('counts each value of the key field separately', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: 'event.orgId'});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const acme = await WorkflowEntryService.enter(workflow, contact.id, triggerId, {orgId: 'acme'});
       await finishRuns(workflow.id);
@@ -167,27 +167,27 @@ describe('Workflow entry throttle', () => {
 
     it('counts a non-persistent tracked field by its value', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: 'event.orgId'});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {orgId: {value: 'acme', persistent: false}});
 
-      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {projectId}});
+      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {workspaceId}});
       expect(claim.key).toBe(`wf:${workflow.id}:acme`);
     });
 
     it('reads the key from contact data', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: 'data.plan'});
-      const contact = await factories.createContact({projectId, data: {plan: 'pro'}});
+      const contact = await factories.createContact({workspaceId, data: {plan: 'pro'}});
 
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
 
-      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {projectId}});
+      const claim = await prisma.throttleClaim.findFirstOrThrow({where: {workspaceId}});
       expect(claim.key).toBe(`wf:${workflow.id}:pro`);
     });
 
     it('counts per contact when the key field is missing', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: 86400, key: 'event.orgId'});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const first = await WorkflowEntryService.enter(workflow, contact.id, triggerId, {});
       await finishRuns(workflow.id);
@@ -198,7 +198,7 @@ describe('Workflow entry throttle', () => {
 
     it('enters once per key value when there is no window', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: null, key: 'event.period'});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const october = await WorkflowEntryService.enter(workflow, contact.id, triggerId, {period: '2026-10'});
       await finishRuns(workflow.id);
@@ -212,9 +212,9 @@ describe('Workflow entry throttle', () => {
     });
 
     it('keeps "every time" letting a contact in while an earlier run waits', async () => {
-      const workflow = await factories.createWorkflow({projectId, enabled: true, allowReentry: true});
+      const workflow = await factories.createWorkflow({workspaceId, enabled: true, allowReentry: true});
       const trigger = await prisma.workflowStep.findFirstOrThrow({where: {workflowId: workflow.id, type: 'TRIGGER'}});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       await WorkflowEntryService.enter(workflow, contact.id, trigger.id, {});
       await prisma.workflowExecution.updateMany({
@@ -224,25 +224,25 @@ describe('Workflow entry throttle', () => {
       const again = await WorkflowEntryService.enter(workflow, contact.id, trigger.id, {});
 
       expect(again.entered).toBe(true);
-      expect(await prisma.throttleClaim.count({where: {projectId}})).toBe(0);
+      expect(await prisma.throttleClaim.count({where: {workspaceId}})).toBe(0);
     });
   });
 
   describe('WorkflowService', () => {
     it('answers a throttled manual start with 409 and when it may run again', async () => {
       const {workflow} = await throttledWorkflow({windowSeconds: 86400, key: null});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await WorkflowService.startExecution(projectId, workflow.id, contact.id);
+      await WorkflowService.startExecution(workspaceId, workflow.id, contact.id);
       await finishRuns(workflow.id);
 
-      await expect(WorkflowService.startExecution(projectId, workflow.id, contact.id)).rejects.toThrow(
+      await expect(WorkflowService.startExecution(workspaceId, workflow.id, contact.id)).rejects.toThrow(
         /throttled for this contact until/,
       );
     });
 
     it('turns re-entry on when a throttle is set, and returns it in the same shape', async () => {
-      const workflow = await WorkflowService.create(projectId, {
+      const workflow = await WorkflowService.create(workspaceId, {
         name: 'Usage warning',
         eventName: 'usage.high',
         throttle: WorkflowThrottleSchemas.throttle.parse({window: '24h', key: 'event.orgId'}),
@@ -254,7 +254,7 @@ describe('Workflow entry throttle', () => {
 
     it('refuses a throttle together with allowReentry: false', async () => {
       await expect(
-        WorkflowService.create(projectId, {
+        WorkflowService.create(workspaceId, {
           name: 'Conflicting',
           eventName: 'usage.high',
           allowReentry: false,
@@ -266,11 +266,11 @@ describe('Workflow entry throttle', () => {
     it('clears the throttle when re-entry is turned off or the throttle is set to null', async () => {
       const {workflow} = await throttledWorkflow({windowSeconds: 3600, key: null});
 
-      const off = await WorkflowService.update(projectId, workflow.id, {allowReentry: false});
+      const off = await WorkflowService.update(workspaceId, workflow.id, {allowReentry: false});
       expect([off.throttleWindowSeconds, off.throttleKey]).toEqual([null, null]);
 
-      await WorkflowService.update(projectId, workflow.id, {throttle: WorkflowThrottleSchemas.throttle.parse('1h')});
-      const cleared = await WorkflowService.update(projectId, workflow.id, {throttle: null});
+      await WorkflowService.update(workspaceId, workflow.id, {throttle: WorkflowThrottleSchemas.throttle.parse('1h')});
+      const cleared = await WorkflowService.update(workspaceId, workflow.id, {throttle: null});
       expect(cleared.allowReentry).toBe(true);
       expect(WorkflowService.throttleOf(cleared)).toBeNull();
     });
@@ -278,7 +278,7 @@ describe('Workflow entry throttle', () => {
     it('keeps the throttle when only the name changes', async () => {
       const {workflow} = await throttledWorkflow({windowSeconds: 3600, key: 'event.orgId'});
 
-      const renamed = await WorkflowService.update(projectId, workflow.id, {name: 'Renamed'});
+      const renamed = await WorkflowService.update(workspaceId, workflow.id, {name: 'Renamed'});
 
       expect(WorkflowService.throttleOf(renamed)).toEqual({window: '1h', key: 'event.orgId'});
     });
@@ -286,20 +286,20 @@ describe('Workflow entry throttle', () => {
     it('copies the throttle when duplicating', async () => {
       const {workflow} = await throttledWorkflow({windowSeconds: 600, key: null});
 
-      const copy = await WorkflowService.duplicate(projectId, workflow.id);
+      const copy = await WorkflowService.duplicate(workspaceId, workflow.id);
 
       expect(WorkflowService.throttleOf(copy)).toEqual({window: '10m', key: null});
     });
 
     it('releases its claims when the workflow is deleted', async () => {
       const {workflow, triggerId} = await throttledWorkflow({windowSeconds: null, key: 'event.period'});
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
       await WorkflowEntryService.enter(workflow, contact.id, triggerId, {period: '2026-10'});
       await finishRuns(workflow.id);
 
-      await WorkflowService.delete(projectId, workflow.id);
+      await WorkflowService.delete(workspaceId, workflow.id);
 
-      expect(await prisma.throttleClaim.count({where: {projectId}})).toBe(0);
+      expect(await prisma.throttleClaim.count({where: {workspaceId}})).toBe(0);
     });
   });
 });

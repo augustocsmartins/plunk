@@ -10,9 +10,9 @@ import {idempotency} from '../idempotency.js';
  * Minimal Response stand-in: the middleware only needs res.locals and the
  * 'finish' event, which it uses to settle the claim once the handler responds.
  */
-function createResponse(projectId: string) {
+function createResponse(workspaceId: string) {
   const res = new EventEmitter() as unknown as Response & {statusCode: number};
-  res.locals = {auth: {type: 'secret', projectId}};
+  res.locals = {auth: {type: 'secret', workspaceId}};
   res.statusCode = 200;
   return res;
 }
@@ -45,27 +45,27 @@ async function respond(res: Response & {statusCode: number}, statusCode: number)
 
 describe('Idempotency Middleware', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   it('is a no-op when no Idempotency-Key header is present', async () => {
-    const error = await run(createRequest(), createResponse(projectId));
+    const error = await run(createRequest(), createResponse(workspaceId));
 
     expect(error).toBeUndefined();
     expect(await prisma.idempotencyKey.count()).toBe(0);
   });
 
   it('claims the key before the handler runs', async () => {
-    const error = await run(createRequest('key-alpha'), createResponse(projectId));
+    const error = await run(createRequest('key-alpha'), createResponse(workspaceId));
 
     expect(error).toBeUndefined();
 
     const claim = await prisma.idempotencyKey.findUniqueOrThrow({
-      where: {projectId_key: {projectId, key: 'key-alpha'}},
+      where: {workspaceId_key: {workspaceId, key: 'key-alpha'}},
     });
     expect(claim.method).toBe('POST');
     expect(claim.path).toBe('/v1/send');
@@ -75,11 +75,11 @@ describe('Idempotency Middleware', () => {
   });
 
   it('refuses a reused key with 409', async () => {
-    const first = createResponse(projectId);
+    const first = createResponse(workspaceId);
     await run(createRequest('key-reused'), first);
     await respond(first, 200);
 
-    const error = await run(createRequest('key-reused'), createResponse(projectId));
+    const error = await run(createRequest('key-reused'), createResponse(workspaceId));
 
     expect(error).toBeInstanceOf(HttpException);
     const httpError = error as HttpException;
@@ -94,18 +94,18 @@ describe('Idempotency Middleware', () => {
 
   it('refuses a reused key while the original request is still in flight', async () => {
     // No respond() call: the first claim is unsettled, mimicking a concurrent retry
-    await run(createRequest('key-inflight'), createResponse(projectId));
+    await run(createRequest('key-inflight'), createResponse(workspaceId));
 
-    const error = await run(createRequest('key-inflight'), createResponse(projectId));
+    const error = await run(createRequest('key-inflight'), createResponse(workspaceId));
 
     expect((error as HttpException).code).toBe(409);
     expect((error as HttpException).details).toMatchObject({originalStatusCode: null});
   });
 
-  it('scopes keys to a project, so a different project may reuse the same key', async () => {
-    await run(createRequest('key-shared'), createResponse(projectId));
+  it('scopes keys to a workspace, so a different workspace may reuse the same key', async () => {
+    await run(createRequest('key-shared'), createResponse(workspaceId));
 
-    const {project: other} = await factories.createUserWithProject();
+    const {workspace: other} = await factories.createUserWithWorkspace();
     const error = await run(createRequest('key-shared'), createResponse(other.id));
 
     expect(error).toBeUndefined();
@@ -113,28 +113,28 @@ describe('Idempotency Middleware', () => {
   });
 
   it('releases the claim on a 4xx so the caller can fix the request and retry', async () => {
-    const res = createResponse(projectId);
+    const res = createResponse(workspaceId);
     await run(createRequest('key-4xx'), res);
     await respond(res, 422);
 
     expect(await prisma.idempotencyKey.count({where: {key: 'key-4xx'}})).toBe(0);
 
     // The same key is now free
-    const retry = await run(createRequest('key-4xx'), createResponse(projectId));
+    const retry = await run(createRequest('key-4xx'), createResponse(workspaceId));
     expect(retry).toBeUndefined();
   });
 
   it('keeps the claim on a 5xx, because side effects are in an unknown state', async () => {
-    const res = createResponse(projectId);
+    const res = createResponse(workspaceId);
     await run(createRequest('key-5xx'), res);
     await respond(res, 500);
 
     const claim = await prisma.idempotencyKey.findUniqueOrThrow({
-      where: {projectId_key: {projectId, key: 'key-5xx'}},
+      where: {workspaceId_key: {workspaceId, key: 'key-5xx'}},
     });
     expect(claim.statusCode).toBe(500);
 
-    const retry = await run(createRequest('key-5xx'), createResponse(projectId));
+    const retry = await run(createRequest('key-5xx'), createResponse(workspaceId));
     expect((retry as HttpException).code).toBe(409);
   });
 
@@ -143,7 +143,7 @@ describe('Idempotency Middleware', () => {
     ['a key over 255 characters', 'k'.repeat(256)],
     ['a key with non-printable characters', 'key\nwith-newline'],
   ])('rejects %s with 400', async (_label, key) => {
-    const error = await run(createRequest(key), createResponse(projectId));
+    const error = await run(createRequest(key), createResponse(workspaceId));
 
     expect((error as HttpException).code).toBe(400);
     expect(await prisma.idempotencyKey.count()).toBe(0);

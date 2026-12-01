@@ -164,7 +164,7 @@ export function registerCampaignTools(ctx: ToolContext, client: PlunkClient): vo
         '**Purpose:** Send an existing campaign to its entire audience, now or at a scheduled time.',
         '',
         '**NOT for:** Testing what a campaign looks like — that reaches every recipient. Use',
-        '`plunk_test_campaign` to send a single copy to a project member first.',
+        '`plunk_test_campaign` to send a single copy to a workspace member first.',
         '',
         '**Before calling this,** it is worth confirming the audience is what the user expects:',
         '`plunk_get_campaign` reports `totalRecipients`, and cancelling afterwards only stops whatever',
@@ -262,7 +262,7 @@ export function registerCampaignTools(ctx: ToolContext, client: PlunkClient): vo
     {
       title: 'Send campaign test',
       description: [
-        '**Purpose:** Send one copy of a campaign to a project member so a human can check it before',
+        '**Purpose:** Send one copy of a campaign to a workspace member so a human can check it before',
         'it reaches the real audience. This is the safe pre-flight step before `plunk_send_campaign`.',
         '',
         '**NOT for:** Reaching the campaign audience (that is `plunk_send_campaign`), and not a way to',
@@ -270,10 +270,10 @@ export function registerCampaignTools(ctx: ToolContext, client: PlunkClient): vo
         '',
         '**Returns:** Confirmation that the test was sent.',
         '',
-        '**The recipient must be a member of the Plunk project.** Any other address is rejected with a',
-        '403. Ask the user which of their project addresses to send to rather than guessing.',
+        '**The recipient must be a member of the Plunk workspace.** Any other address is rejected with a',
+        '403. Ask the user which of their workspace addresses to send to rather than guessing.',
         '',
-        '**This sends a real email** and counts toward the project send quota, so send one test and',
+        '**This sends a real email** and counts toward the workspace send quota, so send one test and',
         'wait for the user to review it rather than firing several.',
         '',
         '**Key trigger phrases:** "send me a test", "preview it first", "check it before sending"',
@@ -282,7 +282,7 @@ export function registerCampaignTools(ctx: ToolContext, client: PlunkClient): vo
         id: z.string().describe('The campaign ID to test.'),
         email: z
           .string()
-          .describe('Address to send the test to. Must belong to a member of this Plunk project.'),
+          .describe('Address to send the test to. Must belong to a member of this Plunk workspace.'),
       }),
       annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true},
     },
@@ -350,7 +350,7 @@ export function registerCampaignTools(ctx: ToolContext, client: PlunkClient): vo
       description: [
         '**Purpose:** Read delivery and engagement numbers for a campaign that has been sent.',
         '',
-        '**NOT for:** Project-wide reporting across campaigns — this covers one campaign only.',
+        '**NOT for:** Workspace-wide reporting across campaigns — this covers one campaign only.',
         '',
         '**Returns:** `totalRecipients`, `sentCount`, `deliveredCount`, `openedCount`, `clickedCount`,',
         '`bouncedCount`, `complainedCount`, `unsubscribedCount`, `failedCount`, plus `openRate`, `clickRate`,',

@@ -50,12 +50,12 @@ vi.mock('../../database/redis', () => {
 });
 
 describe('WorkflowService', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   afterEach(async () => {
@@ -70,7 +70,7 @@ describe('WorkflowService', () => {
   // ========================================
   describe('create', () => {
     it('should create a workflow with event trigger', async () => {
-      const workflow = await WorkflowService.create(projectId, {
+      const workflow = await WorkflowService.create(workspaceId, {
         name: 'Welcome Workflow',
         description: 'Send welcome emails to new users',
         eventName: 'user.signup',
@@ -84,11 +84,11 @@ describe('WorkflowService', () => {
       expect(workflow.triggerConfig).toEqual({eventName: 'user.signup'});
       expect(workflow.enabled).toBe(true);
       expect(workflow.allowReentry).toBe(false);
-      expect(workflow.projectId).toBe(projectId);
+      expect(workflow.workspaceId).toBe(workspaceId);
     });
 
     it('should create trigger step automatically', async () => {
-      const workflow = await WorkflowService.create(projectId, {
+      const workflow = await WorkflowService.create(workspaceId, {
         name: 'Test Workflow',
         eventName: 'test.event',
       });
@@ -104,7 +104,7 @@ describe('WorkflowService', () => {
     });
 
     it('should default to disabled and no re-entry', async () => {
-      const workflow = await WorkflowService.create(projectId, {
+      const workflow = await WorkflowService.create(workspaceId, {
         name: 'Default Settings',
         eventName: 'test.event',
       });
@@ -114,7 +114,7 @@ describe('WorkflowService', () => {
     });
 
     it('should trim event name', async () => {
-      const workflow = await WorkflowService.create(projectId, {
+      const workflow = await WorkflowService.create(workspaceId, {
         name: 'Test',
         eventName: '  user.signup  ',
       });
@@ -124,7 +124,7 @@ describe('WorkflowService', () => {
 
     it('should throw error when event name is empty', async () => {
       await expect(
-        WorkflowService.create(projectId, {
+        WorkflowService.create(workspaceId, {
           name: 'Invalid',
           eventName: '   ',
         }),
@@ -133,13 +133,13 @@ describe('WorkflowService', () => {
 
     it('should invalidate cache when creating enabled workflow', async () => {
       const {redis} = await import('../../database/redis');
-      const cacheKey = Keys.Workflow.enabled(projectId);
+      const cacheKey = Keys.Workflow.enabled(workspaceId);
 
       // Set cache
       await redis.set(cacheKey, JSON.stringify([{id: 'old'}]));
 
       // Create enabled workflow
-      await WorkflowService.create(projectId, {
+      await WorkflowService.create(workspaceId, {
         name: 'Test',
         eventName: 'test.event',
         enabled: true,
@@ -153,8 +153,8 @@ describe('WorkflowService', () => {
 
   describe('get', () => {
     it('should get workflow with steps and transitions', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const template = await factories.createTemplate({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const template = await factories.createTemplate({workspaceId});
 
       const step1 = await factories.createWorkflowStep({
         workflowId: workflow.id,
@@ -175,7 +175,7 @@ describe('WorkflowService', () => {
         },
       });
 
-      const retrieved = await WorkflowService.get(projectId, workflow.id);
+      const retrieved = await WorkflowService.get(workspaceId, workflow.id);
 
       expect(retrieved.id).toBe(workflow.id);
       expect(retrieved.steps).toHaveLength(3); // TRIGGER + 2 created
@@ -188,24 +188,24 @@ describe('WorkflowService', () => {
     });
 
     it('should throw 404 when workflow not found', async () => {
-      await expect(WorkflowService.get(projectId, 'non-existent')).rejects.toThrow('Workflow not found');
+      await expect(WorkflowService.get(workspaceId, 'non-existent')).rejects.toThrow('Workflow not found');
     });
 
-    it('should throw 404 when workflow belongs to different project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const workflow = await factories.createWorkflow({projectId: otherProject.id});
+    it('should throw 404 when workflow belongs to different workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const workflow = await factories.createWorkflow({workspaceId: otherWorkspace.id});
 
-      await expect(WorkflowService.get(projectId, workflow.id)).rejects.toThrow('Workflow not found');
+      await expect(WorkflowService.get(workspaceId, workflow.id)).rejects.toThrow('Workflow not found');
     });
   });
 
   describe('list', () => {
     it('should list workflows with pagination', async () => {
       for (let i = 0; i < 25; i++) {
-        await factories.createWorkflow({projectId, name: `Workflow ${i}`});
+        await factories.createWorkflow({workspaceId, name: `Workflow ${i}`});
       }
 
-      const page1 = await WorkflowService.list(projectId, 1, 10);
+      const page1 = await WorkflowService.list(workspaceId, 1, 10);
 
       expect(page1.data).toHaveLength(10);
       expect(page1.total).toBe(25);
@@ -213,19 +213,19 @@ describe('WorkflowService', () => {
     });
 
     it('should filter by search query', async () => {
-      await factories.createWorkflow({projectId, name: 'Welcome Sequence'});
-      await factories.createWorkflow({projectId, name: 'Onboarding Flow'});
-      await factories.createWorkflow({projectId, name: 'Welcome Email'});
+      await factories.createWorkflow({workspaceId, name: 'Welcome Sequence'});
+      await factories.createWorkflow({workspaceId, name: 'Onboarding Flow'});
+      await factories.createWorkflow({workspaceId, name: 'Welcome Email'});
 
-      const result = await WorkflowService.list(projectId, 1, 20, 'welcome');
+      const result = await WorkflowService.list(workspaceId, 1, 20, 'welcome');
 
       expect(result.total).toBe(2);
       expect(result.data.every(w => w.name.toLowerCase().includes('welcome'))).toBe(true);
     });
 
     it('should include step and execution counts', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
 
       // Add steps
       await factories.createWorkflowStep({workflowId: workflow.id});
@@ -234,7 +234,7 @@ describe('WorkflowService', () => {
       // Add executions
       await factories.createWorkflowExecution(workflow.id, contact.id);
 
-      const result = await WorkflowService.list(projectId);
+      const result = await WorkflowService.list(workspaceId);
 
       const found = result.data.find(w => w.id === workflow.id) as
         | ((typeof result.data)[number] & {_count: {steps: number; executions: number}})
@@ -244,37 +244,37 @@ describe('WorkflowService', () => {
     });
 
     it('should filter by enabled status', async () => {
-      await factories.createWorkflow({projectId, name: 'Active A', enabled: true});
-      await factories.createWorkflow({projectId, name: 'Active B', enabled: true});
-      await factories.createWorkflow({projectId, name: 'Disabled', enabled: false});
+      await factories.createWorkflow({workspaceId, name: 'Active A', enabled: true});
+      await factories.createWorkflow({workspaceId, name: 'Active B', enabled: true});
+      await factories.createWorkflow({workspaceId, name: 'Disabled', enabled: false});
 
-      const active = await WorkflowService.list(projectId, 1, 20, undefined, undefined, true);
+      const active = await WorkflowService.list(workspaceId, 1, 20, undefined, undefined, true);
       expect(active.total).toBe(2);
       expect(active.data.every(w => w.enabled)).toBe(true);
 
-      const disabled = await WorkflowService.list(projectId, 1, 20, undefined, undefined, false);
+      const disabled = await WorkflowService.list(workspaceId, 1, 20, undefined, undefined, false);
       expect(disabled.total).toBe(1);
       expect(disabled.data.every(w => !w.enabled)).toBe(true);
 
       // Omitting the filter returns both.
-      const all = await WorkflowService.list(projectId, 1, 20, undefined, undefined, undefined);
+      const all = await WorkflowService.list(workspaceId, 1, 20, undefined, undefined, undefined);
       expect(all.total).toBe(3);
     });
 
     it('should sort by step count ascending and descending', async () => {
       // `few` keeps just its TRIGGER step (count 1); `many` gets two more (count 3).
-      const few = await factories.createWorkflow({projectId, name: 'Few Steps'});
-      const many = await factories.createWorkflow({projectId, name: 'Many Steps'});
+      const few = await factories.createWorkflow({workspaceId, name: 'Few Steps'});
+      const many = await factories.createWorkflow({workspaceId, name: 'Many Steps'});
       await factories.createWorkflowStep({workflowId: many.id});
       await factories.createWorkflowStep({workflowId: many.id});
 
-      const asc = await WorkflowService.list(projectId, 1, 20, undefined, {
+      const asc = await WorkflowService.list(workspaceId, 1, 20, undefined, {
         field: 'steps',
         direction: 'asc',
       });
       expect(asc.data.map(w => w.id)).toEqual([few.id, many.id]);
 
-      const desc = await WorkflowService.list(projectId, 1, 20, undefined, {
+      const desc = await WorkflowService.list(workspaceId, 1, 20, undefined, {
         field: 'steps',
         direction: 'desc',
       });
@@ -285,12 +285,12 @@ describe('WorkflowService', () => {
   describe('update', () => {
     it('should update workflow name and description', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         name: 'Old Name',
         description: 'Old description',
       });
 
-      const updated = await WorkflowService.update(projectId, workflow.id, {
+      const updated = await WorkflowService.update(workspaceId, workflow.id, {
         name: 'New Name',
         description: 'New description',
       });
@@ -301,11 +301,11 @@ describe('WorkflowService', () => {
 
     it('should update enabled status', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: false,
       });
 
-      const updated = await WorkflowService.update(projectId, workflow.id, {
+      const updated = await WorkflowService.update(workspaceId, workflow.id, {
         enabled: true,
       });
 
@@ -314,11 +314,11 @@ describe('WorkflowService', () => {
 
     it('should update allowReentry setting', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         allowReentry: false,
       });
 
-      const updated = await WorkflowService.update(projectId, workflow.id, {
+      const updated = await WorkflowService.update(workspaceId, workflow.id, {
         allowReentry: true,
       });
 
@@ -327,17 +327,17 @@ describe('WorkflowService', () => {
 
     it('should invalidate cache when enabling workflow', async () => {
       const {redis} = await import('../../database/redis');
-      const cacheKey = Keys.Workflow.enabled(projectId);
+      const cacheKey = Keys.Workflow.enabled(workspaceId);
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: false,
       });
 
       // Set cache
       await redis.set(cacheKey, JSON.stringify([]));
 
-      await WorkflowService.update(projectId, workflow.id, {enabled: true});
+      await WorkflowService.update(workspaceId, workflow.id, {enabled: true});
 
       const cached = await redis.get(cacheKey);
       expect(cached).toBeNull();
@@ -346,10 +346,10 @@ describe('WorkflowService', () => {
 
   describe('delete', () => {
     it('should delete a workflow and its steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       await factories.createWorkflowStep({workflowId: workflow.id});
 
-      await WorkflowService.delete(projectId, workflow.id);
+      await WorkflowService.delete(workspaceId, workflow.id);
 
       const deleted = await prisma.workflow.findUnique({
         where: {id: workflow.id},
@@ -367,16 +367,16 @@ describe('WorkflowService', () => {
 
     it('should invalidate cache when deleting enabled workflow', async () => {
       const {redis} = await import('../../database/redis');
-      const cacheKey = Keys.Workflow.enabled(projectId);
+      const cacheKey = Keys.Workflow.enabled(workspaceId);
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
       });
 
       await redis.set(cacheKey, JSON.stringify([{id: workflow.id}]));
 
-      await WorkflowService.delete(projectId, workflow.id);
+      await WorkflowService.delete(workspaceId, workflow.id);
 
       const cached = await redis.get(cacheKey);
       expect(cached).toBeNull();
@@ -384,26 +384,26 @@ describe('WorkflowService', () => {
   });
 
   describe('bulkUpdate (delete)', () => {
-    it('should bulk-delete multiple workflows (and their steps) in this project', async () => {
-      const a = await factories.createWorkflow({projectId});
-      const b = await factories.createWorkflow({projectId});
-      const c = await factories.createWorkflow({projectId});
+    it('should bulk-delete multiple workflows (and their steps) in this workspace', async () => {
+      const a = await factories.createWorkflow({workspaceId});
+      const b = await factories.createWorkflow({workspaceId});
+      const c = await factories.createWorkflow({workspaceId});
 
-      const result = await WorkflowService.bulkUpdate(projectId, {
+      const result = await WorkflowService.bulkUpdate(workspaceId, {
         ids: [a.id, b.id, c.id],
         delete: true,
       });
 
       expect(result.deleted).toBe(3);
-      expect(await prisma.workflow.count({where: {projectId}})).toBe(0);
+      expect(await prisma.workflow.count({where: {workspaceId}})).toBe(0);
       // Steps cascade-delete with their workflows.
       expect(await prisma.workflowStep.count({where: {workflowId: {in: [a.id, b.id, c.id]}}})).toBe(0);
     });
 
     it('should dedup repeated ids so the deleted count is not inflated', async () => {
-      const a = await factories.createWorkflow({projectId});
+      const a = await factories.createWorkflow({workspaceId});
 
-      const result = await WorkflowService.bulkUpdate(projectId, {
+      const result = await WorkflowService.bulkUpdate(workspaceId, {
         ids: [a.id, a.id, a.id],
         delete: true,
       });
@@ -413,40 +413,40 @@ describe('WorkflowService', () => {
     });
 
     it('should throw 404 (and delete nothing) when any id does not exist', async () => {
-      const a = await factories.createWorkflow({projectId});
+      const a = await factories.createWorkflow({workspaceId});
 
       await expect(
-        WorkflowService.bulkUpdate(projectId, {ids: [a.id, '00000000-0000-0000-0000-000000000000'], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        WorkflowService.bulkUpdate(workspaceId, {ids: [a.id, '00000000-0000-0000-0000-000000000000'], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
       // Nothing deleted — the whole operation rolled back.
       expect(await prisma.workflow.findUnique({where: {id: a.id}})).not.toBeNull();
     });
 
-    it('should throw 404 (and delete nothing) when an id belongs to another project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const mine = await factories.createWorkflow({projectId});
-      const foreign = await factories.createWorkflow({projectId: otherProject.id});
+    it('should throw 404 (and delete nothing) when an id belongs to another workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const mine = await factories.createWorkflow({workspaceId});
+      const foreign = await factories.createWorkflow({workspaceId: otherWorkspace.id});
 
       await expect(
-        WorkflowService.bulkUpdate(projectId, {ids: [mine.id, foreign.id], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        WorkflowService.bulkUpdate(workspaceId, {ids: [mine.id, foreign.id], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
-      // Both survive — atomic rollback, no cross-project leak.
+      // Both survive — atomic rollback, no cross-workspace leak.
       expect(await prisma.workflow.findUnique({where: {id: mine.id}})).not.toBeNull();
       expect(await prisma.workflow.findUnique({where: {id: foreign.id}})).not.toBeNull();
     });
 
     it('should throw 409 (and delete nothing) when any selected workflow has active executions', async () => {
-      const busy = await factories.createWorkflow({projectId, enabled: true});
-      const idle = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const busy = await factories.createWorkflow({workspaceId, enabled: true});
+      const idle = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
       await factories.createWorkflowExecution(busy.id, contact.id, {
         status: WorkflowExecutionStatus.RUNNING,
       });
 
       await expect(
-        WorkflowService.bulkUpdate(projectId, {ids: [busy.id, idle.id], delete: true}),
+        WorkflowService.bulkUpdate(workspaceId, {ids: [busy.id, idle.id], delete: true}),
       ).rejects.toThrow(/active execution/i);
 
       // Partial delete must be impossible — the idle workflow must survive too.
@@ -455,9 +455,9 @@ describe('WorkflowService', () => {
     });
 
     it('should return {updated: 0} when delete flag is omitted (forward-compat no-op)', async () => {
-      const a = await factories.createWorkflow({projectId});
+      const a = await factories.createWorkflow({workspaceId});
 
-      const result = await WorkflowService.bulkUpdate(projectId, {ids: [a.id]});
+      const result = await WorkflowService.bulkUpdate(workspaceId, {ids: [a.id]});
 
       expect(result).toEqual({updated: 0});
       // No-op: the workflow is untouched.
@@ -470,31 +470,31 @@ describe('WorkflowService', () => {
   // ========================================
   describe('addStep', () => {
     it('validates delay-until config when creating or updating a step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const input = {type: WorkflowStepType.DELAY, name: 'Wait until scheduled', position: {x: 200, y: 100}};
       const invalid = {mode: 'until', until: '2026-11-21T08:02:31'};
-      await expect(WorkflowService.addStep(projectId, workflow.id, {...input, config: invalid})).rejects.toMatchObject({
+      await expect(WorkflowService.addStep(workspaceId, workflow.id, {...input, config: invalid})).rejects.toMatchObject({
         code: 400,
         message: 'Enter an ISO 8601 date with a timezone',
       });
 
       const config = {mode: 'until', until: '{{event.schedule.sendAt}}'};
-      const step = await WorkflowService.addStep(projectId, workflow.id, {...input, config});
+      const step = await WorkflowService.addStep(workspaceId, workflow.id, {...input, config});
       expect(step.config).toEqual(config);
-      await expect(WorkflowService.updateStep(projectId, workflow.id, step.id, {config: invalid})).rejects.toMatchObject({
+      await expect(WorkflowService.updateStep(workspaceId, workflow.id, step.id, {config: invalid})).rejects.toMatchObject({
         code: 400,
         message: 'Enter an ISO 8601 date with a timezone',
       });
       const literal = {mode: 'until', until: '2026-11-21T08:02:31-03:00'};
-      expect(await WorkflowService.updateStep(projectId, workflow.id, step.id, {config: literal})).toMatchObject({
+      expect(await WorkflowService.updateStep(workspaceId, workflow.id, step.id, {config: literal})).toMatchObject({
         config: literal,
       });
     });
 
     it('should add a step to workflow', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
-      const step = await WorkflowService.addStep(projectId, workflow.id, {
+      const step = await WorkflowService.addStep(workspaceId, workflow.id, {
         type: WorkflowStepType.DELAY,
         name: 'Wait 1 hour',
         position: {x: 200, y: 100},
@@ -508,10 +508,10 @@ describe('WorkflowService', () => {
     });
 
     it('should add SEND_EMAIL step with template reference', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const template = await factories.createTemplate({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const template = await factories.createTemplate({workspaceId});
 
-      const step = await WorkflowService.addStep(projectId, workflow.id, {
+      const step = await WorkflowService.addStep(workspaceId, workflow.id, {
         type: WorkflowStepType.SEND_EMAIL,
         name: 'Send welcome email',
         position: {x: 200, y: 100},
@@ -523,13 +523,13 @@ describe('WorkflowService', () => {
     });
 
     it('should reject foreign and missing templates without revealing which exists', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const {project: otherProject} = await factories.createUserWithProject();
-      const foreignTemplate = await factories.createTemplate({projectId: otherProject.id});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const foreignTemplate = await factories.createTemplate({workspaceId: otherWorkspace.id});
       const missingTemplateId = '00000000-0000-0000-0000-000000000000';
 
       const addEmailStep = (templateId: string) =>
-        WorkflowService.addStep(projectId, workflow.id, {
+        WorkflowService.addStep(workspaceId, workflow.id, {
           type: WorkflowStepType.SEND_EMAIL,
           name: 'Send welcome email',
           position: {x: 200, y: 100},
@@ -546,7 +546,7 @@ describe('WorkflowService', () => {
         message: 'Template not found',
       });
       await expect(
-        WorkflowService.addStep(projectId, workflow.id, {
+        WorkflowService.addStep(workspaceId, workflow.id, {
           type: WorkflowStepType.DELAY,
           name: 'Wait 1 hour',
           position: {x: 200, y: 100},
@@ -561,14 +561,14 @@ describe('WorkflowService', () => {
     });
 
     it('should auto-connect to previous step by default', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       // Workflow starts with a TRIGGER step
       const triggerStep = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
 
-      const step1 = await WorkflowService.addStep(projectId, workflow.id, {
+      const step1 = await WorkflowService.addStep(workspaceId, workflow.id, {
         type: WorkflowStepType.DELAY,
         name: 'Step 1',
         position: {x: 100, y: 100},
@@ -581,7 +581,7 @@ describe('WorkflowService', () => {
       });
       expect(transitions1).toHaveLength(1);
 
-      const step2 = await WorkflowService.addStep(projectId, workflow.id, {
+      const step2 = await WorkflowService.addStep(workspaceId, workflow.id, {
         type: WorkflowStepType.DELAY,
         name: 'Step 2',
         position: {x: 200, y: 100},
@@ -596,9 +596,9 @@ describe('WorkflowService', () => {
     });
 
     it('should NOT auto-connect when autoConnect is false', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
-      const step = await WorkflowService.addStep(projectId, workflow.id, {
+      const step = await WorkflowService.addStep(workspaceId, workflow.id, {
         type: WorkflowStepType.DELAY,
         name: 'Isolated Step',
         position: {x: 100, y: 100},
@@ -614,10 +614,10 @@ describe('WorkflowService', () => {
     });
 
     it('should prevent adding duplicate TRIGGER steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       await expect(
-        WorkflowService.addStep(projectId, workflow.id, {
+        WorkflowService.addStep(workspaceId, workflow.id, {
           type: WorkflowStepType.TRIGGER,
           name: 'Second Trigger',
           position: {x: 100, y: 100},
@@ -629,14 +629,14 @@ describe('WorkflowService', () => {
 
   describe('updateStep', () => {
     it('should update step name and config', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
         name: 'Old Name',
         config: {delay: 60},
       });
 
-      const updated = await WorkflowService.updateStep(projectId, workflow.id, step.id, {
+      const updated = await WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
         name: 'New Name',
         config: {delay: 120},
       });
@@ -646,12 +646,12 @@ describe('WorkflowService', () => {
     });
 
     it('should update step position', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
       });
 
-      const updated = await WorkflowService.updateStep(projectId, workflow.id, step.id, {
+      const updated = await WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
         position: {x: 500, y: 300},
       });
 
@@ -659,9 +659,9 @@ describe('WorkflowService', () => {
     });
 
     it('should update template reference', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const template1 = await factories.createTemplate({projectId});
-      const template2 = await factories.createTemplate({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const template1 = await factories.createTemplate({workspaceId});
+      const template2 = await factories.createTemplate({workspaceId});
 
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
@@ -669,7 +669,7 @@ describe('WorkflowService', () => {
         templateId: template1.id,
       });
 
-      const updated = await WorkflowService.updateStep(projectId, workflow.id, step.id, {
+      const updated = await WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
         templateId: template2.id,
       });
 
@@ -677,10 +677,10 @@ describe('WorkflowService', () => {
     });
 
     it('should reject updating an email step to foreign and missing templates', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const template = await factories.createTemplate({projectId});
-      const {project: otherProject} = await factories.createUserWithProject();
-      const foreignTemplate = await factories.createTemplate({projectId: otherProject.id});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const template = await factories.createTemplate({workspaceId});
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const foreignTemplate = await factories.createTemplate({workspaceId: otherWorkspace.id});
       const missingTemplateId = '00000000-0000-0000-0000-000000000000';
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
@@ -689,12 +689,12 @@ describe('WorkflowService', () => {
       });
 
       await expect(
-        WorkflowService.updateStep(projectId, workflow.id, step.id, {
+        WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
           templateId: foreignTemplate.id,
         }),
       ).rejects.toMatchObject({code: 404, message: 'Template not found'});
       await expect(
-        WorkflowService.updateStep(projectId, workflow.id, step.id, {
+        WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
           templateId: missingTemplateId,
         }),
       ).rejects.toMatchObject({code: 404, message: 'Template not found'});
@@ -704,8 +704,8 @@ describe('WorkflowService', () => {
     });
 
     it('should remove template reference when set to null', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const template = await factories.createTemplate({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const template = await factories.createTemplate({workspaceId});
 
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
@@ -713,7 +713,7 @@ describe('WorkflowService', () => {
         templateId: template.id,
       });
 
-      const updated = await WorkflowService.updateStep(projectId, workflow.id, step.id, {
+      const updated = await WorkflowService.updateStep(workspaceId, workflow.id, step.id, {
         templateId: null,
       });
 
@@ -721,9 +721,9 @@ describe('WorkflowService', () => {
     });
 
     it('should throw 404 when step not found', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
-      await expect(WorkflowService.updateStep(projectId, workflow.id, 'non-existent', {name: 'New'})).rejects.toThrow(
+      await expect(WorkflowService.updateStep(workspaceId, workflow.id, 'non-existent', {name: 'New'})).rejects.toThrow(
         'Workflow step not found',
       );
     });
@@ -731,10 +731,10 @@ describe('WorkflowService', () => {
 
   describe('deleteStep', () => {
     it('should delete a workflow step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step = await factories.createWorkflowStep({workflowId: workflow.id});
 
-      await WorkflowService.deleteStep(projectId, workflow.id, step.id);
+      await WorkflowService.deleteStep(workspaceId, workflow.id, step.id);
 
       const deleted = await prisma.workflowStep.findUnique({
         where: {id: step.id},
@@ -744,12 +744,12 @@ describe('WorkflowService', () => {
     });
 
     it('should prevent deleting TRIGGER steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const trigger = await prisma.workflowStep.findFirst({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });
 
-      await expect(WorkflowService.deleteStep(projectId, workflow.id, trigger!.id)).rejects.toThrow(
+      await expect(WorkflowService.deleteStep(workspaceId, workflow.id, trigger!.id)).rejects.toThrow(
         /Cannot delete the trigger step/i,
       );
     });
@@ -760,11 +760,11 @@ describe('WorkflowService', () => {
   // ========================================
   describe('createTransition', () => {
     it('should create a transition between steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step1 = await factories.createWorkflowStep({workflowId: workflow.id});
       const step2 = await factories.createWorkflowStep({workflowId: workflow.id});
 
-      const transition = await WorkflowService.createTransition(projectId, workflow.id, {
+      const transition = await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: step1.id,
         toStepId: step2.id,
       });
@@ -774,14 +774,14 @@ describe('WorkflowService', () => {
     });
 
     it('should create transition with condition', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step1 = await factories.createWorkflowStep({
         workflowId: workflow.id,
         type: WorkflowStepType.CONDITION,
       });
       const step2 = await factories.createWorkflowStep({workflowId: workflow.id});
 
-      const transition = await WorkflowService.createTransition(projectId, workflow.id, {
+      const transition = await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: step1.id,
         toStepId: step2.id,
         condition: {branch: 'yes'},
@@ -793,7 +793,7 @@ describe('WorkflowService', () => {
     });
 
     it('should prevent duplicate branch transitions from CONDITION steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const conditionStep = await factories.createWorkflowStep({
         workflowId: workflow.id,
         type: WorkflowStepType.CONDITION,
@@ -802,7 +802,7 @@ describe('WorkflowService', () => {
       const step3 = await factories.createWorkflowStep({workflowId: workflow.id});
 
       // Create first 'yes' branch
-      await WorkflowService.createTransition(projectId, workflow.id, {
+      await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: conditionStep.id,
         toStepId: step2.id,
         condition: {branch: 'yes'},
@@ -810,7 +810,7 @@ describe('WorkflowService', () => {
 
       // Try to create second 'yes' branch - should fail
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: conditionStep.id,
           toStepId: step3.id,
           condition: {branch: 'yes'},
@@ -819,7 +819,7 @@ describe('WorkflowService', () => {
     });
 
     it('should allow different branches from CONDITION steps', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const conditionStep = await factories.createWorkflowStep({
         workflowId: workflow.id,
         type: WorkflowStepType.CONDITION,
@@ -827,13 +827,13 @@ describe('WorkflowService', () => {
       const yesStep = await factories.createWorkflowStep({workflowId: workflow.id});
       const noStep = await factories.createWorkflowStep({workflowId: workflow.id});
 
-      const yesTransition = await WorkflowService.createTransition(projectId, workflow.id, {
+      const yesTransition = await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: conditionStep.id,
         toStepId: yesStep.id,
         condition: {branch: 'yes'},
       });
 
-      const noTransition = await WorkflowService.createTransition(projectId, workflow.id, {
+      const noTransition = await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: conditionStep.id,
         toStepId: noStep.id,
         condition: {branch: 'no'},
@@ -844,18 +844,18 @@ describe('WorkflowService', () => {
     });
 
     it('should reject a second outgoing transition from a non-condition step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step1 = await factories.createWorkflowStep({workflowId: workflow.id, type: WorkflowStepType.DELAY});
       const step2 = await factories.createWorkflowStep({workflowId: workflow.id});
       const step3 = await factories.createWorkflowStep({workflowId: workflow.id});
 
-      await WorkflowService.createTransition(projectId, workflow.id, {
+      await WorkflowService.createTransition(workspaceId, workflow.id, {
         fromStepId: step1.id,
         toStepId: step2.id,
       });
 
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: step1.id,
           toStepId: step3.id,
         }),
@@ -863,11 +863,11 @@ describe('WorkflowService', () => {
     });
 
     it('should reject connecting a step to itself', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step = await factories.createWorkflowStep({workflowId: workflow.id});
 
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: step.id,
           toStepId: step.id,
         }),
@@ -875,12 +875,12 @@ describe('WorkflowService', () => {
     });
 
     it('should reject an outgoing transition from an EXIT step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const exitStep = await factories.createWorkflowStep({workflowId: workflow.id, type: WorkflowStepType.EXIT});
       const step2 = await factories.createWorkflowStep({workflowId: workflow.id});
 
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: exitStep.id,
           toStepId: step2.id,
         }),
@@ -888,7 +888,7 @@ describe('WorkflowService', () => {
     });
 
     it('should reject a transition that would close a loop', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id, type: WorkflowStepType.DELAY});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id, type: WorkflowStepType.DELAY});
       const stepC = await factories.createWorkflowStep({workflowId: workflow.id, type: WorkflowStepType.DELAY});
@@ -897,7 +897,7 @@ describe('WorkflowService', () => {
       await prisma.workflowTransition.create({data: {fromStepId: stepB.id, toStepId: stepC.id}});
 
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: stepC.id,
           toStepId: stepA.id,
         }),
@@ -905,10 +905,10 @@ describe('WorkflowService', () => {
     });
 
     it('should throw 404 when steps not found', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       await expect(
-        WorkflowService.createTransition(projectId, workflow.id, {
+        WorkflowService.createTransition(workspaceId, workflow.id, {
           fromStepId: 'non-existent',
           toStepId: 'non-existent-2',
         }),
@@ -918,7 +918,7 @@ describe('WorkflowService', () => {
 
   describe('insertStepOnTransition', () => {
     it('should split a transition into two around the new step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id});
 
@@ -926,7 +926,7 @@ describe('WorkflowService', () => {
         data: {fromStepId: stepA.id, toStepId: stepB.id},
       });
 
-      const newStep = await WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+      const newStep = await WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
         type: WorkflowStepType.DELAY,
         name: 'Inserted delay',
         config: {},
@@ -941,7 +941,7 @@ describe('WorkflowService', () => {
     });
 
     it('should preserve the branch condition on the upstream transition', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const conditionStep = await factories.createWorkflowStep({
         workflowId: workflow.id,
         type: WorkflowStepType.CONDITION,
@@ -952,7 +952,7 @@ describe('WorkflowService', () => {
         data: {fromStepId: conditionStep.id, toStepId: stepB.id, condition: {branch: 'yes'}, priority: 3},
       });
 
-      const newStep = await WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+      const newStep = await WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
         type: WorkflowStepType.SEND_EMAIL,
         name: 'Inserted email',
         config: {},
@@ -968,18 +968,18 @@ describe('WorkflowService', () => {
     });
 
     it('should reject inserting an email step with a foreign template', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id});
       const transition = await prisma.workflowTransition.create({
         data: {fromStepId: stepA.id, toStepId: stepB.id},
       });
-      const {project: otherProject} = await factories.createUserWithProject();
-      const foreignTemplate = await factories.createTemplate({projectId: otherProject.id});
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const foreignTemplate = await factories.createTemplate({workspaceId: otherWorkspace.id});
       const stepCount = await prisma.workflowStep.count({where: {workflowId: workflow.id}});
 
       await expect(
-        WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+        WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
           type: WorkflowStepType.SEND_EMAIL,
           name: 'Inserted email',
           config: {},
@@ -993,7 +993,7 @@ describe('WorkflowService', () => {
     });
 
     it('should attach the downstream step to the first branch when inserting a CONDITION', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id});
 
@@ -1001,7 +1001,7 @@ describe('WorkflowService', () => {
         data: {fromStepId: stepA.id, toStepId: stepB.id},
       });
 
-      const conditionStep = await WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+      const conditionStep = await WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
         type: WorkflowStepType.CONDITION,
         name: 'Inserted condition',
         config: {},
@@ -1015,7 +1015,7 @@ describe('WorkflowService', () => {
     });
 
     it('should reject inserting an EXIT step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id});
 
@@ -1024,7 +1024,7 @@ describe('WorkflowService', () => {
       });
 
       await expect(
-        WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+        WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
           type: WorkflowStepType.EXIT,
           name: 'Exit',
           config: {},
@@ -1037,7 +1037,7 @@ describe('WorkflowService', () => {
     });
 
     it('should reject inserting a TRIGGER step', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const stepA = await factories.createWorkflowStep({workflowId: workflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: workflow.id});
 
@@ -1046,7 +1046,7 @@ describe('WorkflowService', () => {
       });
 
       await expect(
-        WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+        WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
           type: WorkflowStepType.TRIGGER,
           name: 'Trigger',
           config: {},
@@ -1054,9 +1054,9 @@ describe('WorkflowService', () => {
       ).rejects.toThrow(/trigger step cannot be inserted/i);
     });
 
-    it('should throw 404 for a transition from another project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const otherWorkflow = await factories.createWorkflow({projectId: otherProject.id});
+    it('should throw 404 for a transition from another workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const otherWorkflow = await factories.createWorkflow({workspaceId: otherWorkspace.id});
       const stepA = await factories.createWorkflowStep({workflowId: otherWorkflow.id});
       const stepB = await factories.createWorkflowStep({workflowId: otherWorkflow.id});
 
@@ -1064,10 +1064,10 @@ describe('WorkflowService', () => {
         data: {fromStepId: stepA.id, toStepId: stepB.id},
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       await expect(
-        WorkflowService.insertStepOnTransition(projectId, workflow.id, transition.id, {
+        WorkflowService.insertStepOnTransition(workspaceId, workflow.id, transition.id, {
           type: WorkflowStepType.DELAY,
           name: 'Inserted delay',
           config: {},
@@ -1078,7 +1078,7 @@ describe('WorkflowService', () => {
 
   describe('deleteTransition', () => {
     it('should delete a transition', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step1 = await factories.createWorkflowStep({workflowId: workflow.id});
       const step2 = await factories.createWorkflowStep({workflowId: workflow.id});
 
@@ -1089,7 +1089,7 @@ describe('WorkflowService', () => {
         },
       });
 
-      await WorkflowService.deleteTransition(projectId, workflow.id, transition.id);
+      await WorkflowService.deleteTransition(workspaceId, workflow.id, transition.id);
 
       const deleted = await prisma.workflowTransition.findUnique({
         where: {id: transition.id},
@@ -1105,12 +1105,12 @@ describe('WorkflowService', () => {
   describe('startExecution', () => {
     it('should start workflow execution for a contact', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
       });
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      const execution = await WorkflowService.startExecution(projectId, workflow.id, contact.id);
+      const execution = await WorkflowService.startExecution(workspaceId, workflow.id, contact.id);
 
       expect(execution.workflowId).toBe(workflow.id);
       expect(execution.contactId).toBe(contact.id);
@@ -1119,54 +1119,54 @@ describe('WorkflowService', () => {
 
     it('should throw error when workflow is disabled', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: false,
       });
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await expect(WorkflowService.startExecution(projectId, workflow.id, contact.id)).rejects.toThrow(
+      await expect(WorkflowService.startExecution(workspaceId, workflow.id, contact.id)).rejects.toThrow(
         'Workflow is not enabled',
       );
     });
 
     it('should throw error when contact not found', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
       });
 
-      await expect(WorkflowService.startExecution(projectId, workflow.id, 'non-existent')).rejects.toThrow(
+      await expect(WorkflowService.startExecution(workspaceId, workflow.id, 'non-existent')).rejects.toThrow(
         'Contact not found',
       );
     });
 
     it('should prevent re-entry when allowReentry is false', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: false,
       });
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // First execution
-      await WorkflowService.startExecution(projectId, workflow.id, contact.id);
+      await WorkflowService.startExecution(workspaceId, workflow.id, contact.id);
 
       // Second execution should fail
-      await expect(WorkflowService.startExecution(projectId, workflow.id, contact.id)).rejects.toThrow(
+      await expect(WorkflowService.startExecution(workspaceId, workflow.id, contact.id)).rejects.toThrow(
         /does not allow re-entry/i,
       );
     });
 
     it('should allow re-entry when allowReentry is true and previous execution completed', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: true,
       });
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // First execution
-      const exec1 = await WorkflowService.startExecution(projectId, workflow.id, contact.id);
+      const exec1 = await WorkflowService.startExecution(workspaceId, workflow.id, contact.id);
 
       // Complete it
       await prisma.workflowExecution.update({
@@ -1175,18 +1175,18 @@ describe('WorkflowService', () => {
       });
 
       // Second execution should succeed
-      const exec2 = await WorkflowService.startExecution(projectId, workflow.id, contact.id);
+      const exec2 = await WorkflowService.startExecution(workspaceId, workflow.id, contact.id);
 
       expect(exec2.id).not.toBe(exec1.id);
     });
 
     it('should prevent concurrent executions even with allowReentry=true', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: true,
       });
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Insert a RUNNING execution directly to avoid racing with the background
       // step processor that startExecution kicks off (a trigger-only workflow can
@@ -1204,7 +1204,7 @@ describe('WorkflowService', () => {
       });
 
       // Second execution should fail (first still running)
-      await expect(WorkflowService.startExecution(projectId, workflow.id, contact.id)).rejects.toThrow(
+      await expect(WorkflowService.startExecution(workspaceId, workflow.id, contact.id)).rejects.toThrow(
         /already running/i,
       );
     });
@@ -1212,14 +1212,14 @@ describe('WorkflowService', () => {
 
   describe('listExecutions', () => {
     it('should list workflow executions with pagination', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 25);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 25);
 
       for (const contact of contacts) {
         await factories.createWorkflowExecution(workflow.id, contact.id);
       }
 
-      const result = await WorkflowService.listExecutions(projectId, workflow.id, 1, 10);
+      const result = await WorkflowService.listExecutions(workspaceId, workflow.id, 1, 10);
 
       expect(result.executions).toHaveLength(10);
       expect(result.total).toBe(25);
@@ -1227,10 +1227,10 @@ describe('WorkflowService', () => {
     });
 
     it('should filter executions by status', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact1 = await factories.createContact({projectId});
-      const contact2 = await factories.createContact({projectId});
-      const contact3 = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact1 = await factories.createContact({workspaceId});
+      const contact2 = await factories.createContact({workspaceId});
+      const contact3 = await factories.createContact({workspaceId});
 
       await factories.createWorkflowExecution(workflow.id, contact1.id, {
         status: WorkflowExecutionStatus.RUNNING,
@@ -1243,7 +1243,7 @@ describe('WorkflowService', () => {
       });
 
       const running = await WorkflowService.listExecutions(
-        projectId,
+        workspaceId,
         workflow.id,
         1,
         20,
@@ -1255,15 +1255,15 @@ describe('WorkflowService', () => {
     });
 
     it('should include contact email in results', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         email: 'test@example.com',
       });
 
       await factories.createWorkflowExecution(workflow.id, contact.id);
 
-      const result = await WorkflowService.listExecutions(projectId, workflow.id);
+      const result = await WorkflowService.listExecutions(workspaceId, workflow.id);
 
       expect(result.executions[0].contact.email).toBe('test@example.com');
     });
@@ -1271,11 +1271,11 @@ describe('WorkflowService', () => {
 
   describe('getExecution', () => {
     it('should get execution with full details', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
-      const retrieved = await WorkflowService.getExecution(projectId, workflow.id, execution.id);
+      const retrieved = await WorkflowService.getExecution(workspaceId, workflow.id, execution.id);
 
       expect(retrieved.id).toBe(execution.id);
       expect(retrieved.workflow.id).toBe(workflow.id);
@@ -1283,9 +1283,9 @@ describe('WorkflowService', () => {
     });
 
     it('should throw 404 when execution not found', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
-      await expect(WorkflowService.getExecution(projectId, workflow.id, 'non-existent')).rejects.toThrow(
+      await expect(WorkflowService.getExecution(workspaceId, workflow.id, 'non-existent')).rejects.toThrow(
         'Workflow execution not found',
       );
     });
@@ -1293,13 +1293,13 @@ describe('WorkflowService', () => {
 
   describe('cancelExecution', () => {
     it('should cancel a running execution', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id, {
         status: WorkflowExecutionStatus.RUNNING,
       });
 
-      const cancelled = await WorkflowService.cancelExecution(projectId, workflow.id, execution.id);
+      const cancelled = await WorkflowService.cancelExecution(workspaceId, workflow.id, execution.id);
 
       expect(cancelled.status).toBe(WorkflowExecutionStatus.CANCELLED);
       expect(cancelled.completedAt).toBeDefined();

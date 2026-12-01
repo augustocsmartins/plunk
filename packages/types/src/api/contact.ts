@@ -50,7 +50,7 @@ export interface ContactField {
   field: string;
   type: ContactFieldType;
   /**
-   * Rounded percentage of the project's contacts carrying this field. `null` for a key
+   * Rounded percentage of the workspace's contacts carrying this field. `null` for a key
    * that was written after the last background scan and has not been measured yet.
    */
   coverage: number | null;
@@ -59,6 +59,6 @@ export interface ContactField {
 export interface ContactFieldsResponse {
   fields: ContactField[];
   count: number;
-  /** True while the project has never been scanned, so custom fields may still be missing. */
+  /** True while the workspace has never been scanned, so custom fields may still be missing. */
   pending: boolean;
 }

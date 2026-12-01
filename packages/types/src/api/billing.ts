@@ -14,7 +14,7 @@ export interface CategoryUsage {
 }
 
 /**
- * Complete billing limits and usage for a project
+ * Complete billing limits and usage for a workspace
  */
 export interface BillingLimitsResponse {
   workflows: CategoryUsage;

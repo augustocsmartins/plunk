@@ -84,7 +84,7 @@ export function registerContactTools(ctx: ToolContext, client: PlunkClient): voi
     {
       title: 'List contacts',
       description: [
-        '**Purpose:** Browse or search the contacts in the Plunk project, with cursor pagination.',
+        '**Purpose:** Browse or search the contacts in the Plunk workspace, with cursor pagination.',
         '',
         '**NOT for:** Looking up one contact whose ID you already have (use `plunk_get_contact`).',
         'Not for counting a campaign audience — create a segment instead.',
@@ -217,7 +217,7 @@ export function registerContactTools(ctx: ToolContext, client: PlunkClient): voi
       description: [
         '**Purpose:** Re-subscribe an existing contact to marketing email, by email address or ID.',
         '',
-        '**NOT for:** Adding someone who is not in the project yet — this fails if the contact does not',
+        '**NOT for:** Adding someone who is not in the workspace yet — this fails if the contact does not',
         'exist. Use `plunk_create_contact` to add a new contact, which subscribes them at the same time.',
         'That distinction is deliberate: opting someone in should not silently create a record for an',
         'address nobody has consented on.',

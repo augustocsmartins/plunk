@@ -43,6 +43,11 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Direct API traffic to Meta endpoints needs the same log redaction.
+    location ~* ^/(?:api/)?(?:instagram/callback|webhooks/incoming/meta)/?$ {
+        include /etc/nginx/plunk-meta.inc;
+    }
+
     location / {
         proxy_pass http://plunk_api;
         proxy_http_version 1.1;
@@ -63,7 +68,13 @@ server {
 
     client_max_body_size 10M;
 
-    # Same-origin API access for local HTTP sessions. Strip the /api/ prefix.
+    # Match Meta endpoints before the general API proxy and strip /api once.
+    location ~ ^/api/(?i:instagram/callback|webhooks/incoming/meta)/?$ {
+        rewrite ^/api(/.*)$ $1 break;
+        include /etc/nginx/plunk-meta.inc;
+    }
+
+    # Same-origin API access. Strip the /api/ prefix.
     location /api/ {
         proxy_pass http://plunk_api/;
         proxy_http_version 1.1;

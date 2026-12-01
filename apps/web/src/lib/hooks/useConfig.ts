@@ -1,3 +1,4 @@
+import type {InstagramLoginMethod} from '@plunk/types';
 import useSWR from 'swr';
 
 export interface ConfigResponse {
@@ -16,6 +17,7 @@ export interface ConfigResponse {
     email: {trackingToggleEnabled: boolean};
     sponsor: {enabled: boolean};
     whatsapp: {enabled: boolean};
+    socialChannels?: {enabled: boolean; facebookEnabled?: boolean; threadsEnabled?: boolean; tiktokEnabled?: boolean; youtubeEnabled?: boolean; pinterestEnabled?: boolean; telegramEnabled?: boolean; instagramMethods?: InstagramLoginMethod[]};
     smtp: {
       enabled: boolean;
       domain: string | null;

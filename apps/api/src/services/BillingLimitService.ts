@@ -17,16 +17,16 @@ import {NtfyService} from './NtfyService.js';
  * Handles usage tracking and enforcement of billing limits per email category
  *
  * FREE TIER LIMITS:
- * - Free tier projects (billing enabled, no subscription) have a total limit of 1000 emails/month
+ * - Free tier workspaces (billing enabled, no subscription) have a total limit of 1000 emails/month
  * - This limit is shared across all email types (workflows + campaigns + transactional)
- * - Paid tier projects (with subscription) can have custom per-category limits or unlimited
+ * - Paid tier workspaces (with subscription) can have custom per-category limits or unlimited
  *
  * WHAT COUNTS AS USAGE:
  * - Usage mirrors what Stripe is actually metered for, so the limit a customer sees can never
  *   exceed the invoice they get. Stripe is metered in exactly two places: the send path, after
  *   SES accepted the message (`email-processor.ts`), and inbound receipt (`Webhooks.ts`).
  * - FAILED and CANCELLED are therefore excluded: they are the terminal states an email reaches
- *   without ever being metered -- a disabled project flipping its PENDING backlog, a workflow
+ *   without ever being metered -- a disabled workspace flipping its PENDING backlog, a workflow
  *   email to an unsubscribed contact, SES rejecting the send, or a scheduled email cancelled
  *   before its time. Counting those billed customers for mail that never left the building.
  * - SCHEDULED, PENDING and SENDING still count. The limit is checked before the rows exist, and a campaign
@@ -36,9 +36,9 @@ import {NtfyService} from './NtfyService.js';
  * PERFORMANCE CONSIDERATIONS:
  * - Operates at scale with 1M+ contacts/month (potentially millions of emails)
  * - Uses Redis caching (5-min TTL) to avoid expensive DB queries on every email send
- * - Composite index on (projectId, sourceType, createdAt) enables fast filtered counts. The
+ * - Composite index on (workspaceId, sourceType, createdAt) enables fast filtered counts. The
  *   FAILED exclusion below is not in that index, so it costs a heap fetch per row in the
- *   range; the 5-minute cache keeps that to roughly one query per project per category per
+ *   range; the 5-minute cache keeps that to roughly one query per workspace per category per
  *   five minutes rather than one per send. Revisit if that count ever leaves the cache.
  * - Graceful degradation: cache misses fall back to DB without blocking
  * - Non-blocking: errors are logged but don't prevent email sending
@@ -46,22 +46,22 @@ import {NtfyService} from './NtfyService.js';
 export class BillingLimitService {
   private static readonly CACHE_TTL = 300; // 5 minutes
   private static readonly WARNING_THRESHOLD = 0.8; // 80%
-  private static readonly FREE_TIER_TOTAL_LIMIT = 1000; // Total emails per month for free tier projects
+  private static readonly FREE_TIER_TOTAL_LIMIT = 1000; // Total emails per month for free tier workspaces
 
   /**
    * Get total usage count across all email categories
    * Used for free tier total limit enforcement
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @returns Total email count for the calendar month (all types combined)
    */
-  public static async getTotalUsage(projectId: string): Promise<number> {
+  public static async getTotalUsage(workspaceId: string): Promise<number> {
     const {start, end} = this.getCurrentMonthRange();
 
     try {
       const count = await prisma.email.count({
         where: {
-          projectId,
+          workspaceId,
           // Never metered, so never counted -- see WHAT COUNTS AS USAGE above.
           status: {notIn: [EmailStatus.FAILED, EmailStatus.CANCELLED]},
           createdAt: {
@@ -71,11 +71,11 @@ export class BillingLimitService {
         },
       });
 
-      return Math.max(count, await this.getSentFloor(projectId, Object.values(EmailSourceType)));
+      return Math.max(count, await this.getSentFloor(workspaceId, Object.values(EmailSourceType)));
     } catch (error) {
-      signale.error(`[BILLING_LIMIT] Failed to query total usage for ${projectId}:`, error);
+      signale.error(`[BILLING_LIMIT] Failed to query total usage for ${workspaceId}:`, error);
       // The floor needs no database, so it still holds when the count fails.
-      return this.getSentFloor(projectId, Object.values(EmailSourceType));
+      return this.getSentFloor(workspaceId, Object.values(EmailSourceType));
     }
   }
 
@@ -84,14 +84,14 @@ export class BillingLimitService {
    * Uses Redis cache with 5-minute TTL to minimize DB queries. Never lower than the
    * month's sent floor, so deleting sent emails cannot hand quota back.
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @param sourceType - Email category (TRANSACTIONAL, CAMPAIGN, WORKFLOW)
    * @returns Current usage count for the calendar month
    */
-  public static async getUsage(projectId: string, sourceType: EmailSourceType): Promise<number> {
+  public static async getUsage(workspaceId: string, sourceType: EmailSourceType): Promise<number> {
     const [rows, floor] = await Promise.all([
-      this.getRowUsage(projectId, sourceType),
-      this.getSentFloor(projectId, [sourceType]),
+      this.getRowUsage(workspaceId, sourceType),
+      this.getSentFloor(workspaceId, [sourceType]),
     ]);
     return Math.max(rows, floor);
   }
@@ -100,12 +100,12 @@ export class BillingLimitService {
    * Count a sent email towards this month's deletion-proof usage floor.
    *
    * The usage count is recomputed from Email rows, and those go when their contact is
-   * deleted or the project is reset -- which handed the quota back to anyone who deleted
+   * deleted or the workspace is reset -- which handed the quota back to anyone who deleted
    * what they had just sent. Called where Stripe is metered, so the floor counts exactly
    * what the invoice does. Never throws: the message is already sent.
    */
-  public static async recordSent(projectId: string, sourceType: EmailSourceType): Promise<void> {
-    const key = this.getSentKey(projectId, sourceType);
+  public static async recordSent(workspaceId: string, sourceType: EmailSourceType): Promise<void> {
+    const key = this.getSentKey(workspaceId, sourceType);
 
     try {
       await redis.multi().incr(key).expire(key, this.SENT_FLOOR_TTL_SECONDS).exec();
@@ -118,19 +118,19 @@ export class BillingLimitService {
   private static readonly SENT_FLOOR_TTL_SECONDS = 35 * 24 * 60 * 60;
 
   /** Sum of this month's sent counters for the given categories; 0 when Redis is unavailable. */
-  private static async getSentFloor(projectId: string, sourceTypes: EmailSourceType[]): Promise<number> {
+  private static async getSentFloor(workspaceId: string, sourceTypes: EmailSourceType[]): Promise<number> {
     try {
-      const values = await redis.mget(...sourceTypes.map(type => this.getSentKey(projectId, type)));
+      const values = await redis.mget(...sourceTypes.map(type => this.getSentKey(workspaceId, type)));
       return values.reduce((sum, value) => sum + Number(value ?? 0), 0);
     } catch (error) {
-      signale.warn(`[BILLING_LIMIT] Failed to read sent floor for ${projectId}:`, error);
+      signale.warn(`[BILLING_LIMIT] Failed to read sent floor for ${workspaceId}:`, error);
       return 0;
     }
   }
 
   /** This month's usage counted from Email rows, cached. */
-  private static async getRowUsage(projectId: string, sourceType: EmailSourceType): Promise<number> {
-    const cacheKey = this.getCacheKey(projectId, sourceType);
+  private static async getRowUsage(workspaceId: string, sourceType: EmailSourceType): Promise<number> {
+    const cacheKey = this.getCacheKey(workspaceId, sourceType);
 
     try {
       // Try to get from cache first
@@ -149,7 +149,7 @@ export class BillingLimitService {
     try {
       const count = await prisma.email.count({
         where: {
-          projectId,
+          workspaceId,
           sourceType,
           // Never metered, so never counted -- see WHAT COUNTS AS USAGE above.
           status: {notIn: [EmailStatus.FAILED, EmailStatus.CANCELLED]},
@@ -169,7 +169,7 @@ export class BillingLimitService {
 
       return count;
     } catch (error) {
-      signale.error(`[BILLING_LIMIT] Failed to query usage for ${projectId}/${sourceType}:`, error);
+      signale.error(`[BILLING_LIMIT] Failed to query usage for ${workspaceId}/${sourceType}:`, error);
       return 0; // Return 0 on error to avoid blocking
     }
   }
@@ -178,11 +178,11 @@ export class BillingLimitService {
    * Increment usage counter in cache (called after successful email send)
    * This keeps the cache accurate without requiring frequent DB queries
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @param sourceType - Email category
    */
-  public static async incrementUsage(projectId: string, sourceType: EmailSourceType): Promise<void> {
-    const cacheKey = this.getCacheKey(projectId, sourceType);
+  public static async incrementUsage(workspaceId: string, sourceType: EmailSourceType): Promise<void> {
+    const cacheKey = this.getCacheKey(workspaceId, sourceType);
 
     try {
       const exists = await redis.exists(cacheKey);
@@ -201,18 +201,18 @@ export class BillingLimitService {
    * Check if sending an email would exceed the billing limit
    * Returns detailed result including warning status
    *
-   * For free tier projects (no subscription): checks total usage across all categories against 1000/month limit
-   * For paid tier projects (with subscription): checks per-category limits if set
+   * For free tier workspaces (no subscription): checks total usage across all categories against 1000/month limit
+   * For paid tier workspaces (with subscription): checks per-category limits if set
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @param sourceType - Email category
    * @returns LimitCheckResult with allowed/warning status
    */
-  public static async checkLimit(projectId: string, sourceType: EmailSourceType): Promise<LimitCheckResult> {
+  public static async checkLimit(workspaceId: string, sourceType: EmailSourceType): Promise<LimitCheckResult> {
     try {
-      // Get project billing info
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      // Get workspace billing info
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {
           name: true,
           subscription: true,
@@ -223,8 +223,8 @@ export class BillingLimitService {
         },
       });
 
-      if (!project) {
-        signale.warn(`[BILLING_LIMIT] Project ${projectId} not found`);
+      if (!workspace) {
+        signale.warn(`[BILLING_LIMIT] Workspace ${workspaceId} not found`);
         return {
           allowed: true,
           warning: false,
@@ -238,16 +238,16 @@ export class BillingLimitService {
       let limit: number | null;
       switch (sourceType) {
         case EmailSourceType.WORKFLOW:
-          limit = project.billingLimitWorkflows;
+          limit = workspace.billingLimitWorkflows;
           break;
         case EmailSourceType.CAMPAIGN:
-          limit = project.billingLimitCampaigns;
+          limit = workspace.billingLimitCampaigns;
           break;
         case EmailSourceType.TRANSACTIONAL:
-          limit = project.billingLimitTransactional;
+          limit = workspace.billingLimitTransactional;
           break;
         case EmailSourceType.INBOUND:
-          limit = project.billingLimitInbound;
+          limit = workspace.billingLimitInbound;
           break;
         default:
           limit = null;
@@ -255,30 +255,30 @@ export class BillingLimitService {
 
       // Check if any custom per-category limits are set
       const hasCustomLimits =
-        project.billingLimitWorkflows !== null ||
-        project.billingLimitCampaigns !== null ||
-        project.billingLimitTransactional !== null ||
-        project.billingLimitInbound !== null;
+        workspace.billingLimitWorkflows !== null ||
+        workspace.billingLimitCampaigns !== null ||
+        workspace.billingLimitTransactional !== null ||
+        workspace.billingLimitInbound !== null;
 
-      // Free tier projects (no subscription and no custom limits): enforce total 1000 email/month limit
+      // Free tier workspaces (no subscription and no custom limits): enforce total 1000 email/month limit
       // Only enforce free tier limits if billing is enabled
-      if (STRIPE_ENABLED && !project.subscription && !hasCustomLimits) {
-        const totalUsage = await this.getTotalUsage(projectId);
+      if (STRIPE_ENABLED && !workspace.subscription && !hasCustomLimits) {
+        const totalUsage = await this.getTotalUsage(workspaceId);
         const freeLimit = this.FREE_TIER_TOTAL_LIMIT;
         const percentage = (totalUsage / freeLimit) * 100;
 
         // Check if blocked (at or over limit)
         if (totalUsage >= freeLimit) {
           await NtfyService.notifyBillingLimitExceeded(
-            project.name,
-            projectId,
+            workspace.name,
+            workspaceId,
             totalUsage,
             freeLimit,
             EmailSourceType.TRANSACTIONAL, // Use generic type for notification
           );
 
           // Send email notification
-          await this.sendLimitExceededEmail(projectId, project.name, totalUsage, freeLimit, 'Free Tier (All Types)');
+          await this.sendLimitExceededEmail(workspaceId, workspace.name, totalUsage, freeLimit, 'Free Tier (All Types)');
 
           return {
             allowed: false,
@@ -294,8 +294,8 @@ export class BillingLimitService {
         const isWarning = percentage >= this.WARNING_THRESHOLD * 100;
         if (isWarning) {
           await NtfyService.notifyBillingLimitApproaching(
-            project.name,
-            projectId,
+            workspace.name,
+            workspaceId,
             totalUsage,
             freeLimit,
             percentage,
@@ -304,8 +304,8 @@ export class BillingLimitService {
 
           // Send email notification (only once per month)
           await this.sendWarningEmail(
-            projectId,
-            project.name,
+            workspaceId,
+            workspace.name,
             totalUsage,
             freeLimit,
             percentage,
@@ -337,23 +337,23 @@ export class BillingLimitService {
       }
 
       // Get current usage
-      const usage = await this.getUsage(projectId, sourceType);
+      const usage = await this.getUsage(workspaceId, sourceType);
       const percentage = limit > 0 ? (usage / limit) * 100 : 0;
 
       // Check if blocked (at or over limit)
       if (usage >= limit) {
-        // Get project name for notification
-        const project = await prisma.project.findUnique({
-          where: {id: projectId},
+        // Get workspace name for notification
+        const workspace = await prisma.workspace.findUnique({
+          where: {id: workspaceId},
           select: {name: true},
         });
 
-        if (project) {
+        if (workspace) {
           // Send notification about limit exceeded
-          await NtfyService.notifyBillingLimitExceeded(project.name, projectId, usage, limit, sourceType);
+          await NtfyService.notifyBillingLimitExceeded(workspace.name, workspaceId, usage, limit, sourceType);
 
           // Send email notification
-          await this.sendLimitExceededEmail(projectId, project.name, usage, limit, sourceType);
+          await this.sendLimitExceededEmail(workspaceId, workspace.name, usage, limit, sourceType);
         }
 
         return {
@@ -371,15 +371,15 @@ export class BillingLimitService {
 
       // Send notification for warning threshold
       if (isWarning) {
-        const project = await prisma.project.findUnique({
-          where: {id: projectId},
+        const workspace = await prisma.workspace.findUnique({
+          where: {id: workspaceId},
           select: {name: true},
         });
 
-        if (project) {
+        if (workspace) {
           await NtfyService.notifyBillingLimitApproaching(
-            project.name,
-            projectId,
+            workspace.name,
+            workspaceId,
             usage,
             limit,
             percentage,
@@ -387,7 +387,7 @@ export class BillingLimitService {
           );
 
           // Send email notification (only once per month)
-          await this.sendWarningEmail(projectId, project.name, usage, limit, percentage, sourceType);
+          await this.sendWarningEmail(workspaceId, workspace.name, usage, limit, percentage, sourceType);
         }
       }
 
@@ -402,7 +402,7 @@ export class BillingLimitService {
           : undefined,
       };
     } catch (error) {
-      signale.error(`[BILLING_LIMIT] Error checking limit for ${projectId}/${sourceType}:`, error);
+      signale.error(`[BILLING_LIMIT] Error checking limit for ${workspaceId}/${sourceType}:`, error);
       // On error, allow the email to prevent service disruption
       return {
         allowed: true,
@@ -418,17 +418,17 @@ export class BillingLimitService {
    * Get complete billing limits and usage for all categories
    * Used for displaying limits in UI
    *
-   * For free tier projects: shows total usage across all categories with 1000/month limit
-   * For paid tier projects: shows per-category usage with custom limits
+   * For free tier workspaces: shows total usage across all categories with 1000/month limit
+   * For paid tier workspaces: shows per-category usage with custom limits
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @returns Complete billing limits and usage information
    */
-  public static async getLimitsAndUsage(projectId: string): Promise<BillingLimitsResponse> {
+  public static async getLimitsAndUsage(workspaceId: string): Promise<BillingLimitsResponse> {
     try {
-      // Get project info
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      // Get workspace info
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {
           customer: true,
           subscription: true,
@@ -439,30 +439,30 @@ export class BillingLimitService {
         },
       });
 
-      if (!project) {
-        throw new Error('Project not found');
+      if (!workspace) {
+        throw new Error('Workspace not found');
       }
 
       // Get currency from Stripe customer if available
       let currency: string | null = null;
-      if (stripe && project.customer) {
+      if (stripe && workspace.customer) {
         try {
-          const customer = await stripe.customers.retrieve(project.customer);
+          const customer = await stripe.customers.retrieve(workspace.customer);
           if (!customer.deleted) {
             currency = customer.currency || 'usd';
           }
         } catch (error) {
-          signale.warn(`[BILLING_LIMIT] Failed to fetch currency for customer ${project.customer}:`, error);
+          signale.warn(`[BILLING_LIMIT] Failed to fetch currency for customer ${workspace.customer}:`, error);
           // Continue without currency - will be null in response
         }
       }
 
       // Get usage for all categories in parallel
       const [workflowUsage, campaignUsage, transactionalUsage, inboundUsage] = await Promise.all([
-        this.getUsage(projectId, EmailSourceType.WORKFLOW),
-        this.getUsage(projectId, EmailSourceType.CAMPAIGN),
-        this.getUsage(projectId, EmailSourceType.TRANSACTIONAL),
-        this.getUsage(projectId, EmailSourceType.INBOUND),
+        this.getUsage(workspaceId, EmailSourceType.WORKFLOW),
+        this.getUsage(workspaceId, EmailSourceType.CAMPAIGN),
+        this.getUsage(workspaceId, EmailSourceType.TRANSACTIONAL),
+        this.getUsage(workspaceId, EmailSourceType.INBOUND),
       ]);
 
       // Helper to calculate category usage
@@ -479,14 +479,14 @@ export class BillingLimitService {
 
       // Check if any custom per-category limits are set
       const hasCustomLimits =
-        project.billingLimitWorkflows !== null ||
-        project.billingLimitCampaigns !== null ||
-        project.billingLimitTransactional !== null ||
-        project.billingLimitInbound !== null;
+        workspace.billingLimitWorkflows !== null ||
+        workspace.billingLimitCampaigns !== null ||
+        workspace.billingLimitTransactional !== null ||
+        workspace.billingLimitInbound !== null;
 
-      // Free tier projects (no subscription and no custom limits): show total usage with shared limit
+      // Free tier workspaces (no subscription and no custom limits): show total usage with shared limit
       // Only show free tier limits if billing is enabled
-      if (STRIPE_ENABLED && !project.subscription && !hasCustomLimits) {
+      if (STRIPE_ENABLED && !workspace.subscription && !hasCustomLimits) {
         const totalUsage = workflowUsage + campaignUsage + transactionalUsage + inboundUsage;
         const limit = this.FREE_TIER_TOTAL_LIMIT;
         const percentage = (totalUsage / limit) * 100;
@@ -512,43 +512,43 @@ export class BillingLimitService {
         };
       }
 
-      // Projects with subscription or custom limits: show per-category limits
+      // Workspaces with subscription or custom limits: show per-category limits
       return {
-        workflows: calculateCategoryUsage(workflowUsage, project.billingLimitWorkflows),
-        campaigns: calculateCategoryUsage(campaignUsage, project.billingLimitCampaigns),
-        transactional: calculateCategoryUsage(transactionalUsage, project.billingLimitTransactional),
-        inbound: calculateCategoryUsage(inboundUsage, project.billingLimitInbound),
+        workflows: calculateCategoryUsage(workflowUsage, workspace.billingLimitWorkflows),
+        campaigns: calculateCategoryUsage(campaignUsage, workspace.billingLimitCampaigns),
+        transactional: calculateCategoryUsage(transactionalUsage, workspace.billingLimitTransactional),
+        inbound: calculateCategoryUsage(inboundUsage, workspace.billingLimitInbound),
         currency,
       };
     } catch (error) {
-      signale.error(`[BILLING_LIMIT] Error getting limits and usage for ${projectId}:`, error);
+      signale.error(`[BILLING_LIMIT] Error getting limits and usage for ${workspaceId}:`, error);
       throw error;
     }
   }
 
   /**
-   * Invalidate usage cache for a project
+   * Invalidate usage cache for a workspace
    * Primarily used in tests to reset cache state between scenarios.
    * In production, the cache naturally expires after 5 minutes.
    *
    * NOTE: Updating billing limits does NOT require clearing usage cache
    * (use clearNotificationCacheForChangedLimits instead)
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    */
-  public static async invalidateCache(projectId: string): Promise<void> {
+  public static async invalidateCache(workspaceId: string): Promise<void> {
     try {
       const keys = [
-        this.getCacheKey(projectId, EmailSourceType.WORKFLOW),
-        this.getCacheKey(projectId, EmailSourceType.CAMPAIGN),
-        this.getCacheKey(projectId, EmailSourceType.TRANSACTIONAL),
-        this.getCacheKey(projectId, EmailSourceType.INBOUND),
+        this.getCacheKey(workspaceId, EmailSourceType.WORKFLOW),
+        this.getCacheKey(workspaceId, EmailSourceType.CAMPAIGN),
+        this.getCacheKey(workspaceId, EmailSourceType.TRANSACTIONAL),
+        this.getCacheKey(workspaceId, EmailSourceType.INBOUND),
       ];
 
       await Promise.all(keys.map(key => redis.del(key)));
-      signale.debug(`[BILLING_LIMIT] Invalidated cache for project ${projectId}`);
+      signale.debug(`[BILLING_LIMIT] Invalidated cache for workspace ${workspaceId}`);
     } catch (error) {
-      signale.warn(`[BILLING_LIMIT] Failed to invalidate cache for ${projectId}:`, error);
+      signale.warn(`[BILLING_LIMIT] Failed to invalidate cache for ${workspaceId}:`, error);
     }
   }
 
@@ -556,12 +556,12 @@ export class BillingLimitService {
    * Clear notification cache keys for billing limits that have changed
    * This allows new warning/limit emails to be sent when updated limits are reached
    *
-   * @param projectId - Project ID
+   * @param workspaceId - Workspace ID
    * @param oldLimits - Previous billing limits
    * @param newLimits - New billing limits
    */
   public static async clearNotificationCacheForChangedLimits(
-    projectId: string,
+    workspaceId: string,
     oldLimits: {
       workflows: number | null;
       campaigns: number | null;
@@ -585,61 +585,61 @@ export class BillingLimitService {
       // Check workflows limit
       if (oldLimits.workflows !== newLimits.workflows) {
         keysToDelete.push(
-          Keys.Billing.warningEmail(projectId, EmailSourceType.WORKFLOW, year, month),
-          Keys.Billing.limitEmail(projectId, EmailSourceType.WORKFLOW, year, month),
+          Keys.Billing.warningEmail(workspaceId, EmailSourceType.WORKFLOW, year, month),
+          Keys.Billing.limitEmail(workspaceId, EmailSourceType.WORKFLOW, year, month),
         );
       }
 
       // Check campaigns limit
       if (oldLimits.campaigns !== newLimits.campaigns) {
         keysToDelete.push(
-          Keys.Billing.warningEmail(projectId, EmailSourceType.CAMPAIGN, year, month),
-          Keys.Billing.limitEmail(projectId, EmailSourceType.CAMPAIGN, year, month),
+          Keys.Billing.warningEmail(workspaceId, EmailSourceType.CAMPAIGN, year, month),
+          Keys.Billing.limitEmail(workspaceId, EmailSourceType.CAMPAIGN, year, month),
         );
       }
 
       // Check transactional limit
       if (oldLimits.transactional !== newLimits.transactional) {
         keysToDelete.push(
-          Keys.Billing.warningEmail(projectId, EmailSourceType.TRANSACTIONAL, year, month),
-          Keys.Billing.limitEmail(projectId, EmailSourceType.TRANSACTIONAL, year, month),
+          Keys.Billing.warningEmail(workspaceId, EmailSourceType.TRANSACTIONAL, year, month),
+          Keys.Billing.limitEmail(workspaceId, EmailSourceType.TRANSACTIONAL, year, month),
         );
       }
 
       // Check inbound limit
       if (oldLimits.inbound !== newLimits.inbound) {
         keysToDelete.push(
-          Keys.Billing.warningEmail(projectId, EmailSourceType.INBOUND, year, month),
-          Keys.Billing.limitEmail(projectId, EmailSourceType.INBOUND, year, month),
+          Keys.Billing.warningEmail(workspaceId, EmailSourceType.INBOUND, year, month),
+          Keys.Billing.limitEmail(workspaceId, EmailSourceType.INBOUND, year, month),
         );
       }
 
       if (keysToDelete.length > 0) {
         await Promise.all(keysToDelete.map(key => redis.del(key)));
         signale.debug(
-          `[BILLING_LIMIT] Cleared notification cache for changed limits in project ${projectId} (${keysToDelete.length} keys)`,
+          `[BILLING_LIMIT] Cleared notification cache for changed limits in workspace ${workspaceId} (${keysToDelete.length} keys)`,
         );
       }
     } catch (error) {
-      signale.warn(`[BILLING_LIMIT] Failed to clear notification cache for ${projectId}:`, error);
+      signale.warn(`[BILLING_LIMIT] Failed to clear notification cache for ${workspaceId}:`, error);
     }
   }
 
   /**
    * Get Redis cache key for usage count
    */
-  private static getCacheKey(projectId: string, sourceType: EmailSourceType): string {
+  private static getCacheKey(workspaceId: string, sourceType: EmailSourceType): string {
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
-    return Keys.Billing.usage(projectId, sourceType, year, month);
+    return Keys.Billing.usage(workspaceId, sourceType, year, month);
   }
 
-  private static getSentKey(projectId: string, sourceType: EmailSourceType): string {
+  private static getSentKey(workspaceId: string, sourceType: EmailSourceType): string {
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
-    return Keys.Billing.sent(projectId, sourceType, year, month);
+    return Keys.Billing.sent(workspaceId, sourceType, year, month);
   }
 
   /**
@@ -653,11 +653,11 @@ export class BillingLimitService {
   }
 
   /**
-   * Send billing limit warning email to project members
+   * Send billing limit warning email to workspace members
    */
   private static async sendWarningEmail(
-    projectId: string,
-    projectName: string,
+    workspaceId: string,
+    workspaceName: string,
     usage: number,
     limit: number,
     percentage: number,
@@ -668,7 +668,7 @@ export class BillingLimitService {
       const now = new Date();
       const year = now.getFullYear();
       const month = String(now.getMonth() + 1).padStart(2, '0');
-      const cacheKey = Keys.Billing.warningEmail(projectId, sourceType, year, month);
+      const cacheKey = Keys.Billing.warningEmail(workspaceId, sourceType, year, month);
 
       // Use SETNX (SET if Not eXists) to atomically check and set the flag
       // This prevents race conditions where multiple concurrent requests could all pass the check
@@ -682,15 +682,15 @@ export class BillingLimitService {
         return;
       }
 
-      const members = await MembershipService.getMembers(projectId);
+      const members = await MembershipService.getMembers(workspaceId);
       const emails = members.map(m => m.email);
       if (emails.length === 0) {
         return;
       }
 
       const template = React.createElement(BillingLimitWarningEmail, {
-        projectName,
-        projectId,
+        workspaceName,
+        workspaceId,
         usage,
         limit,
         percentage,
@@ -706,11 +706,11 @@ export class BillingLimitService {
   }
 
   /**
-   * Send billing limit exceeded email to project members
+   * Send billing limit exceeded email to workspace members
    */
   private static async sendLimitExceededEmail(
-    projectId: string,
-    projectName: string,
+    workspaceId: string,
+    workspaceName: string,
     usage: number,
     limit: number,
     sourceType: string,
@@ -720,7 +720,7 @@ export class BillingLimitService {
       const now = new Date();
       const year = now.getFullYear();
       const month = String(now.getMonth() + 1).padStart(2, '0');
-      const cacheKey = Keys.Billing.limitEmail(projectId, sourceType, year, month);
+      const cacheKey = Keys.Billing.limitEmail(workspaceId, sourceType, year, month);
 
       // Use SETNX (SET if Not eXists) to atomically check and set the flag
       // This prevents race conditions where multiple concurrent requests could all pass the check
@@ -734,15 +734,15 @@ export class BillingLimitService {
         return;
       }
 
-      const members = await MembershipService.getMembers(projectId);
+      const members = await MembershipService.getMembers(workspaceId);
       const emails = members.map(m => m.email);
       if (emails.length === 0) {
         return;
       }
 
       const template = React.createElement(BillingLimitExceededEmail, {
-        projectName,
-        projectId,
+        workspaceName,
+        workspaceId,
         usage,
         limit,
         sourceType,

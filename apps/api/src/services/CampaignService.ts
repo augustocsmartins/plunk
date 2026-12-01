@@ -54,7 +54,7 @@ export class CampaignService {
   /**
    * Create a new campaign
    */
-  public static async create(projectId: string, data: CreateCampaignData): Promise<Campaign> {
+  public static async create(workspaceId: string, data: CreateCampaignData): Promise<Campaign> {
     // Validate segment if provided
     if (data.audienceType === CampaignAudienceType.SEGMENT) {
       if (!data.segmentId) {
@@ -64,7 +64,7 @@ export class CampaignService {
       const segment = await prisma.segment.findFirst({
         where: {
           id: data.segmentId,
-          projectId,
+          workspaceId,
         },
       });
 
@@ -82,7 +82,7 @@ export class CampaignService {
     // Create campaign with initial recipient count of 0
     const campaign = await prisma.campaign.create({
       data: {
-        projectId,
+        workspaceId,
         name: data.name,
         description: data.description,
         subject: data.subject,
@@ -99,21 +99,21 @@ export class CampaignService {
         totalRecipients: 0, // Will be updated below
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
     });
 
     // Calculate and update recipient count for the draft
-    const recipientCount = await this.getRecipientCount(projectId, campaign);
+    const recipientCount = await this.getRecipientCount(workspaceId, campaign);
     const updatedCampaign = await prisma.campaign.update({
       where: {id: campaign.id},
       data: {totalRecipients: recipientCount},
     });
 
     // Send notification about campaign creation
-    await NtfyService.notifyCampaignCreated(campaign.name, campaign.project.name, projectId);
+    await NtfyService.notifyCampaignCreated(campaign.name, campaign.workspace.name, workspaceId);
 
     return updatedCampaign;
   }
@@ -121,8 +121,8 @@ export class CampaignService {
   /**
    * Update a campaign
    */
-  public static async update(projectId: string, campaignId: string, data: UpdateCampaignData): Promise<Campaign> {
-    const campaign = await this.get(projectId, campaignId);
+  public static async update(workspaceId: string, campaignId: string, data: UpdateCampaignData): Promise<Campaign> {
+    const campaign = await this.get(workspaceId, campaignId);
 
     // Can only update draft or scheduled campaigns
     if (campaign.status !== CampaignStatus.DRAFT && campaign.status !== CampaignStatus.SCHEDULED) {
@@ -156,7 +156,7 @@ export class CampaignService {
 
       if (data.segmentId) {
         const segment = await prisma.segment.findFirst({
-          where: {id: data.segmentId, projectId},
+          where: {id: data.segmentId, workspaceId},
         });
         if (!segment) {
           throw new HttpException(404, 'Segment not found');
@@ -180,7 +180,7 @@ export class CampaignService {
       data.audienceType !== undefined || data.segmentId !== undefined || data.audienceCondition !== undefined;
 
     if (audienceChanged && updatedCampaign.status === CampaignStatus.DRAFT) {
-      const recipientCount = await this.getRecipientCount(projectId, updatedCampaign);
+      const recipientCount = await this.getRecipientCount(workspaceId, updatedCampaign);
       return prisma.campaign.update({
         where: {id: campaignId},
         data: {totalRecipients: recipientCount},
@@ -193,11 +193,11 @@ export class CampaignService {
   /**
    * Get a campaign
    */
-  public static async get(projectId: string, campaignId: string): Promise<Campaign> {
+  public static async get(workspaceId: string, campaignId: string): Promise<Campaign> {
     const campaign = await prisma.campaign.findFirst({
       where: {
         id: campaignId,
-        projectId,
+        workspaceId,
       },
       include: {
         segment: true,
@@ -212,7 +212,7 @@ export class CampaignService {
   }
 
   /**
-   * List campaigns for a project.
+   * List campaigns for a workspace.
    *
    * Scoped to unarchived campaigns unless `archived` is explicitly true. This default is
    * what every caller wants -- the dashboard list, and the "copy from a previous campaign"
@@ -220,7 +220,7 @@ export class CampaignService {
    * enforced here rather than left to each call site to remember.
    */
   public static async list(
-    projectId: string,
+    workspaceId: string,
     options: {
       status?: CampaignStatus;
       search?: string;
@@ -241,7 +241,7 @@ export class CampaignService {
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.CampaignWhereInput = {
-      projectId,
+      workspaceId,
       archived,
       ...(status ? {status} : {}),
       ...(search
@@ -266,11 +266,11 @@ export class CampaignService {
         take: pageSize,
       }),
       prisma.campaign.count({where}),
-      // How many archived campaigns the project has, ignoring the page, the search and the
+      // How many archived campaigns the workspace has, ignoring the page, the search and the
       // status filter -- the list only offers its Archived toggle once this is non-zero, so
       // it has to be an unfiltered figure. Skipped entirely when already listing the archive,
-      // where `total` is the same number. Covered by the (projectId, archived) index prefix.
-      archived ? Promise.resolve(null) : prisma.campaign.count({where: {projectId, archived: true}}),
+      // where `total` is the same number. Covered by the (workspaceId, archived) index prefix.
+      archived ? Promise.resolve(null) : prisma.campaign.count({where: {workspaceId, archived: true}}),
     ]);
 
     return {
@@ -290,9 +290,9 @@ export class CampaignService {
    * status, the materialized counters, the emails and every analytics figure untouched, and
    * `get()` deliberately still returns archived campaigns so a bookmarked link keeps working.
    */
-  public static async setArchived(projectId: string, campaignId: string, archived: boolean): Promise<Campaign> {
+  public static async setArchived(workspaceId: string, campaignId: string, archived: boolean): Promise<Campaign> {
     const campaign = await prisma.campaign.findFirst({
-      where: {id: campaignId, projectId},
+      where: {id: campaignId, workspaceId},
       select: {id: true, status: true, archived: true},
     });
 
@@ -310,7 +310,7 @@ export class CampaignService {
     // Already in the requested state: return it rather than burning a write. Makes the
     // endpoint idempotent, which matters for the list's undo affordance.
     if (campaign.archived === archived) {
-      return this.get(projectId, campaignId);
+      return this.get(workspaceId, campaignId);
     }
 
     return prisma.campaign.update({
@@ -322,11 +322,11 @@ export class CampaignService {
   /**
    * Delete a campaign
    */
-  public static async delete(projectId: string, campaignId: string): Promise<void> {
+  public static async delete(workspaceId: string, campaignId: string): Promise<void> {
     const campaign = await prisma.campaign.findUnique({
-      where: {id: campaignId, projectId},
+      where: {id: campaignId, workspaceId},
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -346,7 +346,7 @@ export class CampaignService {
     });
 
     // Send notification about campaign deletion
-    await NtfyService.notifyCampaignDeleted(campaign.name, campaign.project.name, projectId);
+    await NtfyService.notifyCampaignDeleted(campaign.name, campaign.workspace.name, workspaceId);
   }
 
   /**
@@ -357,21 +357,21 @@ export class CampaignService {
    * one may be used per request: `delete: true` (bulk delete) and
    * `archived: true | false` (bulk archive / restore).
    *
-   * Atomicity: every selected campaign must belong to the requesting project AND
+   * Atomicity: every selected campaign must belong to the requesting workspace AND
    * every one of them must be a DRAFT. Both checks plus the `deleteMany` are
    * folded into a single Prisma transaction, so a partial bulk delete is
    * impossible — either every selected campaign is removed, or the whole
    * operation rolls back.
    *
    * Guards mirror the single-campaign `delete()` above:
-   * - 404 if any id is missing from this project (foreign / cross-project id).
+   * - 404 if any id is missing from this workspace (foreign / cross-workspace id).
    * - 400 if any selected campaign is not a DRAFT (only drafts are deletable;
    *   SCHEDULED / SENDING / SENT / CANCELLED campaigns are rejected, exactly as
    *   the single delete path does). Non-deletable campaigns are not silently
    *   skipped — the whole operation rolls back.
    */
   public static async bulkUpdate(
-    projectId: string,
+    workspaceId: string,
     options: {ids: string[]; delete?: boolean; archived?: boolean},
   ): Promise<{deleted?: number; updated?: number}> {
     const {ids, delete: shouldDelete, archived} = options;
@@ -392,15 +392,15 @@ export class CampaignService {
 
     if (shouldDelete) {
       return prisma.$transaction(async tx => {
-        // 1. Ownership / project-scope check. Cross-project leaks are the main
+        // 1. Ownership / workspace-scope check. Cross-workspace leaks are the main
         //    thing this endpoint must defend against.
         const owned = await tx.campaign.findMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
           select: {id: true, status: true},
         });
 
         if (owned.length !== uniqueIds.length) {
-          throw new HttpException(404, 'One or more campaigns not found in this project');
+          throw new HttpException(404, 'One or more campaigns not found in this workspace');
         }
 
         // 2. Reject the whole bulk delete if ANY selected campaign is not a
@@ -418,7 +418,7 @@ export class CampaignService {
         }
 
         const result = await tx.campaign.deleteMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
         });
 
         return {deleted: result.count};
@@ -427,15 +427,15 @@ export class CampaignService {
 
     if (archived !== undefined) {
       return prisma.$transaction(async tx => {
-        // 1. Ownership / project-scope check, exactly as the delete branch does. Cross-project
+        // 1. Ownership / workspace-scope check, exactly as the delete branch does. Cross-workspace
         //    leaks are the main thing this endpoint must defend against.
         const owned = await tx.campaign.findMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
           select: {id: true, status: true},
         });
 
         if (owned.length !== uniqueIds.length) {
-          throw new HttpException(404, 'One or more campaigns not found in this project');
+          throw new HttpException(404, 'One or more campaigns not found in this workspace');
         }
 
         // 2. Archiving a SCHEDULED or SENDING campaign would hide something still in flight,
@@ -456,7 +456,7 @@ export class CampaignService {
         }
 
         const result = await tx.campaign.updateMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
           data: {archived},
         });
 
@@ -472,13 +472,13 @@ export class CampaignService {
   /**
    * Duplicate a campaign
    */
-  public static async duplicate(projectId: string, campaignId: string): Promise<Campaign> {
-    const campaign = await this.get(projectId, campaignId);
+  public static async duplicate(workspaceId: string, campaignId: string): Promise<Campaign> {
+    const campaign = await this.get(workspaceId, campaignId);
 
     // Create a new campaign with the same data but reset status and stats
     const duplicatedCampaign = await prisma.campaign.create({
       data: {
-        projectId,
+        workspaceId,
         name: `${campaign.name} (Copy)`,
         description: campaign.description,
         subject: campaign.subject,
@@ -505,7 +505,7 @@ export class CampaignService {
     });
 
     // Calculate and update recipient count
-    const recipientCount = await this.getRecipientCount(projectId, duplicatedCampaign);
+    const recipientCount = await this.getRecipientCount(workspaceId, duplicatedCampaign);
     return prisma.campaign.update({
       where: {id: duplicatedCampaign.id},
       data: {totalRecipients: recipientCount},
@@ -515,8 +515,8 @@ export class CampaignService {
   /**
    * Send campaign immediately or schedule for later
    */
-  public static async send(projectId: string, campaignId: string, scheduledFor?: Date): Promise<Campaign> {
-    const campaign = await this.get(projectId, campaignId);
+  public static async send(workspaceId: string, campaignId: string, scheduledFor?: Date): Promise<Campaign> {
+    const campaign = await this.get(workspaceId, campaignId);
 
     // Validate status
     if (campaign.status !== CampaignStatus.DRAFT && campaign.status !== CampaignStatus.SCHEDULED) {
@@ -524,7 +524,7 @@ export class CampaignService {
     }
 
     // Get recipient count to validate there are contacts to send to
-    const recipientCount = await this.getRecipientCount(projectId, campaign);
+    const recipientCount = await this.getRecipientCount(workspaceId, campaign);
 
     if (recipientCount === 0) {
       throw new HttpException(400, 'Campaign has no recipients');
@@ -533,7 +533,7 @@ export class CampaignService {
     // Check billing limits before scheduling/sending the campaign
     // This ensures users cannot schedule campaigns that would exceed their quota
     if (STRIPE_ENABLED) {
-      const limitCheck = await BillingLimitService.checkLimit(projectId, EmailSourceType.CAMPAIGN);
+      const limitCheck = await BillingLimitService.checkLimit(workspaceId, EmailSourceType.CAMPAIGN);
 
       // If there's a limit set, verify the campaign won't exceed it
       if (limitCheck.limit !== null) {
@@ -563,7 +563,7 @@ export class CampaignService {
           totalRecipients: recipientCount,
         },
         include: {
-          project: {
+          workspace: {
             select: {name: true},
           },
         },
@@ -575,8 +575,8 @@ export class CampaignService {
       // Send notification about campaign scheduled
       await NtfyService.notifyCampaignScheduled(
         updatedCampaign.name,
-        updatedCampaign.project.name,
-        projectId,
+        updatedCampaign.workspace.name,
+        workspaceId,
         scheduledFor,
         recipientCount,
       );
@@ -584,9 +584,9 @@ export class CampaignService {
       return updatedCampaign;
     } else {
       // Send immediately - start the batch processing
-      await this.startSending(projectId, campaignId, recipientCount);
+      await this.startSending(workspaceId, campaignId, recipientCount);
 
-      return this.get(projectId, campaignId);
+      return this.get(workspaceId, campaignId);
     }
   }
 
@@ -594,8 +594,8 @@ export class CampaignService {
    * Start sending campaign (called immediately or when scheduled time arrives)
    * Now uses cursor-based pagination for better performance with large recipient lists
    */
-  public static async startSending(projectId: string, campaignId: string, recipientCount?: number): Promise<void> {
-    const campaign = await this.get(projectId, campaignId);
+  public static async startSending(workspaceId: string, campaignId: string, recipientCount?: number): Promise<void> {
+    const campaign = await this.get(workspaceId, campaignId);
 
     // Validate status
     if (
@@ -608,7 +608,7 @@ export class CampaignService {
 
     // Get recipient count if not provided
     if (recipientCount === undefined) {
-      recipientCount = await this.getRecipientCount(projectId, campaign);
+      recipientCount = await this.getRecipientCount(workspaceId, campaign);
     }
 
     // Update campaign to SENDING status
@@ -620,7 +620,7 @@ export class CampaignService {
         sentAt: new Date(),
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -629,8 +629,8 @@ export class CampaignService {
     // Send notification about campaign sending started
     await NtfyService.notifyCampaignSendingStarted(
       updatedCampaign.name,
-      updatedCampaign.project.name,
-      projectId,
+      updatedCampaign.workspace.name,
+      workspaceId,
       recipientCount,
     );
 
@@ -657,7 +657,7 @@ export class CampaignService {
     const campaign = await prisma.campaign.findUnique({
       where: {id: campaignId},
       include: {
-        project: true,
+        workspace: true,
       },
     });
 
@@ -671,7 +671,7 @@ export class CampaignService {
     }
 
     // Get batch of recipients using cursor-based pagination
-    const {contacts, nextCursor, hasMore} = await this.getRecipientsCursor(campaign.projectId, campaign, limit, cursor);
+    const {contacts, nextCursor, hasMore} = await this.getRecipientsCursor(campaign.workspaceId, campaign, limit, cursor);
 
     // Parse the Liquid templates once per batch rather than once per recipient. The
     // subject and body are identical for every contact, only the variables differ.
@@ -698,7 +698,7 @@ export class CampaignService {
         const renderedBody = bodyTemplate.render(variables);
 
         await EmailService.sendCampaignEmail({
-          projectId: campaign.projectId,
+          workspaceId: campaign.workspaceId,
           contactId: contact.id,
           campaignId: campaign.id,
           templateId: undefined,
@@ -1017,7 +1017,7 @@ export class CampaignService {
   /**
    * Finalize a SENDING campaign if every email has reached a terminal state.
    * Terminal = sentAt is set OR status is FAILED. Counting FAILED as terminal
-   * unsticks campaigns where some emails couldn't be delivered (e.g. the project
+   * unsticks campaigns where some emails couldn't be delivered (e.g. the workspace
    * was disabled mid-send, or SES refused the rest once the daily quota ran out),
    * so the campaign moves to SENT with a partial sentCount, a `failedCount` that
    * says how many recipients the send never reached, and `failureReasons` saying why.
@@ -1042,8 +1042,8 @@ export class CampaignService {
         name: true,
         status: true,
         totalRecipients: true,
-        projectId: true,
-        project: {select: {name: true}},
+        workspaceId: true,
+        workspace: {select: {name: true}},
       },
     });
 
@@ -1138,7 +1138,7 @@ export class CampaignService {
       );
     }
 
-    await NtfyService.notifyCampaignSendCompleted(campaign.name, campaign.project.name, campaign.projectId, sentCount);
+    await NtfyService.notifyCampaignSendCompleted(campaign.name, campaign.workspace.name, campaign.workspaceId, sentCount);
 
     return 'finalized';
   }
@@ -1286,10 +1286,10 @@ export class CampaignService {
    * a cleanup that died: it re-queues the job rather than erroring.
    */
   public static async cancel(
-    projectId: string,
+    workspaceId: string,
     campaignId: string,
   ): Promise<{campaign: Campaign; revertPending: boolean}> {
-    const campaign = await this.get(projectId, campaignId);
+    const campaign = await this.get(workspaceId, campaignId);
 
     const isRepair = campaign.status === CampaignStatus.CANCELLED;
 
@@ -1314,7 +1314,7 @@ export class CampaignService {
         status: CampaignStatus.CANCELLED,
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -1323,7 +1323,7 @@ export class CampaignService {
     // Now that no further email can be dispatched, the answer is stable.
     if (await this.hasDepartedEmail(campaignId)) {
       if (!isRepair) {
-        await NtfyService.notifyCampaignCancelled(cancelledCampaign.name, cancelledCampaign.project.name, projectId);
+        await NtfyService.notifyCampaignCancelled(cancelledCampaign.name, cancelledCampaign.workspace.name, workspaceId);
       }
 
       return {campaign: cancelledCampaign, revertPending: false};
@@ -1335,10 +1335,10 @@ export class CampaignService {
     const anyEmail = await prisma.email.findFirst({where: {campaignId}, select: {id: true}});
 
     if (!anyEmail) {
-      return {campaign: await this.finishRevertToDraft(projectId, campaignId), revertPending: false};
+      return {campaign: await this.finishRevertToDraft(workspaceId, campaignId), revertPending: false};
     }
 
-    await QueueService.queueCampaignCancelCleanup(campaignId, projectId, new Date());
+    await QueueService.queueCampaignCancelCleanup(campaignId, workspaceId, new Date());
 
     return {campaign: cancelledCampaign, revertPending: true};
   }
@@ -1353,7 +1353,7 @@ export class CampaignService {
    *
    * Returns the status the campaign ended on, for the worker to log.
    */
-  public static async completeCancelRevert(projectId: string, campaignId: string): Promise<CampaignStatus> {
+  public static async completeCancelRevert(workspaceId: string, campaignId: string): Promise<CampaignStatus> {
     const campaign = await prisma.campaign.findUnique({
       where: {id: campaignId},
       select: {status: true},
@@ -1376,7 +1376,7 @@ export class CampaignService {
       return CampaignStatus.CANCELLED;
     }
 
-    await this.finishRevertToDraft(projectId, campaignId);
+    await this.finishRevertToDraft(workspaceId, campaignId);
 
     return CampaignStatus.DRAFT;
   }
@@ -1392,9 +1392,9 @@ export class CampaignService {
    * editor shows, and `send` recomputes it before the next send anyway.
    */
   private static async finishRevertToDraft(
-    projectId: string,
+    workspaceId: string,
     campaignId: string,
-  ): Promise<Campaign & {project: {name: string}}> {
+  ): Promise<Campaign & {workspace: {name: string}}> {
     const draftCampaign = await prisma.campaign.update({
       where: {id: campaignId},
       data: {
@@ -1412,7 +1412,7 @@ export class CampaignService {
         failureReasons: Prisma.DbNull,
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -1434,7 +1434,7 @@ export class CampaignService {
     // Any deleted rows no longer count toward this month's quota, which is a count of
     // Email rows rather than a running total -- so the cache is invalidated and
     // recomputed rather than adjusted.
-    await BillingLimitService.invalidateCache(projectId);
+    await BillingLimitService.invalidateCache(workspaceId);
 
     signale.info(`[CAMPAIGN] Campaign ${campaignId} cancelled before any email was sent, returned to draft`);
 
@@ -1463,8 +1463,8 @@ export class CampaignService {
    *
    * `this.get` has already fetched the row, so the stats cost no further queries.
    */
-  public static async getStats(projectId: string, campaignId: string) {
-    const campaign = await this.get(projectId, campaignId);
+  public static async getStats(workspaceId: string, campaignId: string) {
+    const campaign = await this.get(workspaceId, campaignId);
 
     const {
       totalRecipients,
@@ -1503,7 +1503,7 @@ export class CampaignService {
       deliveryRate: sentCount > 0 ? (deliveredCount / sentCount) * 100 : 0,
       // Every rate on this object divides by sentCount, which is what the API
       // documents. Complaints in particular must match that convention: the
-      // project-level complaint rate SES enforcement watches is also measured
+      // workspace-level complaint rate SES enforcement watches is also measured
       // against emails sent, and two rates for the same thing that disagree are
       // worse than either.
       complaintRate: sentCount > 0 ? (complainedCount / sentCount) * 100 : 0,
@@ -1537,14 +1537,14 @@ export class CampaignService {
    * with the number already on the row.
    */
   public static async listRecipients(
-    projectId: string,
+    workspaceId: string,
     campaignId: string,
     type: CampaignRecipientType,
     {limit = 50, cursor}: {limit?: number; cursor?: string} = {},
   ): Promise<CursorPaginatedResponse<CampaignRecipient>> {
-    // Scopes the campaign to the caller's project and 404s otherwise, so the raw query
+    // Scopes the campaign to the caller's workspace and 404s otherwise, so the raw query
     // below can key on campaignId alone.
-    const campaign = await this.get(projectId, campaignId);
+    const campaign = await this.get(workspaceId, campaignId);
 
     const {column, filter, total} = {
       bounced: {
@@ -1638,17 +1638,17 @@ export class CampaignService {
    * Send a test email for a campaign
    */
   public static async sendTest(
-    projectId: string,
+    workspaceId: string,
     campaignId: string,
     testEmail: string,
     draft?: {subject?: string; body?: string; from?: string; fromName?: string | null; replyTo?: string | null},
   ): Promise<void> {
-    const campaign = await this.get(projectId, campaignId);
+    const campaign = await this.get(workspaceId, campaignId);
 
-    // Validate that the test email belongs to a project member
+    // Validate that the test email belongs to a workspace member
     const membership = await prisma.membership.findFirst({
       where: {
-        projectId,
+        workspaceId,
         user: {
           email: testEmail,
         },
@@ -1659,7 +1659,7 @@ export class CampaignService {
     });
 
     if (!membership) {
-      throw new HttpException(403, 'Test emails can only be sent to project members');
+      throw new HttpException(403, 'Test emails can only be sent to workspace members');
     }
 
     // Prefer the draft the editor sent; fall back to the saved version.
@@ -1670,15 +1670,15 @@ export class CampaignService {
     const replyTo = draft?.replyTo !== undefined ? draft.replyTo : campaign.replyTo;
 
     // Verify domain is registered and verified before sending
-    await DomainService.verifyEmailDomain(fromEmail, projectId);
+    await DomainService.verifyEmailDomain(fromEmail, workspaceId);
 
-    // Get project to validate from address
-    const project = await prisma.project.findUnique({
-      where: {id: projectId},
+    // Get workspace to validate from address
+    const workspace = await prisma.workspace.findUnique({
+      where: {id: workspaceId},
     });
 
-    if (!project) {
-      throw new HttpException(404, 'Project not found');
+    if (!workspace) {
+      throw new HttpException(404, 'Workspace not found');
     }
 
     // Mirror the production classification so the test send carries the same
@@ -1695,7 +1695,7 @@ export class CampaignService {
     // Prepare the email content (no variable replacement for test emails)
     await sendRawEmail({
       from: {
-        name: fromName || project.name || 'Plunk',
+        name: fromName || workspace.name || 'Plunk',
         email: fromEmail,
       },
       to: [testEmail],
@@ -1716,8 +1716,8 @@ export class CampaignService {
   /**
    * Get recipient count for a campaign
    */
-  private static async getRecipientCount(projectId: string, campaign: Campaign): Promise<number> {
-    const where = await this.buildRecipientWhereAsync(projectId, campaign);
+  private static async getRecipientCount(workspaceId: string, campaign: Campaign): Promise<number> {
+    const where = await this.buildRecipientWhereAsync(workspaceId, campaign);
     return prisma.contact.count({where});
   }
 
@@ -1725,12 +1725,12 @@ export class CampaignService {
    * Get recipients for a campaign using cursor-based pagination
    */
   private static async getRecipientsCursor(
-    projectId: string,
+    workspaceId: string,
     campaign: Campaign,
     limit: number,
     cursor?: string,
   ): Promise<{contacts: Contact[]; nextCursor?: string; hasMore: boolean}> {
-    const where = await this.buildRecipientWhereAsync(projectId, campaign);
+    const where = await this.buildRecipientWhereAsync(workspaceId, campaign);
 
     // Fetch one extra to determine if there are more results
     const contacts = await prisma.contact.findMany({
@@ -1756,11 +1756,11 @@ export class CampaignService {
    * Build WHERE clause for campaign recipients (async for segment lookups)
    */
   private static async buildRecipientWhereAsync(
-    projectId: string,
+    workspaceId: string,
     campaign: Campaign,
   ): Promise<Prisma.ContactWhereInput> {
     const baseWhere: Prisma.ContactWhereInput = {
-      projectId,
+      workspaceId,
       // Transactional campaigns send to all contacts regardless of subscription status
       ...(campaign.type !== TemplateType.TRANSACTIONAL && {subscribed: true}),
     };
@@ -1775,7 +1775,7 @@ export class CampaignService {
         }
 
         // Get segment and use its filters
-        return this.buildSegmentWhereAsync(projectId, campaign.segmentId, baseWhere);
+        return this.buildSegmentWhereAsync(workspaceId, campaign.segmentId, baseWhere);
 
       case CampaignAudienceType.FILTERED: {
         const condition = fromPrismaJson<FilterCondition>(campaign.audienceCondition);
@@ -1784,7 +1784,7 @@ export class CampaignService {
         }
 
         // Use the SegmentService to build the where clause from the condition
-        const segmentWhere = await SegmentService.buildConditionClause(projectId, condition);
+        const segmentWhere = await SegmentService.buildConditionClause(workspaceId, condition);
 
         return {
           ...baseWhere,
@@ -1801,7 +1801,7 @@ export class CampaignService {
    * Build WHERE clause for segment-based campaigns
    */
   private static async buildSegmentWhereAsync(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
     baseWhere: Prisma.ContactWhereInput,
   ): Promise<Prisma.ContactWhereInput> {
@@ -1827,7 +1827,7 @@ export class CampaignService {
     }
 
     const condition = fromPrismaJson<FilterCondition>(segment.condition);
-    const segmentWhere = await SegmentService.buildConditionClause(projectId, condition);
+    const segmentWhere = await SegmentService.buildConditionClause(workspaceId, condition);
 
     return {
       ...baseWhere,

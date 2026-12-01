@@ -21,7 +21,7 @@ export interface CreateCampaignData {
   fromName?: string | null;
   replyTo?: string | null;
   type?: TemplateType;
-  /** Open and click tracking: true/false overrides the project's TrackingMode, null/omitted follows it */
+  /** Open and click tracking: true/false overrides the workspace's TrackingMode, null/omitted follows it */
   tracking?: boolean | null;
   audienceType: CampaignAudienceType;
   audienceCondition?: FilterCondition;
@@ -40,7 +40,7 @@ export interface UpdateCampaignData {
   fromName?: string | null;
   replyTo?: string | null;
   type?: TemplateType;
-  /** true/false overrides the project's TrackingMode, null goes back to following it, omitted leaves it unchanged */
+  /** true/false overrides the workspace's TrackingMode, null goes back to following it, omitted leaves it unchanged */
   tracking?: boolean | null;
   audienceType?: CampaignAudienceType;
   audienceCondition?: FilterCondition;
@@ -56,7 +56,7 @@ export interface UpdateCampaignData {
  * `PaginatedResponse`, which every other list endpoint returns unchanged.
  */
 export type CampaignListResponse = PaginatedResponse<CampaignListItem> & {
-  /** Archived campaigns in the project, independent of the current page, search or status filter. */
+  /** Archived campaigns in the workspace, independent of the current page, search or status filter. */
   archivedCount: number;
 };
 

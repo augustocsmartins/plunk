@@ -102,12 +102,12 @@ export class NtfyService {
   }
 
   /**
-   * Notify about a new project creation
+   * Notify about a new workspace creation
    */
-  public static async notifyProjectCreated(projectName: string, projectId: string, userId: string): Promise<void> {
+  public static async notifyWorkspaceCreated(workspaceName: string, workspaceId: string, userId: string): Promise<void> {
     await this.sendDefault(
-      'New Project Created',
-      `Project "${projectName}" (${projectId}) was created by user ${userId}`,
+      'New Workspace Created',
+      `Workspace "${workspaceName}" (${workspaceId}) was created by user ${userId}`,
       [NtfyTag.ROCKET, NtfyTag.SUCCESS],
     );
   }
@@ -118,13 +118,13 @@ export class NtfyService {
    * Notify about subscription started
    */
   public static async notifySubscriptionStarted(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     subscriptionId: string,
   ): Promise<void> {
     await this.sendHigh(
       'Subscription Started',
-      `Project "${projectName}" (${projectId}) started a paid subscription (${subscriptionId})`,
+      `Workspace "${workspaceName}" (${workspaceId}) started a paid subscription (${subscriptionId})`,
       [NtfyTag.MONEY, NtfyTag.SUCCESS],
     );
   }
@@ -133,29 +133,29 @@ export class NtfyService {
    * Notify about subscription cancelled
    */
   public static async notifySubscriptionCancelled(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     subscriptionId: string,
   ): Promise<void> {
     await this.sendHigh(
       'Subscription Cancelled',
-      `Project "${projectName}" (${projectId}) cancelled their subscription (${subscriptionId})`,
+      `Workspace "${workspaceName}" (${workspaceId}) cancelled their subscription (${subscriptionId})`,
       [NtfyTag.WARNING, NtfyTag.MONEY],
     );
   }
 
   /**
-   * Notify about project disabled due to security risk
+   * Notify about workspace disabled due to security risk
    */
-  public static async notifyProjectDisabledForSecurity(
-    projectName: string,
-    projectId: string,
+  public static async notifyWorkspaceDisabledForSecurity(
+    workspaceName: string,
+    workspaceId: string,
     violations: string[],
   ): Promise<void> {
     const violationText = violations.join(', ');
     await this.sendUrgent(
-      'Project Disabled - Security Risk',
-      `Project "${projectName}" (${projectId}) was automatically disabled due to: ${violationText}`,
+      'Workspace Disabled - Security Risk',
+      `Workspace "${workspaceName}" (${workspaceId}) was automatically disabled due to: ${violationText}`,
       [NtfyTag.SHIELD, NtfyTag.ERROR, NtfyTag.SKULL],
     );
   }
@@ -163,20 +163,20 @@ export class NtfyService {
   /**
    * Notify about payment failure
    */
-  public static async notifyPaymentFailed(projectName: string, projectId: string): Promise<void> {
-    await this.sendHigh('Payment Failed', `Payment failed for project "${projectName}" (${projectId})`, [
+  public static async notifyPaymentFailed(workspaceName: string, workspaceId: string): Promise<void> {
+    await this.sendHigh('Payment Failed', `Payment failed for workspace "${workspaceName}" (${workspaceId})`, [
       NtfyTag.WARNING,
       NtfyTag.MONEY,
     ]);
   }
 
   /**
-   * Notify about project disabled due to payment failure
+   * Notify about workspace disabled due to payment failure
    */
-  public static async notifyProjectDisabledForPayment(projectName: string, projectId: string): Promise<void> {
+  public static async notifyWorkspaceDisabledForPayment(workspaceName: string, workspaceId: string): Promise<void> {
     await this.sendUrgent(
-      'Project Disabled - Payment Failed',
-      `Project "${projectName}" (${projectId}) was automatically disabled due to a failed recurring payment`,
+      'Workspace Disabled - Payment Failed',
+      `Workspace "${workspaceName}" (${workspaceId}) was automatically disabled due to a failed recurring payment`,
       [NtfyTag.WARNING, NtfyTag.MONEY, NtfyTag.ERROR],
     );
   }
@@ -185,13 +185,13 @@ export class NtfyService {
    * Notify that a card refused the off-session verification charge - URGENT
    */
   public static async notifyCardVerificationFailed(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     declineCode: string,
   ): Promise<void> {
     await this.sendUrgent(
-      'Project Disabled - Card Verification Failed',
-      `Project "${projectName}" (${projectId}) was paused: the card refused an off-session charge (${declineCode}). Sending resumes if the customer adds a card that passes.`,
+      'Workspace Disabled - Card Verification Failed',
+      `Workspace "${workspaceName}" (${workspaceId}) was paused: the card refused an off-session charge (${declineCode}). Sending resumes if the customer adds a card that passes.`,
       [NtfyTag.SHIELD, NtfyTag.MONEY, NtfyTag.ERROR],
     );
   }
@@ -204,44 +204,44 @@ export class NtfyService {
    * stops being rare, a hosted re-authentication flow is worth building.
    */
   public static async notifyCardVerificationRequiresAction(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     reason: string,
   ): Promise<void> {
     await this.send({
       title: 'Card Verification Needs Attention',
-      message: `Project "${projectName}" (${projectId}) could not complete card verification: ${reason}. Sending paused until the customer updates the card.`,
+      message: `Workspace "${workspaceName}" (${workspaceId}) could not complete card verification: ${reason}. Sending paused until the customer updates the card.`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.WARNING, NtfyTag.MONEY],
     });
   }
 
   /**
-   * Notify that a project paused for its card passed verification on a new one - LOW priority.
+   * Notify that a workspace paused for its card passed verification on a new one - LOW priority.
    */
-  public static async notifyCardVerificationRecovered(projectName: string, projectId: string): Promise<void> {
+  public static async notifyCardVerificationRecovered(workspaceName: string, workspaceId: string): Promise<void> {
     await this.send({
       title: 'Card Verification Recovered',
-      message: `Project "${projectName}" (${projectId}) passed card verification on a new card. Sending resumed.`,
+      message: `Workspace "${workspaceName}" (${workspaceId}) passed card verification on a new card. Sending resumed.`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.MONEY],
     });
   }
 
   /**
-   * Notify that a project never reached a verification verdict.
+   * Notify that a workspace never reached a verification verdict.
    *
-   * Urgent past the escalation window, because by then the project has been sending for a day
+   * Urgent past the escalation window, because by then the workspace has been sending for a day
    * on a card nothing has confirmed — the exact state verification exists to prevent.
    */
   public static async notifyCardVerificationStalled(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     status: string,
     stalledForMinutes: number,
     beyondEscalation: boolean,
   ): Promise<void> {
-    const message = `Project "${projectName}" (${projectId}) has been ${status} for ${stalledForMinutes} minute(s) and is still able to send. Verify the card manually or disable the project.`;
+    const message = `Workspace "${workspaceName}" (${workspaceId}) has been ${status} for ${stalledForMinutes} minute(s) and is still able to send. Verify the card manually or disable the workspace.`;
 
     if (beyondEscalation) {
       await this.sendUrgent('Card Verification Stalled', message, [
@@ -263,10 +263,10 @@ export class NtfyService {
   /**
    * Notify about successful invoice payment - MIN priority (routine)
    */
-  public static async notifyInvoicePaid(projectName: string, projectId: string): Promise<void> {
+  public static async notifyInvoicePaid(workspaceName: string, workspaceId: string): Promise<void> {
     await this.send({
       title: 'Invoice Paid',
-      message: `Invoice paid for project "${projectName}" (${projectId})`,
+      message: `Invoice paid for workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.MIN,
       tags: [NtfyTag.MONEY, NtfyTag.SUCCESS],
     });
@@ -275,20 +275,20 @@ export class NtfyService {
   /**
    * Notify about subscription update - LOW priority (minor changes)
    */
-  public static async notifySubscriptionUpdated(projectName: string, projectId: string): Promise<void> {
+  public static async notifySubscriptionUpdated(workspaceName: string, workspaceId: string): Promise<void> {
     await this.send({
       title: 'Subscription Updated',
-      message: `Subscription updated for project "${projectName}" (${projectId})`,
+      message: `Subscription updated for workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.MONEY, NtfyTag.INFO],
     });
   }
 
   /**
-   * Notify about project deletion - DEFAULT priority
+   * Notify about workspace deletion - DEFAULT priority
    */
-  public static async notifyProjectDeleted(projectName: string, projectId: string, userId: string): Promise<void> {
-    await this.sendDefault('Project Deleted', `Project "${projectName}" (${projectId}) was deleted by user ${userId}`, [
+  public static async notifyWorkspaceDeleted(workspaceName: string, workspaceId: string, userId: string): Promise<void> {
+    await this.sendDefault('Workspace Deleted', `Workspace "${workspaceName}" (${workspaceId}) was deleted by user ${userId}`, [
       NtfyTag.WARNING,
     ]);
   }
@@ -296,11 +296,11 @@ export class NtfyService {
   /**
    * Notify about security warning (non-critical)
    */
-  public static async notifySecurityWarning(projectName: string, projectId: string, warnings: string[]): Promise<void> {
+  public static async notifySecurityWarning(workspaceName: string, workspaceId: string, warnings: string[]): Promise<void> {
     // Import redis at runtime to avoid circular dependencies
     const {redis} = await import('../database/redis.js');
 
-    const cacheKey = `ntfy:security:warning:${projectId}`;
+    const cacheKey = `ntfy:security:warning:${workspaceId}`;
     const ttl = 3600; // 1 hour
 
     // Use SETNX to atomically check and set the flag (prevents race conditions)
@@ -312,7 +312,7 @@ export class NtfyService {
     const warningText = warnings.join(', ');
     await this.sendDefault(
       'Security Warning',
-      `Project "${projectName}" (${projectId}) has security warnings: ${warningText}`,
+      `Workspace "${workspaceName}" (${workspaceId}) has security warnings: ${warningText}`,
       [NtfyTag.WARNING, NtfyTag.SHIELD],
     );
   }
@@ -322,8 +322,8 @@ export class NtfyService {
    * Rate-limited to only send notification every 20 bounces with latest 20 bounce details
    */
   public static async notifyEmailBounce(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     recipientEmail: string,
     bounceType?: string,
   ): Promise<void> {
@@ -339,8 +339,8 @@ export class NtfyService {
 
     // Store this bounce event in a list (keep latest 20)
     const bounceEvent = JSON.stringify({
-      projectName,
-      projectId,
+      workspaceName,
+      workspaceId,
       recipientEmail,
       bounceType: bounceType || 'Unknown',
       timestamp: new Date().toISOString(),
@@ -364,7 +364,7 @@ export class NtfyService {
         .map(bounce => {
           try {
             const parsed = JSON.parse(bounce);
-            return `  • ${parsed.recipientEmail} (${parsed.bounceType}) - ${parsed.projectName}`;
+            return `  • ${parsed.recipientEmail} (${parsed.bounceType}) - ${parsed.workspaceName}`;
           } catch {
             return null;
           }
@@ -385,13 +385,13 @@ export class NtfyService {
    * Notify about email complaint - HIGH priority (reputation risk)
    */
   public static async notifyEmailComplaint(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     recipientEmail: string,
   ): Promise<void> {
     await this.sendHigh(
       'Email Complaint',
-      `Email complaint received from ${recipientEmail} in project "${projectName}" (${projectId})`,
+      `Email complaint received from ${recipientEmail} in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.WARNING, NtfyTag.ERROR],
     );
   }
@@ -451,12 +451,12 @@ export class NtfyService {
    */
   public static async notifyCampaignCreated(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.send({
       title: 'Campaign Created',
-      message: `Campaign "${campaignName}" created in project "${projectName}" (${projectId})`,
+      message: `Campaign "${campaignName}" created in workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.ROCKET],
     });
@@ -469,14 +469,14 @@ export class NtfyService {
    */
   public static async notifyCampaignScheduled(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     scheduledFor: Date,
     recipientCount: number,
   ): Promise<void> {
     await this.sendDefault(
       'Campaign Scheduled',
-      `Campaign "${campaignName}" scheduled to send to ${recipientCount} recipients at ${scheduledFor.toISOString()} in project "${projectName}" (${projectId})`,
+      `Campaign "${campaignName}" scheduled to send to ${recipientCount} recipients at ${scheduledFor.toISOString()} in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.ROCKET, NtfyTag.INFO],
     );
   }
@@ -486,13 +486,13 @@ export class NtfyService {
    */
   public static async notifyCampaignSendingStarted(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     recipientCount: number,
   ): Promise<void> {
     await this.send({
       title: 'Campaign Sending Started',
-      message: `Campaign "${campaignName}" started sending to ${recipientCount} recipients in project "${projectName}" (${projectId})`,
+      message: `Campaign "${campaignName}" started sending to ${recipientCount} recipients in workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.ROCKET, NtfyTag.CHART],
     });
@@ -503,13 +503,13 @@ export class NtfyService {
    */
   public static async notifyCampaignSendCompleted(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     recipientCount: number,
   ): Promise<void> {
     await this.sendDefault(
       'Campaign Send Completed',
-      `Campaign "${campaignName}" successfully sent to ${recipientCount} recipients in project "${projectName}" (${projectId})`,
+      `Campaign "${campaignName}" successfully sent to ${recipientCount} recipients in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.ROCKET, NtfyTag.SUCCESS],
     );
   }
@@ -519,12 +519,12 @@ export class NtfyService {
    */
   public static async notifyCampaignCancelled(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.send({
       title: 'Campaign Cancelled',
-      message: `Campaign "${campaignName}" was cancelled in project "${projectName}" (${projectId})`,
+      message: `Campaign "${campaignName}" was cancelled in workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.WARNING],
     });
@@ -535,12 +535,12 @@ export class NtfyService {
    */
   public static async notifyCampaignDeleted(
     campaignName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.send({
       title: 'Campaign Deleted',
-      message: `Campaign "${campaignName}" was deleted from project "${projectName}" (${projectId})`,
+      message: `Campaign "${campaignName}" was deleted from workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.INFO],
     });
@@ -551,12 +551,12 @@ export class NtfyService {
    */
   public static async notifyWorkflowCreated(
     workflowName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.send({
       title: 'Workflow Created',
-      message: `Workflow "${workflowName}" created in project "${projectName}" (${projectId})`,
+      message: `Workflow "${workflowName}" created in workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.ROCKET],
     });
@@ -569,12 +569,12 @@ export class NtfyService {
    */
   public static async notifyWorkflowEnabled(
     workflowName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.sendDefault(
       'Workflow Enabled',
-      `Workflow "${workflowName}" is now active in project "${projectName}" (${projectId})`,
+      `Workflow "${workflowName}" is now active in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.SUCCESS],
     );
   }
@@ -584,12 +584,12 @@ export class NtfyService {
    */
   public static async notifyWorkflowDisabled(
     workflowName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.sendDefault(
       'Workflow Disabled',
-      `Workflow "${workflowName}" has been disabled in project "${projectName}" (${projectId})`,
+      `Workflow "${workflowName}" has been disabled in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.WARNING],
     );
   }
@@ -599,12 +599,12 @@ export class NtfyService {
    */
   public static async notifyWorkflowDeleted(
     workflowName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.send({
       title: 'Workflow Deleted',
-      message: `Workflow "${workflowName}" was deleted from project "${projectName}" (${projectId})`,
+      message: `Workflow "${workflowName}" was deleted from workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.LOW,
       tags: [NtfyTag.INFO],
     });
@@ -615,14 +615,14 @@ export class NtfyService {
    */
   public static async notifyWorkflowExecutionFailed(
     workflowName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     contactEmail: string,
     error: string,
   ): Promise<void> {
     await this.sendHigh(
       'Workflow Execution Failed',
-      `Workflow "${workflowName}" failed for contact ${contactEmail} in project "${projectName}" (${projectId}). Error: ${error}`,
+      `Workflow "${workflowName}" failed for contact ${contactEmail} in workspace "${workspaceName}" (${workspaceId}). Error: ${error}`,
       [NtfyTag.ERROR, NtfyTag.WARNING],
     );
   }
@@ -630,10 +630,10 @@ export class NtfyService {
   /**
    * Notify about domain added
    */
-  public static async notifyDomainAdded(domain: string, projectName: string, projectId: string): Promise<void> {
+  public static async notifyDomainAdded(domain: string, workspaceName: string, workspaceId: string): Promise<void> {
     await this.sendDefault(
       'Domain Added',
-      `Domain "${domain}" added for verification in project "${projectName}" (${projectId})`,
+      `Domain "${domain}" added for verification in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.INFO],
     );
   }
@@ -643,10 +643,10 @@ export class NtfyService {
   /**
    * Notify about domain verified
    */
-  public static async notifyDomainVerified(domain: string, projectName: string, projectId: string): Promise<void> {
+  public static async notifyDomainVerified(domain: string, workspaceName: string, workspaceId: string): Promise<void> {
     await this.sendDefault(
       'Domain Verified',
-      `Domain "${domain}" is now verified and ready for use in project "${projectName}" (${projectId})`,
+      `Domain "${domain}" is now verified and ready for use in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.SUCCESS, NtfyTag.SHIELD],
     );
   }
@@ -656,12 +656,12 @@ export class NtfyService {
    */
   public static async notifyDomainVerificationFailed(
     domain: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
   ): Promise<void> {
     await this.sendHigh(
       'Domain Verification Failed',
-      `Domain "${domain}" failed verification in project "${projectName}" (${projectId}). Email sending may be affected.`,
+      `Domain "${domain}" failed verification in workspace "${workspaceName}" (${workspaceId}). Email sending may be affected.`,
       [NtfyTag.WARNING, NtfyTag.SHIELD],
     );
   }
@@ -669,10 +669,10 @@ export class NtfyService {
   /**
    * Notify about domain removed
    */
-  public static async notifyDomainRemoved(domain: string, projectName: string, projectId: string): Promise<void> {
+  public static async notifyDomainRemoved(domain: string, workspaceName: string, workspaceId: string): Promise<void> {
     await this.sendInfo(
       'Domain Removed',
-      `Domain "${domain}" was removed from project "${projectName}" (${projectId})`,
+      `Domain "${domain}" was removed from workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.INFO],
     );
   }
@@ -681,8 +681,8 @@ export class NtfyService {
    * Notify about billing limit approaching (80% threshold)
    */
   public static async notifyBillingLimitApproaching(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     usage: number,
     limit: number,
     percentage: number,
@@ -691,7 +691,7 @@ export class NtfyService {
     // Import redis at runtime to avoid circular dependencies
     const {redis} = await import('../database/redis.js');
 
-    const cacheKey = `ntfy:billing:warning:${projectId}:${sourceType}`;
+    const cacheKey = `ntfy:billing:warning:${workspaceId}:${sourceType}`;
     const ttl = 86400; // 24 hours
 
     // Use SETNX to atomically check and set the flag (prevents race conditions)
@@ -702,7 +702,7 @@ export class NtfyService {
 
     await this.sendDefault(
       'Billing Limit Warning',
-      `Email usage at ${Math.round(percentage)}% (${usage}/${limit}) for ${sourceType} in project "${projectName}" (${projectId})`,
+      `Email usage at ${Math.round(percentage)}% (${usage}/${limit}) for ${sourceType} in workspace "${workspaceName}" (${workspaceId})`,
       [NtfyTag.WARNING, NtfyTag.MONEY, NtfyTag.CHART],
     );
   }
@@ -713,8 +713,8 @@ export class NtfyService {
    * Notify about billing limit exceeded - MAX priority (blocks operations)
    */
   public static async notifyBillingLimitExceeded(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     usage: number,
     limit: number,
     sourceType: string,
@@ -722,7 +722,7 @@ export class NtfyService {
     // Import redis at runtime to avoid circular dependencies
     const {redis} = await import('../database/redis.js');
 
-    const cacheKey = `ntfy:billing:exceeded:${projectId}:${sourceType}`;
+    const cacheKey = `ntfy:billing:exceeded:${workspaceId}:${sourceType}`;
     const ttl = 86400; // 24 hours
 
     // Use SETNX to atomically check and set the flag (prevents race conditions)
@@ -733,7 +733,7 @@ export class NtfyService {
 
     await this.sendUrgent(
       'Billing Limit Exceeded',
-      `Email usage limit reached (${usage}/${limit}) for ${sourceType} in project "${projectName}" (${projectId}). Further emails are blocked.`,
+      `Email usage limit reached (${usage}/${limit}) for ${sourceType} in workspace "${workspaceName}" (${workspaceId}). Further emails are blocked.`,
       [NtfyTag.ERROR, NtfyTag.MONEY, NtfyTag.SKULL],
     );
   }
@@ -741,10 +741,10 @@ export class NtfyService {
   /**
    * Notify about API keys regenerated
    */
-  public static async notifyApiKeysRegenerated(projectName: string, projectId: string, userId: string): Promise<void> {
+  public static async notifyApiKeysRegenerated(workspaceName: string, workspaceId: string, userId: string): Promise<void> {
     await this.sendHigh(
       'API Keys Regenerated',
-      `API keys for project "${projectName}" (${projectId}) were regenerated by user ${userId}`,
+      `API keys for workspace "${workspaceName}" (${workspaceId}) were regenerated by user ${userId}`,
       [NtfyTag.SHIELD, NtfyTag.WARNING],
     );
   }
@@ -755,14 +755,14 @@ export class NtfyService {
    * Notify about contact import started - MIN priority (routine, high volume)
    */
   public static async notifyContactImportStarted(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     filename: string,
     totalRows: number,
   ): Promise<void> {
     await this.send({
       title: 'Contact Import Started',
-      message: `Importing ${totalRows} contacts from "${filename}" into project "${projectName}" (${projectId})`,
+      message: `Importing ${totalRows} contacts from "${filename}" into workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.MIN,
       tags: [NtfyTag.ROCKET],
     });
@@ -774,8 +774,8 @@ export class NtfyService {
    * Notify about contact import completed
    */
   public static async notifyContactImportCompleted(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     filename: string,
     successCount: number,
     createdCount: number,
@@ -784,7 +784,7 @@ export class NtfyService {
   ): Promise<void> {
     await this.sendDefault(
       'Contact Import Completed',
-      `Import "${filename}" completed for project "${projectName}" (${projectId}). Success: ${successCount} (${createdCount} new, ${updatedCount} updated), Errors: ${failureCount}`,
+      `Import "${filename}" completed for workspace "${workspaceName}" (${workspaceId}). Success: ${successCount} (${createdCount} new, ${updatedCount} updated), Errors: ${failureCount}`,
       [NtfyTag.SUCCESS, NtfyTag.CHART],
     );
   }
@@ -793,14 +793,14 @@ export class NtfyService {
    * Notify about contact import failed
    */
   public static async notifyContactImportFailed(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     filename: string,
     error: string,
   ): Promise<void> {
     await this.sendHigh(
       'Contact Import Failed',
-      `Contact import "${filename}" failed for project "${projectName}" (${projectId}). Error: ${error}`,
+      `Contact import "${filename}" failed for workspace "${workspaceName}" (${workspaceId}). Error: ${error}`,
       [NtfyTag.ERROR],
     );
   }
@@ -808,10 +808,10 @@ export class NtfyService {
   /**
    * Notify about segment created - MIN priority
    */
-  public static async notifySegmentCreated(segmentName: string, projectName: string, projectId: string): Promise<void> {
+  public static async notifySegmentCreated(segmentName: string, workspaceName: string, workspaceId: string): Promise<void> {
     await this.send({
       title: 'Segment Created',
-      message: `Segment "${segmentName}" created in project "${projectName}" (${projectId})`,
+      message: `Segment "${segmentName}" created in workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.MIN,
       tags: [NtfyTag.INFO],
     });
@@ -824,13 +824,13 @@ export class NtfyService {
    */
   public static async notifySegmentMembershipComputed(
     segmentName: string,
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     memberCount: number,
     added?: number,
     removed?: number,
   ): Promise<void> {
-    let message = `Segment "${segmentName}" in project "${projectName}" (${projectId}) now has ${memberCount} members`;
+    let message = `Segment "${segmentName}" in workspace "${workspaceName}" (${workspaceId}) now has ${memberCount} members`;
 
     if (added !== undefined && removed !== undefined) {
       const changes: string[] = [];
@@ -854,8 +854,8 @@ export class NtfyService {
    * Used when multiple segments are updated in a single processing cycle
    */
   public static async notifySegmentMembershipBundled(
-    projectName: string,
-    projectId: string,
+    workspaceName: string,
+    workspaceId: string,
     segmentCount: number,
     totalAdded: number,
     totalRemoved: number,
@@ -865,7 +865,7 @@ export class NtfyService {
     if (totalRemoved > 0) changes.push(`-${totalRemoved} removed`);
 
     const changesText = changes.length > 0 ? ` (${changes.join(', ')})` : '';
-    const message = `${segmentCount} segment${segmentCount > 1 ? 's' : ''} updated in project "${projectName}" (${projectId})${changesText}`;
+    const message = `${segmentCount} segment${segmentCount > 1 ? 's' : ''} updated in workspace "${workspaceName}" (${workspaceId})${changesText}`;
 
     await this.send({
       title: 'Segment Memberships Updated',
@@ -878,10 +878,10 @@ export class NtfyService {
   /**
    * Notify about segment deleted - MIN priority
    */
-  public static async notifySegmentDeleted(segmentName: string, projectName: string, projectId: string): Promise<void> {
+  public static async notifySegmentDeleted(segmentName: string, workspaceName: string, workspaceId: string): Promise<void> {
     await this.send({
       title: 'Segment Deleted',
-      message: `Segment "${segmentName}" was deleted from project "${projectName}" (${projectId})`,
+      message: `Segment "${segmentName}" was deleted from workspace "${workspaceName}" (${workspaceId})`,
       priority: NtfyPriority.MIN,
       tags: [NtfyTag.INFO],
     });

@@ -474,7 +474,7 @@ export default function TemplatesPage() {
                     // none — offer a one-click recovery.
                     <NoResultsState icon={FileText} itemNoun="templates" onClear={clearFilters} />
                   ) : (
-                    // Genuinely empty project — first-run state.
+                    // Genuinely empty workspace — first-run state.
                     <EmptyState
                       icon={FileText}
                       title={tx('No templates yet')}

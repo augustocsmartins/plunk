@@ -14,7 +14,7 @@ import {CatchAsync} from '../utils/asyncHandler.js';
 export class Emails {
   /**
    * GET /emails/:id
-   * One email of the project: its status, and when it is scheduled for or was sent
+   * One email of the workspace: its status, and when it is scheduled for or was sent
    */
   @Get(':id')
   @Middleware([requireAuth, requireEmailVerified])
@@ -22,7 +22,7 @@ export class Emails {
   public async get(req: Request, res: Response, _next: NextFunction) {
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const email = await EmailService.getEmail(res.locals.auth.projectId, id);
+    const email = await EmailService.getEmail(res.locals.auth.workspaceId, id);
 
     return res.status(200).json(email);
   }
@@ -41,7 +41,7 @@ export class Emails {
     const {id} = UtilitySchemas.id.parse(req.params);
     const {delivery} = EmailSchemas.reschedule.parse(req.body);
 
-    const email = await EmailService.reschedule(res.locals.auth.projectId, id, delivery.at ?? new Date());
+    const email = await EmailService.reschedule(res.locals.auth.workspaceId, id, delivery.at ?? new Date());
 
     return res.status(200).json(email);
   }
@@ -58,7 +58,7 @@ export class Emails {
   public async cancel(req: Request, res: Response, _next: NextFunction) {
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const email = await EmailService.cancelScheduled(res.locals.auth.projectId, id);
+    const email = await EmailService.cancelScheduled(res.locals.auth.workspaceId, id);
 
     return res.status(200).json(email);
   }

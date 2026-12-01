@@ -21,7 +21,7 @@ const EXIT = {type: WorkflowStepType.EXIT, config: {reason: 'done'}};
 
 type Run = Awaited<ReturnType<typeof createRun>>;
 
-let projectId: string;
+let workspaceId: string;
 let contactId: string;
 const prisma = getPrismaClient();
 
@@ -33,7 +33,7 @@ async function createRun(
   step: {type: WorkflowStepType; config: Record<string, unknown>},
   {last = false, exitCondition}: {last?: boolean; exitCondition?: Record<string, unknown>} = {},
 ) {
-  const workflow = await factories.createWorkflow({projectId});
+  const workflow = await factories.createWorkflow({workspaceId});
   const trigger = await prisma.workflowStep.findFirstOrThrow({
     where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
   });
@@ -42,7 +42,7 @@ async function createRun(
 
   let sendStepId: string | undefined;
   if (!last) {
-    const template = await factories.createTemplate({projectId});
+    const template = await factories.createTemplate({workspaceId});
     const send = await factories.createWorkflowStep({
       workflowId: workflow.id,
       type: WorkflowStepType.SEND_EMAIL,
@@ -66,7 +66,7 @@ async function createRun(
     sendStepId,
     stepExecution,
     start: () => WorkflowExecutionService.processStepExecution(execution.id, trigger.id),
-    cancel: () => WorkflowService.cancelExecution(projectId, workflow.id, execution.id),
+    cancel: () => WorkflowService.cancelExecution(workspaceId, workflow.id, execution.id),
     timeOut: async () => WorkflowExecutionService.processTimeout(execution.id, middle.id, (await stepExecution()).id),
     endDelay: () => WorkflowExecutionService.processDelayEnd(execution.id, middle.id),
   };
@@ -81,7 +81,7 @@ async function outcome(run: Run) {
 
 const cancelled = {status: WorkflowExecutionStatus.CANCELLED, emails: 0};
 
-const ship = () => EventService.trackEvent(projectId, 'order.shipped', contactId);
+const ship = () => EventService.trackEvent(workspaceId, 'order.shipped', contactId);
 
 /**
  * Cancelling an execution stops it where it is: the engine never moves a cancelled execution on,
@@ -89,9 +89,9 @@ const ship = () => EventService.trackEvent(projectId, 'order.shipped', contactId
  */
 describe('WorkflowExecutionService - cancelled executions', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   afterEach(() => {
@@ -101,7 +101,7 @@ describe('WorkflowExecutionService - cancelled executions', () => {
   describe('a run parked on a wait', () => {
     it.each([
       ['cancelExecution', (run: Run) => run.cancel()],
-      ['cancelAllExecutions', (run: Run) => WorkflowService.cancelAllExecutions(projectId, run.workflowId)],
+      ['cancelAllExecutions', (run: Run) => WorkflowService.cancelAllExecutions(workspaceId, run.workflowId)],
     ])('stays cancelled when the event arrives after %s', async (_name, cancel) => {
       const run = await createRun(WAIT);
       await run.start();

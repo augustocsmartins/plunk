@@ -272,7 +272,7 @@ export default function CampaignsPage() {
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const [bulkDeleteStatus, setBulkDeleteStatus] = useState<'idle' | 'loading'>('idle');
   // Archive scope. Deliberately NOT persisted, unlike the view and column preferences: an
-  // archive scope you don't remember entering looks like a project that lost its campaigns.
+  // archive scope you don't remember entering looks like a workspace that lost its campaigns.
   const [showArchived, setShowArchived] = useState(false);
   const [bulkArchiveStatus, setBulkArchiveStatus] = useState<'idle' | 'loading'>('idle');
   const [showTemplateDialog, setShowTemplateDialog] = useState(false);
@@ -910,7 +910,7 @@ export default function CampaignsPage() {
               )}
               {/* Scope toggle, not a filter: archived is orthogonal to status, so it sits
                   beside the Status control rather than inside it. Hidden entirely until the
-                  project has archived something, so a list that never uses the feature pays
+                  workspace has archived something, so a list that never uses the feature pays
                   no chrome for it. */}
               {(archivedCount > 0 || showArchived) && (
                 <Button
@@ -1026,7 +1026,7 @@ export default function CampaignsPage() {
                       }
                     />
                   ) : (
-                    // Genuinely empty project — first-run state.
+                    // Genuinely empty workspace — first-run state.
                     <EmptyState
                       icon={Mail}
                       title={t('No campaigns yet')}

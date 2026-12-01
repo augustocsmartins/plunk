@@ -31,7 +31,7 @@ Authentication failed or missing. Verify your API key.
 A billing limit has been reached or the operation requires a plan upgrade. Returned with `BILLING_LIMIT_EXCEEDED` and `UPGRADE_REQUIRED`.
 
 ### 403 Forbidden
-Not authorized to access this resource. Check permissions or project status. Also returned when email verification is required (`EMAIL_VERIFICATION_REQUIRED`) or the project has been disabled (`PROJECT_DISABLED`).
+Not authorized to access this resource. Check permissions or workspace status. Also returned when email verification is required (`EMAIL_VERIFICATION_REQUIRED`) or the workspace has been disabled (`WORKSPACE_DISABLED`).
 
 ### 404 Not Found
 The requested resource does not exist. Verify the resource ID.
@@ -100,8 +100,8 @@ All errors include a machine-readable `code` field for programmatic handling. He
 | `MISSING_AUTH` | 401 | Authorization header is missing or malformed |
 | `INVALID_API_KEY` | 401 | API key is invalid or not found |
 | `FORBIDDEN` | 403 | Not allowed to perform this action |
-| `PROJECT_ACCESS_DENIED` | 403 | No access to this project |
-| `PROJECT_DISABLED` | 403 | Project has been disabled |
+| `WORKSPACE_ACCESS_DENIED` | 403 | No access to this workspace |
+| `WORKSPACE_DISABLED` | 403 | Workspace has been disabled |
 | `EMAIL_VERIFICATION_REQUIRED` | 403 | The user's email address must be verified before this action |
 
 ### Validation & Input Errors
@@ -255,13 +255,13 @@ All errors include a machine-readable `code` field for programmatic handling. He
       "resource": "Template",
       "id": "tpl_abc123"
     },
-    "suggestion": "Ensure the template ID is correct and belongs to your project. You can list available templates via the API."
+    "suggestion": "Ensure the template ID is correct and belongs to your workspace. You can list available templates via the API."
   },
   "timestamp": "2025-11-30T10:30:00.000Z"
 }
 ```
 
-**Solution**: Verify the template ID exists and belongs to your project.
+**Solution**: Verify the template ID exists and belongs to your workspace.
 
 ### Rate Limiting
 
@@ -475,7 +475,7 @@ import {Accordion, Accordions} from 'fumadocs-ui/components/accordion';
 <Accordion title="Not Found Issues (404) — TEMPLATE_NOT_FOUND, CONTACT_NOT_FOUND, etc.">
 
 - Verify the resource ID is correct.
-- Check the resource belongs to your project.
+- Check the resource belongs to your workspace.
 - Ensure the resource hasn't been deleted.
 - List available resources via the API to confirm IDs.
 

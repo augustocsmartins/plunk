@@ -90,7 +90,7 @@ export default function Unsubscribe() {
         <ResultState icon={Clock} title={translator.t('pages.snooze.successTitle')}>
           <RichText
             template={translator.t('pages.snooze.successDescription')}
-            values={{projectName: contact.projectName, email: contact.email, date: formatSnoozeDate(contact.snoozedUntil, contact.language)}}
+            values={{workspaceName: contact.workspaceName, email: contact.email, date: formatSnoozeDate(contact.snoozedUntil, contact.language)}}
           />
         </ResultState>
         <CardFooterNote>
@@ -104,7 +104,7 @@ export default function Unsubscribe() {
     return (
       <RecipientShell page="unsubscribe" translator={translator}>
         <ResultState icon={Check} title={translator.t('pages.unsubscribe.successTitle')}>
-          <RichText template={translator.t('pages.unsubscribe.successDescription')} values={{projectName: contact.projectName, email: contact.email}} />
+          <RichText template={translator.t('pages.unsubscribe.successDescription')} values={{workspaceName: contact.workspaceName, email: contact.email}} />
         </ResultState>
         <CardFooterNote>
           {translator.t('pages.unsubscribe.changedMind')}{' '}
@@ -120,7 +120,7 @@ export default function Unsubscribe() {
     <RecipientShell page="unsubscribe" translator={translator}>
       <div className="flex flex-col gap-6 p-6 sm:p-8">
         <CardIntro title={translator.t('pages.unsubscribe.title')}>
-          <RichText template={translator.t('pages.unsubscribe.description')} values={{projectName: contact.projectName, email: contact.email}} />
+          <RichText template={translator.t('pages.unsubscribe.description')} values={{workspaceName: contact.workspaceName, email: contact.email}} />
         </CardIntro>
 
         <InlineError message={actionError} />

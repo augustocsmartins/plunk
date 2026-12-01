@@ -3,13 +3,13 @@ import {CampaignStatus} from '@plunk/db';
 import {createTimeControl, factories, getPrismaClient} from '../../../../../test/helpers';
 
 describe('Scheduled Campaign Processor', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
   const timeControl = createTimeControl();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   afterEach(() => {
@@ -24,7 +24,7 @@ describe('Scheduled Campaign Processor', () => {
 
       // Schedule campaign for 1 hour from now
       const scheduledTime = timeControl.helpers.relative(1, 'hour');
-      const campaign = await factories.createScheduledCampaign(projectId, scheduledTime, {
+      const campaign = await factories.createScheduledCampaign(workspaceId, scheduledTime, {
         name: 'Scheduled Newsletter',
         subject: 'Weekly Update',
       });
@@ -59,7 +59,7 @@ describe('Scheduled Campaign Processor', () => {
 
       // Schedule campaign for 2 hours from now
       const scheduledTime = timeControl.helpers.relative(2, 'hour');
-      const campaign = await factories.createScheduledCampaign(projectId, scheduledTime);
+      const campaign = await factories.createScheduledCampaign(workspaceId, scheduledTime);
 
       // Advance time by only 1 hour (before scheduled time)
       timeControl.helpers.advanceHours(1);
@@ -80,19 +80,19 @@ describe('Scheduled Campaign Processor', () => {
 
       // Create campaigns scheduled at different times
       await factories.createScheduledCampaign(
-        projectId,
+        workspaceId,
         timeControl.helpers.relative(1, 'hour'), // 11:00
         {name: 'Campaign 1'},
       );
 
       await factories.createScheduledCampaign(
-        projectId,
+        workspaceId,
         timeControl.helpers.relative(2, 'hour'), // 12:00
         {name: 'Campaign 2'},
       );
 
       await factories.createScheduledCampaign(
-        projectId,
+        workspaceId,
         timeControl.helpers.relative(3, 'hour'), // 13:00
         {name: 'Campaign 3'},
       );
@@ -111,7 +111,7 @@ describe('Scheduled Campaign Processor', () => {
 
       // All campaigns should still be in scheduled state (until processor runs)
       const campaigns = await prisma.campaign.findMany({
-        where: {projectId},
+        where: {workspaceId},
         orderBy: {scheduledFor: 'asc'},
       });
 
@@ -128,7 +128,7 @@ describe('Scheduled Campaign Processor', () => {
       const scheduledTime = timeControl.helpers.relative(30, 'minute');
 
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SCHEDULED,
         scheduledFor: scheduledTime,
       });
@@ -153,13 +153,13 @@ describe('Scheduled Campaign Processor', () => {
 
     it('should eventually transition from SENDING to SENT', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SENDING,
       });
 
       // Create some contacts and emails
-      const contact = await factories.createContact({projectId});
-      await factories.createEmail(projectId, contact.id, {
+      const contact = await factories.createContact({workspaceId});
+      await factories.createEmail(workspaceId, contact.id, {
         campaignId: campaign.id,
       });
 
@@ -188,7 +188,7 @@ describe('Scheduled Campaign Processor', () => {
       // Schedule campaign in the past
       const pastTime = new Date('2025-01-19T10:00:00Z');
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SCHEDULED,
         scheduledFor: pastTime,
       });
@@ -205,7 +205,7 @@ describe('Scheduled Campaign Processor', () => {
 
       // Schedule campaign 30 days in the future
       const futureTime = timeControl.helpers.relative(30, 'day');
-      const campaign = await factories.createScheduledCampaign(projectId, futureTime);
+      const campaign = await factories.createScheduledCampaign(workspaceId, futureTime);
 
       expect(campaign.status).toBe(CampaignStatus.SCHEDULED);
 

@@ -157,10 +157,10 @@ export interface AnalyticsTopEvents {
 }
 
 // =============================================================================
-// GLOBAL (every project the signed-in user is a member of)
+// GLOBAL (every workspace the signed-in user is a member of)
 // =============================================================================
 
-/** Delivery counts beyond the engagement funnel, used to judge a project's health */
+/** Delivery counts beyond the engagement funnel, used to judge a workspace's health */
 export interface GlobalDeliveryCounts {
   /** Emails that never reached the provider */
   failed: number;
@@ -170,7 +170,7 @@ export interface GlobalDeliveryCounts {
 
 export type GlobalMetrics = EmailMetrics & GlobalDeliveryCounts;
 
-export interface GlobalAnalyticsProjectRow {
+export interface GlobalAnalyticsWorkspaceRow {
   id: string;
   name: string;
   disabled: boolean;
@@ -179,7 +179,7 @@ export interface GlobalAnalyticsProjectRow {
 }
 
 export type GlobalAnalyticsAlertKind =
-  | 'project_disabled'
+  | 'workspace_disabled'
   | 'high_bounce_rate'
   | 'high_complaint_rate'
   | 'failed_emails'
@@ -191,8 +191,8 @@ export type GlobalAnalyticsAlertSeverity = 'critical' | 'warning' | 'info';
 export interface GlobalAnalyticsAlert {
   kind: GlobalAnalyticsAlertKind;
   severity: GlobalAnalyticsAlertSeverity;
-  projectId: string;
-  projectName: string;
+  workspaceId: string;
+  workspaceName: string;
   /** The figure that raised the alert: a rate in percent, a count, or a volume ratio */
   value: number;
 }
@@ -200,15 +200,15 @@ export interface GlobalAnalyticsAlert {
 /**
  * GET /analytics/global/overview
  *
- * Totals are summed from counts, never averaged from per-project rates, so a project that
+ * Totals are summed from counts, never averaged from per-workspace rates, so a workspace that
  * sent ten emails weighs ten times less than one that sent a hundred.
  */
 export interface GlobalAnalyticsOverview {
   current: GlobalMetrics;
   previous: GlobalMetrics;
-  projects: GlobalAnalyticsProjectRow[];
+  workspaces: GlobalAnalyticsWorkspaceRow[];
   alerts: GlobalAnalyticsAlert[];
 }
 
-/** GET /analytics/global/timeseries: the same shape as the per-project timeseries, summed over projects */
+/** GET /analytics/global/timeseries: the same shape as the per-workspace timeseries, summed over workspaces */
 export type GlobalAnalyticsTimeseries = AnalyticsTimeseries;

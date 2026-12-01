@@ -20,7 +20,7 @@ export class ContactService {
    * Normalize an email address for storage and lookup.
    *
    * Emails are stored lowercased and trimmed so that the find-or-create path
-   * (`upsert`/`findByEmail`) and the `(projectId, email)` unique constraint
+   * (`upsert`/`findByEmail`) and the `(workspaceId, email)` unique constraint
    * treat case-variant addresses as the same contact. In practice every major
    * mailbox provider delivers `User@x.com` and `user@x.com` to the same inbox,
    * so treating them as one person matches how recipients actually experience
@@ -43,11 +43,11 @@ export class ContactService {
    * Falls back to the legacy `subscribed` boolean when no status is given.
    */
   public static buildFilterWhere(
-    projectId: string,
+    workspaceId: string,
     filter: {search?: string; status?: ContactSubscriptionStatus; subscribed?: boolean} = {},
   ): Prisma.ContactWhereInput {
     return {
-      projectId,
+      workspaceId,
       ...(filter.search ? {email: {contains: filter.search, mode: 'insensitive' as const}} : {}),
       ...this.buildStatusWhere(filter.status, filter.subscribed),
     };
@@ -58,12 +58,12 @@ export class ContactService {
    * user unticked.
    */
   public static buildQueryWhere(
-    projectId: string,
+    workspaceId: string,
     selector: Extract<BulkContactActionSelector, {mode: 'query'}>,
   ): Prisma.ContactWhereInput {
     const excludeIds = selector.excludeIds ?? [];
     return {
-      ...this.buildFilterWhere(projectId, selector.filter),
+      ...this.buildFilterWhere(workspaceId, selector.filter),
       ...(excludeIds.length > 0 ? {id: {notIn: excludeIds}} : {}),
     };
   }
@@ -85,11 +85,11 @@ export class ContactService {
   }
 
   /**
-   * Get all contacts for a project with cursor-based pagination
+   * Get all contacts for a workspace with cursor-based pagination
    * Uses cursor pagination for better performance with large datasets
    */
   public static async list(
-    projectId: string,
+    workspaceId: string,
     limit = 20,
     cursor?: string,
     search?: string,
@@ -97,7 +97,7 @@ export class ContactService {
       /**
        * Filter by subscription state, including the derived `snoozed` state.
        * The `subscribed` and `unsubscribed` branches are backed by the
-       * `(projectId, subscribed)` index; `snoozed` narrows that further on `snoozedUntil`.
+       * `(workspaceId, subscribed)` index; `snoozed` narrows that further on `snoozedUntil`.
        */
       status?: ContactSubscriptionStatus;
       /**
@@ -105,17 +105,17 @@ export class ContactService {
        * Ignored when `status` is given.
        */
       subscribed?: boolean;
-      /** Sortable columns. `email` is covered by the `(projectId, email)` unique index. */
+      /** Sortable columns. `email` is covered by the `(workspaceId, email)` unique index. */
       sort?: 'email' | 'createdAt';
       dir?: 'asc' | 'desc';
     },
   ): Promise<CursorPaginatedResponse<Contact>> {
-    const where = this.buildFilterWhere(projectId, {search, status: options?.status, subscribed: options?.subscribed});
+    const where = this.buildFilterWhere(workspaceId, {search, status: options?.status, subscribed: options?.subscribed});
 
     // The chosen sort column leads; `id` is always the stable tiebreaker the
     // cursor (`{id}`) keys off, so keyset pagination stays correct under any
     // sort (createdAt is non-unique, hence the tiebreaker; email is unique per
-    // project but kept consistent for the same cursor mechanics). Defaults to
+    // workspace but kept consistent for the same cursor mechanics). Defaults to
     // newest-first, matching the previous behaviour.
     const dir: 'asc' | 'desc' = options?.dir === 'asc' ? 'asc' : 'desc';
     const orderBy: Prisma.ContactOrderByWithRelationInput[] =
@@ -148,11 +148,11 @@ export class ContactService {
   /**
    * Get a single contact by ID
    */
-  public static async get(projectId: string, contactId: string): Promise<Contact> {
+  public static async get(workspaceId: string, contactId: string): Promise<Contact> {
     const contact = await prisma.contact.findFirst({
       where: {
         id: contactId,
-        projectId,
+        workspaceId,
       },
     });
 
@@ -164,17 +164,17 @@ export class ContactService {
   }
 
   /**
-   * Bulk-check which emails exist in the project — single query, safe for up to 500 addresses.
+   * Bulk-check which emails exist in the workspace — single query, safe for up to 500 addresses.
    */
   public static async lookup(
-    projectId: string,
+    workspaceId: string,
     emails: string[],
   ): Promise<{found: string[]; notFound: string[]}> {
     // Emails are stored normalized, so an exact `in` match uses the
-    // `(projectId, email)` btree index instead of a full scan via ILIKE.
+    // `(workspaceId, email)` btree index instead of a full scan via ILIKE.
     const normalized = emails.map(e => this.normalizeEmail(e));
     const rows = await prisma.contact.findMany({
-      where: {projectId, email: {in: normalized}},
+      where: {workspaceId, email: {in: normalized}},
       select: {email: true},
     });
     const foundSet = new Set(rows.map(r => r.email));
@@ -187,10 +187,10 @@ export class ContactService {
   /**
    * Find a contact by email (returns null if not found)
    */
-  public static async findByEmail(projectId: string, email: string): Promise<Contact | null> {
+  public static async findByEmail(workspaceId: string, email: string): Promise<Contact | null> {
     return prisma.contact.findFirst({
       where: {
-        projectId,
+        workspaceId,
         email: this.normalizeEmail(email),
       },
     });
@@ -201,26 +201,26 @@ export class ContactService {
    * Uses unique constraint violation to check for duplicates (more efficient)
    */
   public static async create(
-    projectId: string,
+    workspaceId: string,
     data: {email: string; data?: Prisma.JsonValue; subscribed?: boolean},
   ): Promise<Contact> {
     try {
       const contact = await prisma.contact.create({
         data: {
-          projectId,
+          workspaceId,
           email: this.normalizeEmail(data.email),
           data: data.data ?? Prisma.JsonNull,
           subscribed: data.subscribed ?? true,
         },
       });
 
-      await ContactFieldService.recordKeys(projectId, ContactFieldService.keysOf(data.data));
+      await ContactFieldService.recordKeys(workspaceId, ContactFieldService.keysOf(data.data));
 
       return contact;
     } catch (error) {
       // Check if this is a unique constraint violation (P2002)
       if (error instanceof Error && 'code' in error && error.code === 'P2002') {
-        throw new HttpException(409, 'Contact with this email already exists in this project');
+        throw new HttpException(409, 'Contact with this email already exists in this workspace');
       }
       throw error;
     }
@@ -272,12 +272,12 @@ export class ContactService {
   }
 
   public static async update(
-    projectId: string,
+    workspaceId: string,
     contactId: string,
     data: {email?: string; data?: Prisma.JsonValue; subscribed?: boolean},
   ): Promise<Contact> {
-    // First verify contact exists and belongs to project
-    const existing = await this.get(projectId, contactId);
+    // First verify contact exists and belongs to workspace
+    const existing = await this.get(workspaceId, contactId);
 
     const updateData: Prisma.ContactUpdateInput = {};
 
@@ -312,15 +312,15 @@ export class ContactService {
       });
 
       if (data.data !== undefined) {
-        await ContactFieldService.recordKeys(projectId, ContactFieldService.keysOf(updated.data));
+        await ContactFieldService.recordKeys(workspaceId, ContactFieldService.keysOf(updated.data));
       }
 
       // Track subscription event if status changed
       if (isSubscriptionChanging) {
         if (data.subscribed && !wasSubscribed) {
-          await EventService.trackEvent(projectId, 'contact.subscribed', contactId);
+          await EventService.trackEvent(workspaceId, 'contact.subscribed', contactId);
         } else if (!data.subscribed && wasSubscribed) {
-          await EventService.trackEvent(projectId, 'contact.unsubscribed', contactId);
+          await EventService.trackEvent(workspaceId, 'contact.unsubscribed', contactId);
         }
       }
 
@@ -328,7 +328,7 @@ export class ContactService {
     } catch (error) {
       // Check if this is a unique constraint violation (P2002)
       if (error instanceof Error && 'code' in error && error.code === 'P2002') {
-        throw new HttpException(409, 'Contact with this email already exists in this project');
+        throw new HttpException(409, 'Contact with this email already exists in this workspace');
       }
       throw error;
     }
@@ -337,9 +337,9 @@ export class ContactService {
   /**
    * Delete a contact
    */
-  public static async delete(projectId: string, contactId: string): Promise<void> {
-    // First verify contact exists and belongs to project
-    await this.get(projectId, contactId);
+  public static async delete(workspaceId: string, contactId: string): Promise<void> {
+    // First verify contact exists and belongs to workspace
+    await this.get(workspaceId, contactId);
 
     await prisma.contact.delete({
       where: {id: contactId},
@@ -347,11 +347,11 @@ export class ContactService {
   }
 
   /**
-   * Get contact count for a project
+   * Get contact count for a workspace
    */
-  public static async count(projectId: string): Promise<number> {
+  public static async count(workspaceId: string): Promise<number> {
     return prisma.contact.count({
-      where: {projectId},
+      where: {workspaceId},
     });
   }
 
@@ -361,7 +361,7 @@ export class ContactService {
    * Reserved fields: plunk_id, plunk_email
    */
   public static async upsert(
-    projectId: string,
+    workspaceId: string,
     email: string,
     data?: Record<string, unknown>,
     subscribed?: boolean,
@@ -372,7 +372,7 @@ export class ContactService {
     // Find existing contact
     const existing = await prisma.contact.findFirst({
       where: {
-        projectId,
+        workspaceId,
         email: normalizedEmail,
       },
     });
@@ -395,14 +395,14 @@ export class ContactService {
           },
         });
 
-        await ContactFieldService.recordKeys(projectId, Object.keys(mergedData));
+        await ContactFieldService.recordKeys(workspaceId, Object.keys(mergedData));
 
         // Track subscription event if status changed
         if (isSubscriptionChanging) {
           if (subscribed && !wasSubscribed) {
-            await EventService.trackEvent(projectId, 'contact.subscribed', updated.id);
+            await EventService.trackEvent(workspaceId, 'contact.subscribed', updated.id);
           } else if (!subscribed && wasSubscribed) {
-            await EventService.trackEvent(projectId, 'contact.unsubscribed', updated.id);
+            await EventService.trackEvent(workspaceId, 'contact.unsubscribed', updated.id);
           }
         }
 
@@ -418,14 +418,14 @@ export class ContactService {
       try {
         const created = await prisma.contact.create({
           data: {
-            projectId,
+            workspaceId,
             email: normalizedEmail,
             data: Object.keys(mergedData).length > 0 ? toPrismaJson(mergedData) : Prisma.JsonNull,
             subscribed: subscribed ?? defaultSubscribed,
           },
         });
 
-        await ContactFieldService.recordKeys(projectId, Object.keys(mergedData));
+        await ContactFieldService.recordKeys(workspaceId, Object.keys(mergedData));
 
         return created;
       } catch (error) {
@@ -487,7 +487,7 @@ export class ContactService {
   }
 
   /**
-   * PUBLIC: Get a contact by ID (no project authentication required)
+   * PUBLIC: Get a contact by ID (no workspace authentication required)
    * This is used for public-facing pages like unsubscribe
    */
   public static async getById(contactId: string): Promise<Contact> {
@@ -503,14 +503,14 @@ export class ContactService {
   }
 
   /**
-   * Get project by contact ID
-   * Used to fetch project settings for public endpoints
+   * Get workspace by contact ID
+   * Used to fetch workspace settings for public endpoints
    */
-  public static async getProjectByContactId(contactId: string): Promise<{name: string; language: string} | null> {
+  public static async getWorkspaceByContactId(contactId: string): Promise<{name: string; language: string} | null> {
     const contact = await prisma.contact.findUnique({
       where: {id: contactId},
       select: {
-        project: {
+        workspace: {
           select: {
             name: true,
             language: true,
@@ -519,7 +519,7 @@ export class ContactService {
       },
     });
 
-    return contact?.project || null;
+    return contact?.workspace || null;
   }
 
   /**
@@ -606,7 +606,7 @@ export class ContactService {
     });
 
     // Track subscription event
-    await EventService.trackEvent(contact.projectId, 'contact.subscribed', contactId, sourceEmail?.id);
+    await EventService.trackEvent(contact.workspaceId, 'contact.subscribed', contactId, sourceEmail?.id);
 
     return contact;
   }
@@ -629,7 +629,7 @@ export class ContactService {
     });
 
     // Track unsubscription event
-    await EventService.trackEvent(contact.projectId, 'contact.unsubscribed', contactId, sourceEmail?.id);
+    await EventService.trackEvent(contact.workspaceId, 'contact.unsubscribed', contactId, sourceEmail?.id);
 
     // Count it against the campaign the recipient opted out from. Suppressed
     // emails are skipped: a bounce or complaint unsubscribes the contact too,
@@ -730,7 +730,7 @@ export class ContactService {
     // Reuses `contact.unsubscribed` rather than a new event name, so existing workflows,
     // WAIT_FOR_EVENT steps and the activity feed pick a snooze up with no changes. The
     // `reason` field is what lets a sender tell the two apart.
-    await EventService.trackEvent(contact.projectId, 'contact.unsubscribed', contactId, sourceEmail?.id, {
+    await EventService.trackEvent(contact.workspaceId, 'contact.unsubscribed', contactId, sourceEmail?.id, {
       reason: 'snooze',
       duration,
       snoozedUntil: snoozedUntil.toISOString(),
@@ -776,7 +776,7 @@ export class ContactService {
     while (resumed < maxPerRun) {
       const due = await prisma.contact.findMany({
         where: {snoozedUntil: {lte: new Date()}},
-        select: {id: true, projectId: true},
+        select: {id: true, workspaceId: true},
         orderBy: {snoozedUntil: 'asc'},
         take: Math.min(batchSize, maxPerRun - resumed),
       });
@@ -790,21 +790,21 @@ export class ContactService {
         data: {subscribed: true, snoozedUntil: null},
       });
 
-      // Events are per-project because `trackEvent` resolves workflows per project. Awaited,
+      // Events are per-workspace because `trackEvent` resolves workflows per workspace. Awaited,
       // unlike the bulk paths: the sweep has no caller waiting on it, and letting a batch's
       // events finish before the next batch is read keeps the load flat.
-      const byProject = new Map<string, string[]>();
+      const byWorkspace = new Map<string, string[]>();
       for (const contact of due) {
-        const ids = byProject.get(contact.projectId);
+        const ids = byWorkspace.get(contact.workspaceId);
         if (ids) {
           ids.push(contact.id);
         } else {
-          byProject.set(contact.projectId, [contact.id]);
+          byWorkspace.set(contact.workspaceId, [contact.id]);
         }
       }
 
-      for (const [projectId, contactIds] of byProject) {
-        await this.trackEventsSequentially(projectId, 'contact.subscribed', contactIds, {
+      for (const [workspaceId, contactIds] of byWorkspace) {
+        await this.trackEventsSequentially(workspaceId, 'contact.subscribed', contactIds, {
           reason: 'snooze_expired',
         });
       }
@@ -825,13 +825,13 @@ export class ContactService {
    * Get unique values for a contact field
    * Optimized for large datasets (1M+ contacts) - limits results and uses efficient queries
    *
-   * @param projectId - The project ID to filter contacts
+   * @param workspaceId - The workspace ID to filter contacts
    * @param field - The field path (e.g., "subscribed", "email", "data.plan", "data.firstName")
    * @param limit - Maximum number of unique values to return (default: 100)
    * @returns Array of unique values, sorted alphabetically
    */
   public static async getUniqueFieldValues(
-    projectId: string,
+    workspaceId: string,
     field: string,
     limit = 100,
   ): Promise<Array<string | number | boolean>> {
@@ -855,7 +855,7 @@ export class ContactService {
         data->>${jsonField} as value
       FROM contacts
       WHERE
-        "projectId" = ${projectId}
+        "workspaceId" = ${workspaceId}
         AND data ? ${jsonField}
         AND data->>${jsonField} IS NOT NULL
         AND data->>${jsonField} != ''
@@ -888,12 +888,12 @@ export class ContactService {
    * Check if a contact field is used in any segments or campaigns
    * Returns usage information including which segments/campaigns use the field
    *
-   * @param projectId - The project ID
+   * @param workspaceId - The workspace ID
    * @param field - The field to check (e.g., "data.plan", "email", "subscribed")
    * @returns Usage information
    */
   public static async getFieldUsage(
-    projectId: string,
+    workspaceId: string,
     field: string,
   ): Promise<{
     usedInSegments: Array<{id: string; name: string}>;
@@ -901,9 +901,9 @@ export class ContactService {
     contactCount: number;
     canDelete: boolean;
   }> {
-    // Get all segments for the project
+    // Get all segments for the workspace
     const segments = await prisma.segment.findMany({
-      where: {projectId},
+      where: {workspaceId},
       select: {id: true, name: true, condition: true},
     });
 
@@ -925,14 +925,14 @@ export class ContactService {
         SELECT COUNT(*) as count
         FROM contacts
         WHERE
-          "projectId" = ${projectId}
+          "workspaceId" = ${workspaceId}
           AND data ? ${jsonField}
           AND data->${jsonField} IS NOT NULL
       `;
       contactCount = Number(result[0]?.count || 0);
     } else if (field === 'email' || field === 'subscribed' || field === 'createdAt' || field === 'updatedAt') {
       // Standard fields exist on all contacts
-      const result = await prisma.contact.count({where: {projectId}});
+      const result = await prisma.contact.count({where: {workspaceId}});
       contactCount = result;
     }
 
@@ -951,17 +951,17 @@ export class ContactService {
    * WARNING: This is destructive and cannot be undone
    * Should only be called after verifying the field is not in use
    *
-   * @param projectId - The project ID
+   * @param workspaceId - The workspace ID
    * @param field - The field to delete (must be a data.* field)
    */
-  public static async deleteField(projectId: string, field: string): Promise<{deletedFrom: number}> {
+  public static async deleteField(workspaceId: string, field: string): Promise<{deletedFrom: number}> {
     // Only allow deleting custom data fields
     if (!field.startsWith('data.')) {
       throw new HttpException(400, 'Can only delete custom data fields (data.*)');
     }
 
     // Check if field is in use
-    const usage = await this.getFieldUsage(projectId, field);
+    const usage = await this.getFieldUsage(workspaceId, field);
     if (!usage.canDelete) {
       throw new HttpException(
         400,
@@ -977,11 +977,11 @@ export class ContactService {
       UPDATE contacts
       SET data = data - ${jsonField}
       WHERE
-        "projectId" = ${projectId}
+        "workspaceId" = ${workspaceId}
         AND data ? ${jsonField}
     `;
 
-    await ContactFieldService.forget(projectId, jsonField);
+    await ContactFieldService.forget(workspaceId, jsonField);
 
     return {deletedFrom: result};
   }
@@ -993,11 +993,11 @@ export class ContactService {
    * `unchanged` = contacts that were already subscribed (no-op, not a failure).
    */
   public static async bulkSubscribe(
-    projectId: string,
+    workspaceId: string,
     contactIds: string[],
   ): Promise<{updated: number; unchanged: number}> {
     const contacts = await prisma.contact.findMany({
-      where: {id: {in: contactIds}, projectId},
+      where: {id: {in: contactIds}, workspaceId},
       select: {id: true, subscribed: true},
     });
 
@@ -1013,12 +1013,12 @@ export class ContactService {
     }
 
     const result = await prisma.contact.updateMany({
-      where: {id: {in: unsubscribedIds}, projectId},
+      where: {id: {in: unsubscribedIds}, workspaceId},
       // Resubscribing ends a snooze early. See SNOOZE_CLEARED_ON_WRITE.
       data: {subscribed: true, snoozedUntil: null},
     });
 
-    this.trackEventsSequentially(projectId, 'contact.subscribed', unsubscribedIds).catch(error => {
+    this.trackEventsSequentially(workspaceId, 'contact.subscribed', unsubscribedIds).catch(error => {
       if (process.env.NODE_ENV !== 'test') {
         console.error('[ContactService] Failed to track bulk subscribe events:', error);
       }
@@ -1033,11 +1033,11 @@ export class ContactService {
    * `unchanged` = contacts that were already unsubscribed (no-op, not a failure).
    */
   public static async bulkUnsubscribe(
-    projectId: string,
+    workspaceId: string,
     contactIds: string[],
   ): Promise<{updated: number; unchanged: number}> {
     const contacts = await prisma.contact.findMany({
-      where: {id: {in: contactIds}, projectId},
+      where: {id: {in: contactIds}, workspaceId},
       select: {id: true, subscribed: true, snoozedUntil: true},
     });
 
@@ -1060,7 +1060,7 @@ export class ContactService {
     }
 
     await prisma.contact.updateMany({
-      where: {id: {in: idsToWrite}, projectId},
+      where: {id: {in: idsToWrite}, workspaceId},
       data: {subscribed: false, snoozedUntil: null},
     });
 
@@ -1068,7 +1068,7 @@ export class ContactService {
       return {updated: 0, unchanged};
     }
 
-    this.trackEventsSequentially(projectId, 'contact.unsubscribed', subscribedIds).catch(error => {
+    this.trackEventsSequentially(workspaceId, 'contact.unsubscribed', subscribedIds).catch(error => {
       if (process.env.NODE_ENV !== 'test') {
         console.error('[ContactService] Failed to track bulk unsubscribe events:', error);
       }
@@ -1080,11 +1080,11 @@ export class ContactService {
   /**
    * Bulk delete contacts
    */
-  public static async bulkDelete(projectId: string, contactIds: string[]): Promise<{deleted: number}> {
+  public static async bulkDelete(workspaceId: string, contactIds: string[]): Promise<{deleted: number}> {
     const result = await prisma.contact.deleteMany({
       where: {
         id: {in: contactIds},
-        projectId,
+        workspaceId,
       },
     });
 
@@ -1143,14 +1143,14 @@ export class ContactService {
    * @private
    */
   private static async trackEventsSequentially(
-    projectId: string,
+    workspaceId: string,
     eventName: string,
     contactIds: string[],
     data?: Record<string, unknown>,
   ): Promise<void> {
     for (const contactId of contactIds) {
       try {
-        await EventService.trackEvent(projectId, eventName, contactId, undefined, data);
+        await EventService.trackEvent(workspaceId, eventName, contactId, undefined, data);
       } catch (error) {
         // Log error but continue processing remaining events
         // Suppress logging in test environments to reduce noise from cleanup race conditions

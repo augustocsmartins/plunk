@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Cancelar suscripción",
-      "description": "¿Quieres dejar de recibir correos electrónicos de {projectName} en {email}?",
+      "description": "¿Quieres dejar de recibir correos electrónicos de {workspaceName} en {email}?",
       "button": "Cancelar suscripción",
       "buttonLoading": "Cancelando suscripción...",
       "managePreferences": "Gestionar preferencias en su lugar",
       "successTitle": "Suscripción cancelada",
-      "successDescription": "{email} ya no recibirá correos electrónicos de {projectName}.",
+      "successDescription": "{email} ya no recibirá correos electrónicos de {workspaceName}.",
       "changedMind": "¿Has cambiado de opinión?",
       "subscribeAgain": "Suscribirse de nuevo"
     },
     "subscribe": {
       "title": "Suscribirse a las novedades",
-      "description": "¿Quieres recibir correos electrónicos de {projectName} en {email}?",
+      "description": "¿Quieres recibir correos electrónicos de {workspaceName} en {email}?",
       "button": "Suscribirse",
       "buttonLoading": "Suscribiendo...",
       "successTitle": "¡Suscripción completada!",
-      "successDescription": "{email} recibirá ahora correos electrónicos de {projectName}."
+      "successDescription": "{email} recibirá ahora correos electrónicos de {workspaceName}."
     },
     "manage": {
       "title": "Gestionar preferencias",
-      "description": "Gestiona los correos electrónicos que {projectName} envía a {email}.",
+      "description": "Gestiona los correos electrónicos que {workspaceName} envía a {email}.",
       "subscriptionLabel": "Suscripción de correo electrónico",
       "subscribedStatus": "Actualmente estás suscrito para recibir correos electrónicos",
       "unsubscribedStatus": "Actualmente tienes cancelada la suscripción a los correos electrónicos",
@@ -41,7 +41,7 @@
       "buttonLoading": "Pausando...",
       "cancel": "Cancelar",
       "successTitle": "Tus correos están en pausa",
-      "successDescription": "{email} no recibirá correos de {projectName} hasta el {date}. Se reanudarán automáticamente.",
+      "successDescription": "{email} no recibirá correos de {workspaceName} hasta el {date}. Se reanudarán automáticamente.",
       "status": "En pausa hasta el {date}",
       "resume": "Reanudar ahora"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Has recibido este correo electrónico porque aceptaste recibir correos electrónicos de {projectName}. Si ya no deseas recibir correos electrónicos como este, por favor",
+      "unsubscribeText": "Has recibido este correo electrónico porque aceptaste recibir correos electrónicos de {workspaceName}. Si ya no deseas recibir correos electrónicos como este, por favor",
       "updatePreferences": "actualiza tus preferencias"
     }
   }

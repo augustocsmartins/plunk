@@ -9,7 +9,7 @@
  */
 
 import {apiKeyVariable, publicKeyVariable} from './config.js';
-import type {ProjectCredentials} from './projects.js';
+import type {WorkspaceCredentials} from './workspaces.js';
 
 /** Error carrying enough context for the agent to decide whether to retry. */
 export class PlunkApiError extends Error {
@@ -37,11 +37,11 @@ interface RequestOptions {
 export class PlunkClient {
   /**
    * `credentials` is read on every request rather than once, so a single client
-   * serves whichever project the current tool call targets.
+   * serves whichever workspace the current tool call targets.
    */
   constructor(
     readonly apiUrl: string,
-    private readonly credentials: () => ProjectCredentials,
+    private readonly credentials: () => WorkspaceCredentials,
   ) {}
 
   get hasPublicKey(): boolean {
@@ -57,12 +57,12 @@ export class PlunkClient {
       }
     }
 
-    const project = this.credentials();
-    const key = usePublicKey ? project.publicKey : project.apiKey;
+    const workspace = this.credentials();
+    const key = usePublicKey ? workspace.publicKey : workspace.apiKey;
 
     if (!key) {
       throw new PlunkApiError(
-        `This action needs a public key (pk_*). Set ${publicKeyVariable(project.name)} to enable it.`,
+        `This action needs a public key (pk_*). Set ${publicKeyVariable(workspace.name)} to enable it.`,
         400,
         'MISSING_PUBLIC_KEY',
       );
@@ -103,14 +103,14 @@ export class PlunkClient {
     }
 
     if (!response.ok) {
-      throw toApiError(response, payload, text, project);
+      throw toApiError(response, payload, text, workspace);
     }
 
     return payload as T;
   }
 }
 
-function toApiError(response: Response, payload: unknown, raw: string, project: ProjectCredentials): PlunkApiError {
+function toApiError(response: Response, payload: unknown, raw: string, workspace: WorkspaceCredentials): PlunkApiError {
   const error = (payload as {error?: Record<string, unknown>} | undefined)?.error;
   const code = typeof error?.code === 'string' ? error.code : undefined;
 
@@ -147,15 +147,15 @@ function toApiError(response: Response, payload: unknown, raw: string, project: 
 
   if (response.status === 401) {
     return new PlunkApiError(
-      `${message} Check that ${apiKeyVariable(project.name)} is a valid secret key (sk_*) for the intended project.`,
+      `${message} Check that ${apiKeyVariable(workspace.name)} is a valid secret key (sk_*) for the intended workspace.`,
       401,
       code,
     );
   }
 
-  if (response.status === 403 && code === 'PROJECT_DISABLED') {
+  if (response.status === 403 && code === 'WORKSPACE_DISABLED') {
     return new PlunkApiError(
-      `${message} Writes are blocked until the project is re-enabled; reads still work.`,
+      `${message} Writes are blocked until the workspace is re-enabled; reads still work.`,
       403,
       code,
     );

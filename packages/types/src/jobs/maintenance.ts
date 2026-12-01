@@ -7,7 +7,7 @@
  * Used by: segmentCountQueue worker
  */
 export interface SegmentCountJobData {
-  projectId?: string; // Optional: if provided, only update this project's segments
+  workspaceId?: string; // Optional: if provided, only update this workspace's segments
 }
 
 /**
@@ -65,9 +65,9 @@ export interface ScheduledEmailSweepJobData {
 }
 
 /**
- * Job data for measuring the coverage and type of a project's custom contact fields
+ * Job data for measuring the coverage and type of a workspace's custom contact fields
  * Used by: contactFieldsQueue worker
  */
 export interface ContactFieldsJobData {
-  projectId: string;
+  workspaceId: string;
 }

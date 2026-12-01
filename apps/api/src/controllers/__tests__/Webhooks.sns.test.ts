@@ -34,13 +34,13 @@ const FOREIGN_TOPIC = 'arn:aws:sns:eu-north-1:999999999999:plunk-ses-events';
  */
 describe('Webhooks - SES event notifications', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    const contact = await factories.createContact({projectId, subscribed: true});
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    const contact = await factories.createContact({workspaceId, subscribed: true});
     contactId = contact.id;
 
     // The signature is AWS's to produce; every test here is about what happens after it checks
@@ -108,7 +108,7 @@ describe('Webhooks - SES event notifications', () => {
   async function sentEmail(messageId: string, campaignId?: string) {
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         campaignId: campaignId ?? null,
         subject: 'Product update',
@@ -259,7 +259,7 @@ describe('Webhooks - SES event notifications', () => {
      * zeros over email rows full of events.
      */
     it('reconciles a finalized campaign after the sweep', async () => {
-      const campaign = await factories.createCampaign({projectId, name: 'Finalized', status: 'SENT'});
+      const campaign = await factories.createCampaign({workspaceId, name: 'Finalized', status: 'SENT'});
       await sentEmail('ses-campaign-1', campaign.id);
       await prisma.campaign.update({where: {id: campaign.id}, data: {sentCount: 1}});
 
@@ -273,7 +273,7 @@ describe('Webhooks - SES event notifications', () => {
 
       expect(await CampaignService.sweepDirtyStats(100)).toBeGreaterThan(0);
 
-      const stats = await CampaignService.getStats(projectId, campaign.id);
+      const stats = await CampaignService.getStats(workspaceId, campaign.id);
       expect(stats.deliveredCount).toBe(1);
       expect(stats.openedCount).toBe(1);
       expect(stats.deliveryRate).toBe(100);
@@ -285,7 +285,7 @@ describe('Webhooks - SES event notifications', () => {
      * the delivery rate over 100%.
      */
     it('counts a replayed event once', async () => {
-      const campaign = await factories.createCampaign({projectId, name: 'Replayed', status: 'SENT'});
+      const campaign = await factories.createCampaign({workspaceId, name: 'Replayed', status: 'SENT'});
       await sentEmail('ses-campaign-2', campaign.id);
       await prisma.campaign.update({where: {id: campaign.id}, data: {sentCount: 1}});
 
@@ -293,7 +293,7 @@ describe('Webhooks - SES event notifications', () => {
       await post(notification('Delivery', 'ses-campaign-2'));
       await CampaignService.sweepDirtyStats(100);
 
-      const stats = await CampaignService.getStats(projectId, campaign.id);
+      const stats = await CampaignService.getStats(workspaceId, campaign.id);
       expect(stats.deliveredCount).toBe(1);
       expect(stats.deliveryRate).toBe(100);
     });
@@ -337,9 +337,9 @@ describe('Webhooks - SES event notifications', () => {
     });
 
     it('rejects a forged inbound email from another account, so no contact is created or resubscribed', async () => {
-      await factories.createDomain({projectId, domain: 'acme-inbound.test'});
+      await factories.createDomain({workspaceId, domain: 'acme-inbound.test'});
       const unsubscribed = await factories.createContact({
-        projectId,
+        workspaceId,
         email: 'opted-out@example.test',
         subscribed: false,
       });
@@ -349,19 +349,19 @@ describe('Webhooks - SES event notifications', () => {
 
       expect(forged.status).toBe(403);
       expect(resubscribe.status).toBe(403);
-      expect(await prisma.contact.findFirst({where: {projectId, email: 'injected@example.test'}})).toBeNull();
+      expect(await prisma.contact.findFirst({where: {workspaceId, email: 'injected@example.test'}})).toBeNull();
       expect((await prisma.contact.findUnique({where: {id: unsubscribed.id}}))?.subscribed).toBe(false);
-      expect(await prisma.email.count({where: {projectId, sourceType: 'INBOUND'}})).toBe(0);
+      expect(await prisma.email.count({where: {workspaceId, sourceType: 'INBOUND'}})).toBe(0);
     });
 
     it('still processes an inbound email from its own account', async () => {
-      await factories.createDomain({projectId, domain: 'acme-inbound.test'});
+      await factories.createDomain({workspaceId, domain: 'acme-inbound.test'});
 
       const captured = await post(inbound('customer@example.test', 'hello@acme-inbound.test'));
 
       expect(captured.status).toBe(200);
-      expect(await prisma.contact.findFirst({where: {projectId, email: 'customer@example.test'}})).not.toBeNull();
-      expect(await prisma.email.count({where: {projectId, sourceType: 'INBOUND'}})).toBe(1);
+      expect(await prisma.contact.findFirst({where: {workspaceId, email: 'customer@example.test'}})).not.toBeNull();
+      expect(await prisma.email.count({where: {workspaceId, sourceType: 'INBOUND'}})).toBe(1);
     });
 
     it('does not confirm a subscription to a topic in another account', async () => {
@@ -440,9 +440,9 @@ describe('Webhooks - SES event notifications', () => {
     });
   });
   /**
-   * Deleting contacts or resetting a project cascades their emails, so a bounce or complaint
+   * Deleting contacts or resetting a workspace cascades their emails, so a bounce or complaint
    * can arrive for a row that is gone. Dropping those let a sender import a list, send, delete
-   * it before the feedback landed, and repeat with a clean record. The project now travels on
+   * it before the feedback landed, and repeat with a clean record. The workspace now travels on
    * the SES message tag, and the event is charged to it without the row.
    */
   describe('events for deleted emails', () => {
@@ -467,27 +467,27 @@ describe('Webhooks - SES event notifications', () => {
         messageId,
         timestamp: new Date().toISOString(),
         destination,
-        tags: {'plunk-project': [projectId]},
+        tags: {'plunk-workspace': [workspaceId]},
       },
       ...extra,
     });
 
     async function countedBounces() {
-      await SecurityService.invalidateCache(projectId);
-      const status = await SecurityService.getSecurityStatus(projectId);
+      await SecurityService.invalidateCache(workspaceId);
+      const status = await SecurityService.getSecurityStatus(workspaceId);
       return {bounces: status.twentyFourHour.bounces, complaints: status.twentyFourHour.complaints};
     }
 
-    it('charges a permanent bounce to the project on the message tag', async () => {
-      const captured = await post(tagged('Bounce', `ses-gone-${projectId}`, {bounce: {bounceType: 'Permanent'}}));
+    it('charges a permanent bounce to the workspace on the message tag', async () => {
+      const captured = await post(tagged('Bounce', `ses-gone-${workspaceId}`, {bounce: {bounceType: 'Permanent'}}));
 
       expect(captured.status).toBe(200);
-      expect(enforce).toHaveBeenCalledWith(projectId, 'bounce');
+      expect(enforce).toHaveBeenCalledWith(workspaceId, 'bounce');
       expect(await countedBounces()).toEqual({bounces: 1, complaints: 0});
     });
 
     it('counts a redelivered complaint once', async () => {
-      const event = tagged('Complaint', `ses-gone-${projectId}`, {complaint: {}});
+      const event = tagged('Complaint', `ses-gone-${workspaceId}`, {complaint: {}});
 
       await post(event);
       await post(event);
@@ -497,14 +497,14 @@ describe('Webhooks - SES event notifications', () => {
     });
 
     it('does not count what the row path would not count', async () => {
-      await post(tagged('Bounce', `ses-transient-${projectId}`, {bounce: {bounceType: 'Transient'}}));
+      await post(tagged('Bounce', `ses-transient-${workspaceId}`, {bounce: {bounceType: 'Transient'}}));
       await post(
-        tagged('Complaint', `ses-suppressed-${projectId}`, {
+        tagged('Complaint', `ses-suppressed-${workspaceId}`, {
           complaint: {complaintSubType: 'OnAccountSuppressionList'},
         }),
       );
       await post(
-        tagged('Bounce', `ses-simulated-${projectId}`, {bounce: {bounceType: 'Permanent'}}, [
+        tagged('Bounce', `ses-simulated-${workspaceId}`, {bounce: {bounceType: 'Permanent'}}, [
           'bounce@simulator.amazonses.com',
         ]),
       );
@@ -519,7 +519,7 @@ describe('Webhooks - SES event notifications', () => {
    * complaint handling. It never leaves AWS, and AWS keeps it out of its own bounce rates,
    * complaint rates, quotas and reputation metrics -- so Plunk treating a simulated bounce
    * as a reputation event meant a sender testing their integration could warn or disable
-   * their own project. The event itself is still fully processed; only the enforcement and
+   * their own workspace. The event itself is still fully processed; only the enforcement and
    * the operator alert are skipped.
    */
   describe('SES mailbox simulator', () => {
@@ -583,7 +583,7 @@ describe('Webhooks - SES event notifications', () => {
 
       await post(notification('Bounce', 'ses-real-bounce', {bounce: {bounceType: 'Permanent'}}));
 
-      expect(enforce).toHaveBeenCalledWith(projectId, 'bounce');
+      expect(enforce).toHaveBeenCalledWith(workspaceId, 'bounce');
     });
   });
 
@@ -591,8 +591,8 @@ describe('Webhooks - SES event notifications', () => {
    * SNS delivers at least once, so the same bounce or complaint notification arrives again
    * hours or days later. Reputation enforcement reads the rates by counting `bouncedAt` and
    * `complainedAt` rows, so a second copy of an old event leaves every number unchanged --
-   * running the check on it could only re-disable a project over history it had already been
-   * judged against. That is what re-disabled a manually re-enabled project whose complaint
+   * running the check on it could only re-disable a workspace over history it had already been
+   * judged against. That is what re-disabled a manually re-enabled workspace whose complaint
    * count had not moved.
    */
   describe('duplicate SNS deliveries', () => {
@@ -645,8 +645,8 @@ describe('Webhooks - SES event notifications', () => {
       // Two distinct suppressions on one email. The complaint is new even though the bounce
       // was not, so it has to be counted -- and judged as a complaint, not as a bounce.
       expect(enforce).toHaveBeenCalledTimes(2);
-      expect(enforce).toHaveBeenNthCalledWith(1, projectId, 'bounce');
-      expect(enforce).toHaveBeenNthCalledWith(2, projectId, 'complaint');
+      expect(enforce).toHaveBeenNthCalledWith(1, workspaceId, 'bounce');
+      expect(enforce).toHaveBeenNthCalledWith(2, workspaceId, 'complaint');
     });
 
     it('suppresses an unknown bounce type without enforcing on it', async () => {
@@ -656,7 +656,7 @@ describe('Webhooks - SES event notifications', () => {
       await post(notification('Bounce', 'ses-unknown-bounce', {bounce: {bounceType: 'Undetermined'}}));
 
       // An unclassifiable bounce is suppressed to be safe, but it is the one case where the
-      // classification is a guess, so it must not be able to disable a project.
+      // classification is a guess, so it must not be able to disable a workspace.
       const updated = await prisma.email.findUnique({where: {id: email.id}});
       expect(updated?.bouncedAt).not.toBeNull();
       expect(enforce).not.toHaveBeenCalled();
@@ -673,7 +673,7 @@ describe('Webhooks - SES event notifications', () => {
   });
 
   /**
-   * All projects share one SES account. An address on its suppression list makes SES drop every
+   * All workspaces share one SES account. An address on its suppression list makes SES drop every
    * later send to it and answer with a Bounce or Complaint subtyped `OnAccountSuppressionList`.
    * The recipient did nothing, so these must not read as new complaints: that is how a customer
    * mailing their own inbox saw a "complaint" on every send.
@@ -764,7 +764,7 @@ describe('Webhooks - SES event notifications', () => {
       });
       expect(event?.data).not.toHaveProperty('suppressedByProvider');
 
-      expect(enforce).toHaveBeenCalledWith(projectId, 'complaint');
+      expect(enforce).toHaveBeenCalledWith(workspaceId, 'complaint');
     });
 
     it("keeps the receiving server's diagnostic on a hard bounce", async () => {
@@ -810,7 +810,7 @@ describe('Webhooks - SES event notifications', () => {
       notification('Open', messageId, {open: {...mark, timestamp: new Date().toISOString()}});
 
     it('writes nothing for an open SES marks as automated', async () => {
-      const campaign = await factories.createCampaign({projectId, name: 'Gmail', status: 'SENT'});
+      const campaign = await factories.createCampaign({workspaceId, name: 'Gmail', status: 'SENT'});
       const email = await sentEmail('ses-automatic-1', campaign.id);
 
       const captured = await post(open('ses-automatic-1', AUTOMATIC));

@@ -55,7 +55,10 @@ import {NextSeo} from 'next-seo';
 import {WorkflowBuilder} from '../../components/WorkflowBuilder';
 import {EditStepDialog} from '../../components/workflow-steps';
 import {ReactFlowProvider} from '@xyflow/react';
-import {WorkflowSchemas} from '@plunk/shared';
+import {InstagramWorkflowSchemas, WorkflowSchemas} from '@plunk/shared';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
+import {InstagramExecutionDetails} from '../../components/InstagramExecutionDetails';
+import {InstagramTriggerFields, instagramTriggerConfig, instagramTriggerValues} from '../../components/InstagramWorkflowForm';
 import dayjs from 'dayjs';
 import {t as tx} from '../../lib/i18n';
 
@@ -69,17 +72,26 @@ interface WorkflowWithDetails extends Workflow {
 
 interface PaginatedExecutions {
   executions: (WorkflowExecution & {
-    contact: {id: string; email: string};
+    contact: {id: string; email: string} | null;
+    workflowVersion?: {number: number} | null;
+    socialAccount?: {username: string | null} | null;
     currentStep?: {id: string; name: string; type: string} | null;
   })[];
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+  versions?: number[];
 }
 
 export default function WorkflowEditorPage() {
   const router = useRouter();
+  const {activeWorkspace} = useActiveWorkspace();
+  const [publishing, setPublishing] = useState(false);
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyStatus, setHistoryStatus] = useState('');
+  const [historyVersion, setHistoryVersion] = useState('');
   const {id} = router.query;
   const [activeTab, setActiveTab] = useState<'builder' | 'executions'>('builder');
 
@@ -97,8 +109,12 @@ export default function WorkflowEditorPage() {
     revalidateOnFocus: false,
   });
 
-  const {data: executionsData} = useSWR<PaginatedExecutions>(
-    id && activeTab === 'executions' ? `/workflows/${id}/executions?page=1&pageSize=10` : null,
+  const isInstagram = workflow?.triggerType === 'INSTAGRAM';
+  const filters = new URLSearchParams({page: String(isInstagram ? historyPage : 1), pageSize: '10'});
+  if (isInstagram && historyStatus) filters.set('status', historyStatus);
+  if (isInstagram && historyVersion) filters.set('version', historyVersion);
+  const {data: executionsData, mutate: refreshExecutions} = useSWR<PaginatedExecutions>(
+    id && activeTab === 'executions' ? `/workflows/${id}/executions?${filters}` : null,
     {revalidateOnFocus: false},
   );
 
@@ -122,6 +138,7 @@ export default function WorkflowEditorPage() {
     try {
       await network.fetch('DELETE', `/workflows/${id}/executions/${executionId}`);
       toast.success(tx('Execution canceled'));
+      if (isInstagram) void refreshExecutions();
       setDialog({type: 'none'});
       void mutate();
     } catch (error) {
@@ -135,6 +152,7 @@ export default function WorkflowEditorPage() {
     setDialog(d => (d.type === 'cancelAll' ? {...d, cancelling: true} : d));
     try {
       const result = await network.fetch<{cancelled: number}>('POST', `/workflows/${id}/executions/cancel-all`);
+      if (isInstagram) void refreshExecutions();
       toast.success(tx('Canceled {cancelled} execution{value}', {cancelled: result.cancelled, value: result.cancelled === 1 ? '' : 's'}));
       setDialog({type: 'none'});
       void mutate();
@@ -307,7 +325,7 @@ export default function WorkflowEditorPage() {
     if (!workflow) return;
 
     // If trying to enable, validate first
-    if (!workflow.enabled) {
+    if (!workflow.enabled && workflow.triggerType !== 'INSTAGRAM') {
       const validation = validateWorkflow(workflow);
       if (!validation.valid) {
         toast.error(
@@ -348,6 +366,19 @@ export default function WorkflowEditorPage() {
       setDialog({type: 'none'});
     } catch (error) {
       toast.error(error instanceof Error ? error.message : tx('Couldn’t save the workflow. Try again.'));
+    }
+  };
+
+  const handlePublish = async () => {
+    setPublishing(true);
+    try {
+      await network.fetch('POST', `/workflows/${id}/publish`);
+      await mutate();
+      toast.success(tx('Workflow published'));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : tx('Could not publish the workflow.'));
+    } finally {
+      setPublishing(false);
     }
   };
 
@@ -396,6 +427,10 @@ export default function WorkflowEditorPage() {
     );
   }
 
+  const cancelling = dialog.type === 'cancelOne'
+    ? executionsData?.executions.find(execution => execution.id === dialog.executionId)
+    : undefined;
+
   return (
     <DashboardLayout>
       <NextSeo title={workflow.name} />
@@ -431,9 +466,18 @@ export default function WorkflowEditorPage() {
             )}
           </div>
           <div className="flex items-center gap-1.5 flex-shrink-0">
-            <Button variant="ghost" size="icon" onClick={() => setDialog({type: 'settings'})} aria-label={tx('Settings')}>
-              <Settings className="h-4 w-4" />
-            </Button>
+            {isInstagram ? (
+              <>
+                <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
+                  <Link href={`/workflows/new-instagram?id=${workflow.id}`}>{tx('Edit Instagram draft')}</Link>
+                </Button>
+                <Button size="sm" onClick={() => void handlePublish()} disabled={publishing}>{tx(publishing ? 'Publishing…' : 'Publish')}</Button>
+              </>
+            ) : (
+              <Button variant="ghost" size="icon" onClick={() => setDialog({type: 'settings'})} aria-label={tx('Settings')}>
+                <Settings className="h-4 w-4" />
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -444,7 +488,11 @@ export default function WorkflowEditorPage() {
               <Trash2 className="h-4 w-4" />
             </Button>
             <div className="h-5 w-px bg-neutral-200 mx-1" />
-            <Button variant={workflow.enabled ? 'outline' : 'default'} onClick={handleToggleEnabled}>
+            <Button
+              variant={workflow.enabled ? 'outline' : 'default'}
+              disabled={isInstagram && !workflow.publishedVersionId}
+              onClick={handleToggleEnabled}
+            >
               {workflow.enabled ? (
                 <>
                   <PowerOff className="h-4 w-4" />
@@ -461,7 +509,7 @@ export default function WorkflowEditorPage() {
         </div>
 
         {/* Active Executions Warning Banner */}
-        {activeExecutionsCount > 0 && (
+        {!isInstagram && activeExecutionsCount > 0 && (
           <Alert>
             <Info className="h-4 w-4" />
             <AlertTitle>
@@ -488,7 +536,7 @@ export default function WorkflowEditorPage() {
         )}
 
         {/* Validation Warning Banner / Ready-to-enable Banner */}
-        {!workflow.enabled &&
+        {!isInstagram && !workflow.enabled &&
           (() => {
             const validation = validateWorkflow(workflow);
             if (!validation.valid) {
@@ -562,7 +610,7 @@ export default function WorkflowEditorPage() {
             </CardHeader>
             <CardContent className="p-0">
               <ReactFlowProvider>
-                <WorkflowBuilder workflowId={id as string} steps={workflow.steps} onUpdate={() => mutate()} />
+                <WorkflowBuilder workflowId={id as string} instagram={isInstagram} steps={workflow.steps} onUpdate={() => mutate()} />
               </ReactFlowProvider>
             </CardContent>
           </Card>
@@ -582,11 +630,31 @@ export default function WorkflowEditorPage() {
               </div>
             </CardHeader>
             <CardContent>
-              {!executionsData?.executions.length ? (
+              {isInstagram && (
+                <div className="mb-4 flex flex-wrap gap-3">
+                  <label className="text-sm">{tx('Status')}{' '}
+                    <select className="h-9 rounded-md border border-neutral-200 px-2" value={historyStatus}
+                      onChange={event => { setHistoryStatus(event.target.value); setHistoryPage(1); }}>
+                      <option value="">{tx('All statuses')}</option>
+                      {Object.entries({RUNNING: 'Running', WAITING: 'Waiting', COMPLETED: 'Completed', FAILED: 'Failed', CANCELLED: 'Canceled'}).map(([value, label]) => <option key={value} value={value}>{tx(label)}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-sm">{tx('Version')}{' '}
+                    <select className="h-9 rounded-md border border-neutral-200 px-2" value={historyVersion}
+                      onChange={event => { setHistoryVersion(event.target.value); setHistoryPage(1); }}>
+                      <option value="">{tx('All versions')}</option>
+                      {[...new Set([...(executionsData?.versions ?? []), ...(historyVersion ? [Number(historyVersion)] : [])])].map(version => <option key={version} value={version}>{tx('Version {number}', {number: version})}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {isInstagram && !executionsData ? <IconSpinner /> : !executionsData?.executions.length ? (
                 <EmptyState
                   icon={Users}
-                  title={tx('No executions yet')}
-                  description={tx('This workflow hasn\'t been executed yet. Enable it to start processing contacts.')}
+                  title={tx(isInstagram && (historyStatus || historyVersion) ? 'No matching executions' : 'No executions yet')}
+                  description={isInstagram && (historyStatus || historyVersion) ? undefined : isInstagram
+                    ? tx('This workflow hasn’t run yet. Publish and activate it to start processing Instagram events.')
+                    : tx('This workflow hasn\'t been executed yet. Enable it to start processing contacts.')}
                 />
               ) : (
                 <div className="overflow-x-auto">
@@ -594,7 +662,7 @@ export default function WorkflowEditorPage() {
                     <thead className="bg-neutral-50 border-b border-neutral-200">
                       <tr>
                         <th className="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider">
-                          {tx('Contact')}
+                          {isInstagram ? tx('Instagram user') : tx('Contact')}
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider">
                           {tx('Status')}
@@ -605,6 +673,7 @@ export default function WorkflowEditorPage() {
                         <th className="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase tracking-wider">
                           {tx('Started')}
                         </th>
+                        {isInstagram && <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-neutral-500">{tx('Version')}</th>}
                         <th className="px-6 py-3 text-right text-xs font-medium text-neutral-500 uppercase tracking-wider">
                           {tx('Actions')}
                         </th>
@@ -614,7 +683,8 @@ export default function WorkflowEditorPage() {
                       {executionsData.executions.map(execution => (
                         <tr key={execution.id} className="hover:bg-neutral-50 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-neutral-900">
-                            {execution.contact.email}
+                            {execution.contact?.email ?? (execution.networkUsername ? `@${execution.networkUsername}` : execution.networkUserId ?? '—')}
+                            {isInstagram && (execution.socialAccount?.username || execution.socialAccountId) && <div className="text-xs text-neutral-500">{execution.socialAccount?.username ? `@${execution.socialAccount.username}` : execution.socialAccountId}</div>}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <Badge
@@ -644,7 +714,9 @@ export default function WorkflowEditorPage() {
                               </div>
                             </div>
                           </td>
+                          {isInstagram && <td className="px-6 py-4 whitespace-nowrap text-sm">{execution.workflowVersion?.number ?? '—'}</td>}
                           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            {isInstagram && <Button variant="ghost" size="sm" onClick={() => setHistoryId(execution.id)}>{tx('View execution')}</Button>}
                             {(execution.status === 'RUNNING' || execution.status === 'WAITING') && (
                               <Button
                                 variant="destructiveGhost"
@@ -662,6 +734,12 @@ export default function WorkflowEditorPage() {
                   </table>
                 </div>
               )}
+              {isInstagram && executionsData && executionsData.totalPages > 1 && (
+                <div className="mt-4 flex justify-end gap-2">
+                  <Button variant="outline" size="sm" disabled={historyPage === 1} onClick={() => setHistoryPage(page => page - 1)}>{tx('Previous')}</Button>
+                  <Button variant="outline" size="sm" disabled={historyPage >= executionsData.totalPages} onClick={() => setHistoryPage(page => page + 1)}>{tx('Next')}</Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : null}
@@ -670,15 +748,20 @@ export default function WorkflowEditorPage() {
       {/* Dialogs */}
       {workflow && (
         <>
-          <SettingsDialog
+          {historyId && isInstagram && <InstagramExecutionDetails workflowId={workflow.id} executionId={historyId} onClose={() => setHistoryId(null)} />}
+          {isInstagram && dialog.type === 'settings' && activeWorkspace && <InstagramTriggerDialog workflow={workflow}
+            workspaceId={activeWorkspace.id} onClose={() => setDialog({type: 'none'})} onSave={() => { void mutate(); }} />}
+          {!isInstagram && <SettingsDialog
             workflow={workflow}
             open={dialog.type === 'settings'}
             onOpenChange={open => !open && setDialog({type: 'none'})}
             onSave={handleUpdateSettings}
-          />
+          />}
           {dialog.type === 'editStep' && (
             <EditStepDialog
+              key={dialog.step.id}
               step={dialog.step}
+              instagram={isInstagram}
               workflowId={id as string}
               open={true}
               onOpenChange={open => !open && setDialog({type: 'none'})}
@@ -702,7 +785,9 @@ export default function WorkflowEditorPage() {
                 <>
                   {tx('Stops this workflow for')}{' '}
                   <strong>
-                    {executionsData.executions.find(e => e.id === dialog.executionId)?.contact.email || tx('this contact')}
+                    {cancelling?.contact?.email ?? (cancelling?.networkUsername
+                      ? `@${cancelling.networkUsername}`
+                      : cancelling?.networkUserId ?? tx('this contact'))}
                   </strong>
                   {tx('. They won\'t receive any remaining emails or actions from it. This can\'t be undone.')}
                 </>
@@ -898,3 +983,44 @@ function SettingsDialog({workflow, open, onOpenChange, onSave}: SettingsDialogPr
   );
 }
 
+
+function InstagramTriggerDialog({workflow, workspaceId, onSave, onClose}: {
+  workflow: Workflow; workspaceId: string; onSave: () => void; onClose: () => void;
+}) {
+  const [initial] = useState(() => instagramTriggerValues(workflow.triggerConfig));
+  const [form, setForm] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const result = InstagramWorkflowSchemas.trigger.safeParse(instagramTriggerConfig(form));
+    if (!result.success) {
+      setError(tx('Check the workflow name, triggers and keywords.'));
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await network.fetch<Workflow, typeof WorkflowSchemas.update>('PATCH', `/workflows/${workflow.id}`, {triggerConfig: result.data});
+      onSave();
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : tx('Couldn’t save the workflow. Try again.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={open => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{tx('Edit trigger settings')}</DialogTitle></DialogHeader>
+        <form className="space-y-4" onSubmit={submit}>
+          <InstagramTriggerFields workspaceId={workspaceId} initialAccountId={initial.accountId} form={form}
+            onChange={values => { setForm(current => ({...current, ...values})); setError(''); }} />
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          <DialogFooter><Button type="submit" disabled={saving}>{tx(saving ? 'Saving…' : 'Save Changes')}</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

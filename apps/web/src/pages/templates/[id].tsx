@@ -38,13 +38,13 @@ import {useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 import {TemplateSchemas, detectUnsubscribeSignal} from '@plunk/shared';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
 
 export default function TemplateEditorPage() {
   const router = useRouter();
   const {id} = router.query;
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
 
   const {data: template, mutate} = useSWR<Template>(id ? `/templates/${id}` : null, {
     revalidateOnFocus: false,
@@ -57,9 +57,9 @@ export default function TemplateEditorPage() {
   const [testEmailAddress, setTestEmailAddress] = useState('');
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
-  // Fetch project members for test email recipient selection
-  const {data: projectMembers} = useSWR<{data: Array<{userId: string; email: string; role: string}>}>(
-    template?.projectId ? `/projects/${template.projectId}/members` : null,
+  // Fetch workspace members for test email recipient selection
+  const {data: workspaceMembers} = useSWR<{data: Array<{userId: string; email: string; role: string}>}>(
+    template?.workspaceId ? `/workspaces/${template.workspaceId}/members` : null,
     {revalidateOnFocus: false},
   );
 
@@ -299,7 +299,7 @@ export default function TemplateEditorPage() {
                 onFromChange={value => setEditedTemplate({...editedTemplate, from: value})}
                 onFromNameChange={value => setEditedTemplate({...editedTemplate, fromName: value})}
                 onReplyToChange={value => setEditedTemplate({...editedTemplate, replyTo: value})}
-                fromNamePlaceholder={activeProject?.name || t('Your Company')}
+                fromNamePlaceholder={activeWorkspace?.name || t('Your Company')}
               />
 
               <TrackingOverrideSelect
@@ -360,18 +360,18 @@ export default function TemplateEditorPage() {
           <DialogHeader>
             <DialogTitle>{t('Send Test Email')}</DialogTitle>
             <DialogDescription>
-              {t('Send a test version of this template to a project member to verify how it looks. The test email will be prefixed with [TEST] in the subject line.')}
+              {t('Send a test version of this template to a workspace member to verify how it looks. The test email will be prefixed with [TEST] in the subject line.')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div>
-              <Label htmlFor="testEmail">{t('Project Member')}</Label>
+              <Label htmlFor="testEmail">{t('Workspace Member')}</Label>
               <Select value={testEmailAddress} onValueChange={setTestEmailAddress}>
                 <SelectTrigger id="testEmail" className="mt-2">
-                  <SelectValue placeholder={t('Select a project member...')} />
+                  <SelectValue placeholder={t('Select a workspace member...')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {projectMembers?.data.map(member => (
+                  {workspaceMembers?.data.map(member => (
                     <SelectItem key={member.userId} value={member.email}>
                       {member.email}
                     </SelectItem>
@@ -379,7 +379,7 @@ export default function TemplateEditorPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-neutral-500 mt-2">
-                {t('For security reasons, test emails can only be sent to project members.')}
+                {t('For security reasons, test emails can only be sent to workspace members.')}
               </p>
               <p className="text-xs text-neutral-500 mt-1">
                 {t('Note: Variables will not be replaced in test emails. The email will be sent exactly as designed.')}

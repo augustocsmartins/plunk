@@ -86,7 +86,7 @@ export interface Workflow {
  * config surfaces as a FAILED execution for a real contact. Checking here turns
  * that into a tool error the agent can fix. The MCP package is published on its
  * own, so it carries its own copy rather than depending on @plunk/shared. Template
- * IDs are only checked for presence; the API rejects ones outside the project.
+ * IDs are only checked for presence; the API rejects ones outside the workspace.
  */
 
 const conditionOperator = z.enum(CONDITION_OPERATORS);

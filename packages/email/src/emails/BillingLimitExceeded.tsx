@@ -5,8 +5,8 @@ import {Footer} from '../common/Footer';
 import {Header} from '../common/Header';
 
 interface BillingLimitExceededEmailProps {
-  projectName: string;
-  projectId: string;
+  workspaceName: string;
+  workspaceId: string;
   usage: number;
   limit: number;
   sourceType: string;
@@ -15,8 +15,8 @@ interface BillingLimitExceededEmailProps {
 }
 
 export function BillingLimitExceededEmail({
-  projectName = 'My Project',
-  projectId = 'proj_example123',
+  workspaceName = 'My Workspace',
+  workspaceId = 'proj_example123',
   usage = 10000,
   limit = 10000,
   sourceType = 'Transactional',
@@ -33,7 +33,7 @@ export function BillingLimitExceededEmail({
         </Heading>
 
         <Text className="mb-8 mt-0 text-base leading-relaxed text-gray-600">
-          Your project <strong className="font-medium text-gray-900">{projectName}</strong> has reached your configured
+          Your workspace <strong className="font-medium text-gray-900">{workspaceName}</strong> has reached your configured
           monthly billing limit. Email sending has been paused to prevent charges beyond your set limit.
         </Text>
 
@@ -102,12 +102,12 @@ export function BillingLimitExceededEmail({
 
         <Section>
           <Link href={dashboardUrl} className="text-sm text-gray-500" style={{textDecoration: 'none'}}>
-            View project dashboard →
+            View workspace dashboard →
           </Link>
         </Section>
       </Section>
 
-      <Footer projectId={projectId} landingUrl={landingUrl} />
+      <Footer workspaceId={workspaceId} landingUrl={landingUrl} />
     </EmailLayout>
   );
 }

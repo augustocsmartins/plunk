@@ -48,6 +48,8 @@ import type {z} from 'zod';
 import {network} from '../lib/network';
 import {t} from '../lib/i18n';
 
+import {TeamInvitations} from './TeamInvitations';
+
 interface Member {
   userId: string;
   email: string;
@@ -55,14 +57,14 @@ interface Member {
 }
 
 interface TeamSettingsProps {
-  projectId: string;
+  workspaceId: string;
   currentUserRole: 'OWNER' | 'ADMIN' | 'MEMBER';
   currentUserId: string;
 }
 
 type AddMemberForm = z.infer<typeof MembershipSchemas.addMember>;
 
-export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSettingsProps) {
+export function TeamSettings({workspaceId, currentUserRole, currentUserId}: TeamSettingsProps) {
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -70,7 +72,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
   const [success, setSuccess] = useState<string | null>(null);
 
   const {data, mutate, isLoading} = useSWR<{success: boolean; data: Member[]}>(
-    projectId ? `/projects/${projectId}/members` : null,
+    workspaceId ? `/workspaces/${workspaceId}/members` : null,
     {revalidateOnFocus: false},
   );
 
@@ -91,7 +93,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
     setSuccess(null);
 
     try {
-      await network.fetch<void, typeof MembershipSchemas.addMember>('POST', `/projects/${projectId}/members`, values);
+      await network.fetch<void, typeof MembershipSchemas.addMember>('POST', `/workspaces/${workspaceId}/members`, values);
       setSuccess(t('Member added'));
       await mutate();
       form.reset();
@@ -118,7 +120,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
     setSuccess(null);
 
     try {
-      await network.fetch('DELETE', `/projects/${projectId}/members/${memberToRemove.userId}`);
+      await network.fetch('DELETE', `/workspaces/${workspaceId}/members/${memberToRemove.userId}`);
       setSuccess(t('Member removed'));
       await mutate();
       setMemberToRemove(null);
@@ -143,7 +145,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
     try {
       await network.fetch<void, typeof MembershipSchemas.updateRole>(
         'PATCH',
-        `/projects/${projectId}/members/${userId}`,
+        `/workspaces/${workspaceId}/members/${userId}`,
         {role: newRole},
       );
       setSuccess(t('Role updated'));
@@ -302,6 +304,8 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
         </CardContent>
       </Card>
 
+      {canManageMembers && workspaceId && <TeamInvitations key={workspaceId} workspaceId={workspaceId} />}
+
       {/* Add Member Dialog */}
       <Dialog
         open={showAddDialog}
@@ -316,7 +320,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
           <DialogHeader>
             <DialogTitle>{t('Add team member')}</DialogTitle>
             <DialogDescription>
-              {t('Add a user to this project by their email address. They must have an existing account.')}
+              {t('Add a user to this workspace by their email address. They must have an existing account.')}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -353,7 +357,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
                         <SelectItemWithDescription
                           value="MEMBER"
                           title={t('Member')}
-                          description={t('Can view and use the project')}
+                          description={t('Can view and use the workspace')}
                         />
                         <SelectItemWithDescription
                           value="ADMIN"
@@ -391,7 +395,7 @@ export function TeamSettings({projectId, currentUserRole, currentUserId}: TeamSe
         onOpenChange={open => !open && setMemberToRemove(null)}
         onConfirm={handleRemoveMember}
         title={t('Remove {email}?', {email: memberToRemove?.email})}
-        description={t('They lose access to this project immediately. Their Plunk account is not affected.')}
+        description={t('They lose access to this workspace immediately. Their Plunk account is not affected.')}
         icon={UserMinus}
         confirmText={t('Remove member')}
         loadingText={t('Removing…')}

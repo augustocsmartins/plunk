@@ -39,9 +39,9 @@ export interface BillingConsumptionData {
 /**
  * Hook to fetch current month billing consumption from Stripe
  */
-export function useBillingConsumption(projectId: string | undefined, hasSubscription: boolean) {
+export function useBillingConsumption(workspaceId: string | undefined, hasSubscription: boolean) {
   const {data, error, mutate, isLoading} = useSWR<BillingConsumptionData>(
-    projectId && hasSubscription ? `/users/@me/projects/${projectId}/billing-consumption` : null,
+    workspaceId && hasSubscription ? `/users/@me/workspaces/${workspaceId}/billing-consumption` : null,
     {
       revalidateOnFocus: false,
       refreshInterval: 60000, // Refresh every minute

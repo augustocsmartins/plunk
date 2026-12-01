@@ -10,7 +10,7 @@ import {ApiKeyDisplay} from '../../components/ApiKeyDisplay';
 import {CodeTabs, type CodeSnippet} from '../../components/onboarding/CodeTabs';
 import {OnboardingLayout} from '../../components/onboarding/OnboardingLayout';
 import {API_URI} from '../../lib/constants';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingGate} from '../../lib/hooks/useOnboardingGate';
 import {useOnboardingPath} from '../../lib/hooks/useOnboardingPath';
 import {t} from '../../lib/i18n';
@@ -100,18 +100,18 @@ curl_exec($ch);`;
 
 export default function OnboardingDeveloper() {
   const router = useRouter();
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const {state} = useOnboardingGate();
-  const {path, setPath} = useOnboardingPath(activeProject?.id);
+  const {path, setPath} = useOnboardingPath(activeWorkspace?.id);
 
   const snippets = useMemo(
-    () => buildSnippets(API_URI, activeProject?.secret ?? 'sk_your_secret_key'),
-    [activeProject?.secret],
+    () => buildSnippets(API_URI, activeWorkspace?.secret ?? 'sk_your_secret_key'),
+    [activeWorkspace?.secret],
   );
 
   useEffect(() => {
-    if (activeProject && !path) setPath('developer');
-  }, [activeProject, path, setPath]);
+    if (activeWorkspace && !path) setPath('developer');
+  }, [activeWorkspace, path, setPath]);
 
   if (state !== 'show') return null;
 
@@ -185,10 +185,10 @@ export default function OnboardingDeveloper() {
 
                   {step.id === 'key' && (
                     <div className="border-t border-neutral-100 pt-4">
-                      {activeProject ? (
+                      {activeWorkspace ? (
                         <ApiKeyDisplay
                           label={t('Secret key')}
-                          value={activeProject.secret}
+                          value={activeWorkspace.secret}
                           description={t('Keep this server-side. Treat it like a password.')}
                           isSecret
                         />

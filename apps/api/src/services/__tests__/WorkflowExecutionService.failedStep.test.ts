@@ -15,13 +15,13 @@ vi.mock('../QueueService', () => ({
 // The engine refuses to call a private address, so this webhook step always fails
 const FAILING_WEBHOOK = {url: 'http://127.0.0.1/hook', method: 'POST'};
 
-let projectId: string;
+let workspaceId: string;
 let contactId: string;
 const prisma = getPrismaClient();
 
 /** A workflow made of `steps` in a line after its trigger, with a RUNNING execution for the contact */
 async function createRun(steps: Array<{type: WorkflowStepType; config: Record<string, unknown>}>) {
-  const workflow = await factories.createWorkflow({projectId});
+  const workflow = await factories.createWorkflow({workspaceId});
   const trigger = await prisma.workflowStep.findFirstOrThrow({
     where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
   });
@@ -53,9 +53,9 @@ async function createRun(steps: Array<{type: WorkflowStepType; config: Record<st
  */
 describe('WorkflowExecutionService - the step that failed', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   afterEach(() => {

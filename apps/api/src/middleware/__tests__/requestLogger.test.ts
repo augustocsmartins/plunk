@@ -22,12 +22,12 @@ describe('Request Logger Middleware', () => {
   let req: Partial<Request>;
   let res: Partial<Response>;
   let next: NextFunction;
-  let projectId: string;
+  let workspaceId: string;
   let userId: string;
 
   beforeEach(async () => {
-    const {user, project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {user, workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
     userId = user.id;
 
     req = {
@@ -54,7 +54,7 @@ describe('Request Logger Middleware', () => {
         auth: {
           type: 'secret_key',
           userId,
-          projectId,
+          workspaceId,
         },
       },
       get statusCode() {
@@ -97,7 +97,7 @@ describe('Request Logger Middleware', () => {
       expect(loggedRequest?.method).toBe('POST');
       expect(loggedRequest?.path).toBe('/v1/send');
       expect(loggedRequest?.statusCode).toBe(200);
-      expect(loggedRequest?.projectId).toBe(projectId);
+      expect(loggedRequest?.workspaceId).toBe(workspaceId);
       expect(loggedRequest?.userId).toBe(userId);
       expect(loggedRequest?.authType).toBe('secret_key');
       expect(loggedRequest?.ip).toBe('192.168.1.100');
@@ -120,7 +120,7 @@ describe('Request Logger Middleware', () => {
       const loggedRequest = await waitForLog(prisma, 'public-request-id');
 
       expect(loggedRequest).toBeDefined();
-      expect(loggedRequest?.projectId).toBeNull();
+      expect(loggedRequest?.workspaceId).toBeNull();
       expect(loggedRequest?.userId).toBeNull();
       expect(loggedRequest?.authType).toBeNull();
     });
@@ -230,7 +230,7 @@ describe('Request Logger Middleware', () => {
     });
 
     it('should skip logging for user session endpoints', async () => {
-      const sessionPaths = ['/users/@me', '/users/@me/projects', '/users/me', '/users/me/projects'];
+      const sessionPaths = ['/users/@me', '/users/@me/workspaces', '/users/me', '/users/me/workspaces'];
 
       for (const path of sessionPaths) {
         req.originalUrl = path;

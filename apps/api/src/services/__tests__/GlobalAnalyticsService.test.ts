@@ -1,4 +1,4 @@
-import type {GlobalAnalyticsProjectRow, GlobalMetrics} from '@plunk/types';
+import type {GlobalAnalyticsWorkspaceRow, GlobalMetrics} from '@plunk/types';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {factories, getPrismaClient} from '../../../../../test/helpers';
@@ -28,18 +28,18 @@ function metrics(counts: Partial<Parameters<typeof toGlobalMetrics>[0]> = {}): G
   });
 }
 
-function row(overrides: Partial<GlobalAnalyticsProjectRow> = {}): GlobalAnalyticsProjectRow {
+function row(overrides: Partial<GlobalAnalyticsWorkspaceRow> = {}): GlobalAnalyticsWorkspaceRow {
   return {id: 'p1', name: 'Shop', disabled: false, current: metrics(), previous: metrics(), ...overrides};
 }
 
 describe('buildAlerts', () => {
-  it('raises nothing for a healthy project', () => {
+  it('raises nothing for a healthy workspace', () => {
     expect(buildAlerts([row({current: metrics({sent: 500, delivered: 498, bounced: 2})})])).toEqual([]);
   });
 
-  it('flags a disabled project as critical, and not also as silent', () => {
+  it('flags a disabled workspace as critical, and not also as silent', () => {
     const alerts = buildAlerts([row({disabled: true, previous: metrics({sent: 40})})]);
-    expect(alerts.map(a => [a.kind, a.severity])).toEqual([['project_disabled', 'critical']]);
+    expect(alerts.map(a => [a.kind, a.severity])).toEqual([['workspace_disabled', 'critical']]);
   });
 
   it('grades the bounce rate once enough mail was sent', () => {
@@ -82,11 +82,11 @@ describe('buildAlerts', () => {
     expect(buildAlerts([row({current: metrics({sent: 50}), previous: metrics({sent: 5})})])).toEqual([]);
   });
 
-  it('notices a project that stopped sending', () => {
+  it('notices a workspace that stopped sending', () => {
     expect(buildAlerts([row({previous: metrics({sent: 12})})])).toMatchObject([
       {kind: 'no_activity', severity: 'info', value: 12},
     ]);
-    // Never sent anything: an unused project, not a silent one
+    // Never sent anything: an unused workspace, not a silent one
     expect(buildAlerts([row()])).toEqual([]);
   });
 
@@ -98,14 +98,14 @@ describe('buildAlerts', () => {
     expect(buildAlerts(rows, {compareVolume: false})).toEqual([]);
   });
 
-  it('orders alerts by severity, then project name', () => {
+  it('orders alerts by severity, then workspace name', () => {
     const alerts = buildAlerts([
       row({id: 'a', name: 'Zeta', previous: metrics({sent: 3})}),
       row({id: 'b', name: 'Beta', current: metrics({sent: 5, failed: 1})}),
       row({id: 'c', name: 'Alpha', disabled: true}),
       row({id: 'd', name: 'Alpha 2', current: metrics({sent: 1, failed: 2})}),
     ]);
-    expect(alerts.map(a => `${a.severity}:${a.projectName}`)).toEqual([
+    expect(alerts.map(a => `${a.severity}:${a.workspaceName}`)).toEqual([
       'critical:Alpha',
       'warning:Alpha 2',
       'warning:Beta',
@@ -142,18 +142,18 @@ describe('GlobalAnalyticsService', () => {
   let userId: string;
   let shopId: string;
   let blogId: string;
-  let strangerProjectId: string;
+  let strangerWorkspaceId: string;
 
   async function sendEmails(
-    projectId: string,
+    workspaceId: string,
     count: number,
     state: {delivered?: boolean; bounced?: boolean; failed?: boolean; createdAt?: Date; simulated?: boolean} = {},
   ) {
-    const contact = await factories.createContact({projectId});
+    const contact = await factories.createContact({workspaceId});
     const createdAt = state.createdAt ?? recent;
     await prisma.email.createMany({
       data: Array.from({length: count}, () => ({
-        projectId,
+        workspaceId,
         contactId: contact.id,
         subject: 'Order confirmed',
         body: '<p>Thanks</p>',
@@ -179,56 +179,56 @@ describe('GlobalAnalyticsService', () => {
   });
 
   beforeEach(async () => {
-    const {user, project} = await factories.createUserWithProject({}, {name: 'Shop'});
+    const {user, workspace} = await factories.createUserWithWorkspace({}, {name: 'Shop'});
     userId = user.id;
-    shopId = project.id;
+    shopId = workspace.id;
 
-    const blog = await factories.createProject({name: 'Blog'});
+    const blog = await factories.createWorkspace({name: 'Blog'});
     blogId = blog.id;
-    await prisma.membership.create({data: {userId, projectId: blogId, role: 'MEMBER'}});
+    await prisma.membership.create({data: {userId, workspaceId: blogId, role: 'MEMBER'}});
 
-    const {project: stranger} = await factories.createUserWithProject({}, {name: 'Someone else'});
-    strangerProjectId = stranger.id;
+    const {workspace: stranger} = await factories.createUserWithWorkspace({}, {name: 'Someone else'});
+    strangerWorkspaceId = stranger.id;
 
     await sendEmails(shopId, 90, {delivered: true});
     await sendEmails(shopId, 10, {bounced: true});
     await sendEmails(blogId, 9, {delivered: true});
     await sendEmails(blogId, 1, {bounced: true});
     await sendEmails(blogId, 2, {failed: true});
-    await sendEmails(strangerProjectId, 50, {delivered: true});
+    await sendEmails(strangerWorkspaceId, 50, {delivered: true});
   });
 
-  it('sums counts across the user’s projects and derives rates from the totals', async () => {
+  it('sums counts across the user’s workspaces and derives rates from the totals', async () => {
     const overview = await GlobalAnalyticsService.getOverview(query());
 
     expect(overview.current.sent).toBe(110);
     expect(overview.current.delivered).toBe(99);
     expect(overview.current.bounced).toBe(11);
     expect(overview.current.failed).toBe(2);
-    // 11 / 110, not the 10% average of two projects at 10% each
+    // 11 / 110, not the 10% average of two workspaces at 10% each
     expect(overview.current.bounceRate).toBe(10);
     expect(overview.current.deliveryRate).toBe(90);
   });
 
-  it('returns one row per project the user is a member of, and nothing else', async () => {
+  it('returns one row per workspace the user is a member of, and nothing else', async () => {
     const overview = await GlobalAnalyticsService.getOverview(query());
 
-    expect(overview.projects.map(p => p.name).sort()).toEqual(['Blog', 'Shop']);
-    expect(overview.projects.find(p => p.id === strangerProjectId)).toBeUndefined();
-    expect(overview.projects.find(p => p.id === blogId)?.current).toMatchObject({sent: 10, failed: 2});
+    expect(overview.workspaces.map(p => p.name).sort()).toEqual(['Blog', 'Shop']);
+    expect(overview.workspaces.find(p => p.id === strangerWorkspaceId)).toBeUndefined();
+    expect(overview.workspaces.find(p => p.id === blogId)?.current).toMatchObject({sent: 10, failed: 2});
   });
 
-  it('ignores requested projects the user is not a member of', async () => {
-    const overview = await GlobalAnalyticsService.getOverview(query({projectIds: [blogId, strangerProjectId]}));
+  it('ignores requested workspaces the user is not a member of', async () => {
+    const overview = await GlobalAnalyticsService.getOverview(query({workspaceIds: [blogId, strangerWorkspaceId]}));
 
-    expect(overview.projects.map(p => p.id)).toEqual([blogId]);
+    expect(overview.workspaces.map(p => p.id)).toEqual([blogId]);
     expect(overview.current.sent).toBe(10);
   });
 
-  it('returns an empty overview when no requested project is accessible', async () => {
-    const overview = await GlobalAnalyticsService.getOverview(query({projectIds: [strangerProjectId]}));
+  it('returns an empty overview when no requested workspace is accessible', async () => {
+    const overview = await GlobalAnalyticsService.getOverview(query({workspaceIds: [strangerWorkspaceId]}));
 
-    expect(overview.projects).toEqual([]);
+    expect(overview.workspaces).toEqual([]);
     expect(overview.current.sent).toBe(0);
   });
 
@@ -241,33 +241,33 @@ describe('GlobalAnalyticsService', () => {
     expect(overview.previous.sent).toBe(7);
   });
 
-  it('raises alerts from the per-project figures', async () => {
+  it('raises alerts from the per-workspace figures', async () => {
     const overview = await GlobalAnalyticsService.getOverview(query());
 
     expect(overview.alerts).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({kind: 'high_bounce_rate', projectId: shopId, severity: 'critical'}),
-        expect.objectContaining({kind: 'failed_emails', projectId: blogId, value: 2}),
+        expect.objectContaining({kind: 'high_bounce_rate', workspaceId: shopId, severity: 'critical'}),
+        expect.objectContaining({kind: 'failed_emails', workspaceId: blogId, value: 2}),
       ]),
     );
   });
 
   it('reads the disabled flag fresh, even when the counts come from the cache', async () => {
     await GlobalAnalyticsService.getOverview(query());
-    await prisma.project.update({where: {id: blogId}, data: {disabled: true}});
+    await prisma.workspace.update({where: {id: blogId}, data: {disabled: true}});
 
     const overview = await GlobalAnalyticsService.getOverview(query());
-    expect(overview.projects.find(p => p.id === blogId)?.disabled).toBe(true);
+    expect(overview.workspaces.find(p => p.id === blogId)?.disabled).toBe(true);
     expect(overview.alerts).toEqual(
-      expect.arrayContaining([expect.objectContaining({kind: 'project_disabled', projectId: blogId})]),
+      expect.arrayContaining([expect.objectContaining({kind: 'workspace_disabled', workspaceId: blogId})]),
     );
   });
 
   it('counts soft bounces once per email, for emails of the period', async () => {
-    const email = await prisma.email.findFirstOrThrow({where: {projectId: shopId, bouncedAt: null}});
+    const email = await prisma.email.findFirstOrThrow({where: {workspaceId: shopId, bouncedAt: null}});
     const old = await prisma.email.create({
       data: {
-        projectId: shopId,
+        workspaceId: shopId,
         contactId: email.contactId,
         subject: 'Old',
         body: '<p>Old</p>',
@@ -278,7 +278,7 @@ describe('GlobalAnalyticsService', () => {
       },
     });
     const bounce = (emailId: string) => ({
-      projectId: shopId,
+      workspaceId: shopId,
       contactId: email.contactId,
       emailId,
       name: 'email.bounce',
@@ -291,22 +291,22 @@ describe('GlobalAnalyticsService', () => {
     expect(overview.current.softBounces).toBe(1);
   });
 
-  it('aggregates every project beyond a single batch, 201 and more', async () => {
+  it('aggregates every workspace beyond a single batch, 201 and more', async () => {
     const many = Array.from({length: 201}, (_, i) => ({
       id: `bulk-${userId}-${i}`,
       name: `Bulk ${String(i).padStart(3, '0')}`,
       public: `pk_bulk_${userId}_${i}`,
       secret: `sk_bulk_${userId}_${i}`,
     }));
-    await prisma.project.createMany({data: many});
-    await prisma.membership.createMany({data: many.map(p => ({userId, projectId: p.id, role: 'MEMBER' as const}))});
-    // The last project, in the last batch, sends mail
+    await prisma.workspace.createMany({data: many});
+    await prisma.membership.createMany({data: many.map(p => ({userId, workspaceId: p.id, role: 'MEMBER' as const}))});
+    // The last workspace, in the last batch, sends mail
     await sendEmails(many[200]!.id, 4, {delivered: true});
 
     const overview = await GlobalAnalyticsService.getOverview(query());
 
-    expect(overview.projects).toHaveLength(203);
-    expect(overview.projects.find(p => p.id === many[200]!.id)?.current.sent).toBe(4);
+    expect(overview.workspaces).toHaveLength(203);
+    expect(overview.workspaces.find(p => p.id === many[200]!.id)?.current.sent).toBe(4);
     expect(overview.current.sent).toBe(114);
 
     const series = await GlobalAnalyticsService.getTimeseries(query());
@@ -315,13 +315,13 @@ describe('GlobalAnalyticsService', () => {
 
   it('never serves one user the cached result of another', async () => {
     const shopOnly = await factories.createUser();
-    await prisma.membership.create({data: {userId: shopOnly.id, projectId: shopId, role: 'MEMBER'}});
+    await prisma.membership.create({data: {userId: shopOnly.id, workspaceId: shopId, role: 'MEMBER'}});
 
-    // Warm the cache for the owner of both projects first
+    // Warm the cache for the owner of both workspaces first
     expect((await GlobalAnalyticsService.getOverview(query())).current.sent).toBe(110);
 
     const overview = await GlobalAnalyticsService.getOverview(query({userId: shopOnly.id}));
-    expect(overview.projects.map(p => p.id)).toEqual([shopId]);
+    expect(overview.workspaces.map(p => p.id)).toEqual([shopId]);
     expect(overview.current.sent).toBe(100);
   });
 
@@ -340,7 +340,7 @@ describe('GlobalAnalyticsService', () => {
     }
   });
 
-  it('draws a timeseries summed across projects', async () => {
+  it('draws a timeseries summed across workspaces', async () => {
     const series = await GlobalAnalyticsService.getTimeseries(query());
 
     expect(series.granularity).toBe('day');

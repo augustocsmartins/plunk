@@ -67,7 +67,7 @@ import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 import {NextSeo} from 'next-seo';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
 
 interface CampaignStats {
@@ -175,9 +175,9 @@ const FAILURE_EXPLANATIONS: {match: RegExp; label: string; detail: string}[] = [
     detail: t('SES refused these emails because they were sent faster than your account allows per second.'),
   },
   {
-    match: /^project is disabled$/i,
-    label: t('Project disabled'),
-    detail: t('The project was disabled while this campaign was sending, so the remaining emails were not sent.'),
+    match: /^workspace is disabled$/i,
+    label: t('Workspace disabled'),
+    detail: t('The workspace was disabled while this campaign was sending, so the remaining emails were not sent.'),
   },
 ];
 
@@ -189,7 +189,7 @@ function explainFailure(error: string): {label: string; detail?: string} {
 export default function CampaignDetailsPage() {
   const router = useRouter();
   const {id} = router.query;
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
 
   // Set when a cancel comes back still CANCELLED but with its revert queued: the
   // unsent emails are being cleared in the background and the campaign becomes a draft
@@ -244,9 +244,9 @@ export default function CampaignDetailsPage() {
     revalidateOnFocus: false,
   });
 
-  // Fetch project members for test email
-  const {data: projectMembers} = useSWR<{data: Array<{userId: string; email: string; role: string}>}>(
-    id && campaign?.data.projectId ? `/projects/${campaign.data.projectId}/members` : null,
+  // Fetch workspace members for test email
+  const {data: workspaceMembers} = useSWR<{data: Array<{userId: string; email: string; role: string}>}>(
+    id && campaign?.data.workspaceId ? `/workspaces/${campaign.data.workspaceId}/members` : null,
     {revalidateOnFocus: false},
   );
 
@@ -369,7 +369,7 @@ export default function CampaignDetailsPage() {
 
   const handleSendTestEmail = async () => {
     if (!testEmailAddress) {
-      toast.error(t('Please select a project member'));
+      toast.error(t('Please select a workspace member'));
       return;
     }
 
@@ -895,7 +895,7 @@ export default function CampaignDetailsPage() {
                 onFromChange={value => setEditedCampaign({...editedCampaign, from: value})}
                 onFromNameChange={value => setEditedCampaign({...editedCampaign, fromName: value})}
                 onReplyToChange={value => setEditedCampaign({...editedCampaign, replyTo: value})}
-                fromNamePlaceholder={activeProject?.name || t('Your Company')}
+                fromNamePlaceholder={activeWorkspace?.name || t('Your Company')}
               />
 
               <div className="space-y-2">
@@ -958,7 +958,7 @@ export default function CampaignDetailsPage() {
                     <SelectValue placeholder={t('Choose a teammate')} />
                   </SelectTrigger>
                   <SelectContent>
-                    {projectMembers?.data.map(member => (
+                    {workspaceMembers?.data.map(member => (
                       <SelectItem key={member.userId} value={member.email}>
                         {member.email}
                       </SelectItem>
@@ -1477,7 +1477,7 @@ export default function CampaignDetailsPage() {
                   <span className="font-medium tabular-nums text-neutral-900">{lostContacts.toLocaleString()}</span>{' '}
                   {lostContacts === 1 ? t('contact') : t('contacts')} {t('bounced, reported spam, or unsubscribed and no longer')}
                   {' '}
-                  {lostContacts === 1 ? t('receives') : t('receive')} {t('marketing from this project.')}
+                  {lostContacts === 1 ? t('receives') : t('receive')} {t('marketing from this workspace.')}
                 </p>
               )}
             </CardContent>

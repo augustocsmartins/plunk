@@ -3,7 +3,6 @@ import {Prisma, WorkflowExecutionStatus} from '@plunk/db';
 import {formatDuration, WorkflowStepConfigSchemas} from '@plunk/shared';
 import type {
   PaginatedResponse,
-  WorkflowExecutionWithDetails,
   WorkflowThrottle,
   WorkflowThrottleOptions,
   WorkflowWithDetails,
@@ -20,6 +19,7 @@ import {EventService} from './EventService.js';
 import {NtfyService} from './NtfyService.js';
 import {WorkflowEntryService} from './WorkflowEntryService.js';
 import {WorkflowExecutionService} from './WorkflowExecutionService.js';
+import {WorkflowVersionService} from './WorkflowVersionService.js';
 
 export class WorkflowService {
   private static validateStepConfig(type: WorkflowStep['type'], config: Prisma.JsonValue): void {
@@ -34,13 +34,13 @@ export class WorkflowService {
     }
   }
 
-  private static async validateStepTemplate(projectId: string, templateId?: string | null): Promise<void> {
+  private static async validateStepTemplate(workspaceId: string, templateId?: string | null): Promise<void> {
     if (templateId === undefined || templateId === null) {
       return;
     }
 
     const template = await prisma.template.findFirst({
-      where: {id: templateId, projectId},
+      where: {id: templateId, workspaceId},
       select: {id: true},
     });
 
@@ -50,10 +50,10 @@ export class WorkflowService {
   }
 
   /**
-   * Get all workflows for a project with pagination
+   * Get all workflows for a workspace with pagination
    */
   public static async list(
-    projectId: string,
+    workspaceId: string,
     page = 1,
     pageSize = 20,
     search?: string,
@@ -63,9 +63,9 @@ export class WorkflowService {
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.WorkflowWhereInput = {
-      projectId,
+      workspaceId,
       // Status facet (Active / Disabled). Undefined = no filter; the
-      // `@@index([projectId, enabled])` covers this predicate.
+      // `@@index([workspaceId, enabled])` covers this predicate.
       ...(enabled !== undefined ? {enabled} : {}),
       ...(search
         ? {
@@ -77,24 +77,40 @@ export class WorkflowService {
         : {}),
     };
 
-    // The `steps` column sorts by the related step count, which Prisma expresses
-    // as `orderBy: {steps: {_count}}` rather than a scalar field. Every other
-    // sortable field (name/createdAt/updatedAt) maps straight onto the scalar.
-    const orderBy: Prisma.WorkflowOrderByWithRelationInput =
-      sort.field === 'steps'
-        ? {steps: {_count: sort.direction}}
-        : ({[sort.field]: sort.direction} as Prisma.WorkflowOrderByWithRelationInput);
+    // The `steps` column sorts by the count of editable steps. Prisma cannot filter a
+    // relation count in orderBy, and the published copies of an Instagram workflow must
+    // not weigh in, so that sort reads its page of ids from SQL. Every other sortable
+    // field (name/createdAt/updatedAt) maps straight onto the scalar.
+    let pageIds: string[] | null = null;
+    if (sort.field === 'steps') {
+      const direction = sort.direction === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+      const rows = await prisma.$queryRaw<Array<{id: string}>>`
+        SELECT w."id" FROM "workflows" w
+        WHERE w."workspaceId" = ${workspaceId}
+          ${enabled !== undefined ? Prisma.sql`AND w."enabled" = ${enabled}` : Prisma.empty}
+          ${
+            search
+              ? Prisma.sql`AND (w."name" ILIKE ${`%${search}%`} OR w."description" ILIKE ${`%${search}%`})`
+              : Prisma.empty
+          }
+        ORDER BY (
+          SELECT count(*) FROM "workflow_steps" s WHERE s."workflowId" = w."id" AND s."workflowVersionId" IS NULL
+        ) ${direction}, w."id"
+        LIMIT ${pageSize} OFFSET ${skip}`;
+      pageIds = rows.map(row => row.id);
+    }
 
-    const [workflows, total] = await Promise.all([
+    const orderBy: Prisma.WorkflowOrderByWithRelationInput | undefined =
+      pageIds === null ? ({[sort.field]: sort.direction} as Prisma.WorkflowOrderByWithRelationInput) : undefined;
+
+    const [found, total] = await Promise.all([
       prisma.workflow.findMany({
-        where,
-        skip,
-        take: pageSize,
-        orderBy,
+        where: pageIds === null ? where : {...where, id: {in: pageIds}},
+        ...(pageIds === null ? {skip, take: pageSize, orderBy} : {}),
         include: {
           _count: {
             select: {
-              steps: true,
+              steps: {where: {workflowVersionId: null}},
               executions: true,
             },
           },
@@ -102,6 +118,8 @@ export class WorkflowService {
       }),
       prisma.workflow.count({where}),
     ]);
+
+    const workflows = pageIds === null ? found : pageIds.flatMap(id => found.filter(workflow => workflow.id === id));
 
     return {
       data: workflows as Workflow[],
@@ -115,14 +133,16 @@ export class WorkflowService {
   /**
    * Get a single workflow by ID with all steps and transitions
    */
-  public static async get(projectId: string, workflowId: string): Promise<WorkflowWithDetails> {
+  public static async get(workspaceId: string, workflowId: string): Promise<WorkflowWithDetails> {
     const workflow = await prisma.workflow.findFirst({
       where: {
         id: workflowId,
-        projectId,
+        workspaceId,
       },
       include: {
         steps: {
+          // Published copies belong to a version and never show in the editor
+          where: {workflowVersionId: null},
           include: {
             template: {
               select: {
@@ -190,7 +210,7 @@ export class WorkflowService {
    * Create a new workflow
    */
   public static async create(
-    projectId: string,
+    workspaceId: string,
     data: {
       name: string;
       description?: string;
@@ -209,7 +229,7 @@ export class WorkflowService {
     const workflow = await prisma.$transaction(async tx => {
       const newWorkflow = await tx.workflow.create({
         data: {
-          projectId,
+          workspaceId,
           name: data.name,
           description: data.description,
           triggerType: 'EVENT',
@@ -233,18 +253,18 @@ export class WorkflowService {
     });
 
     if (workflow.enabled) {
-      await EventService.invalidateWorkflowCache(projectId);
+      await EventService.invalidateWorkflowCache(workspaceId);
     }
 
-    // Get project name for notification
-    const project = await prisma.project.findUnique({
-      where: {id: projectId},
+    // Get workspace name for notification
+    const workspace = await prisma.workspace.findUnique({
+      where: {id: workspaceId},
       select: {name: true},
     });
 
-    if (project) {
+    if (workspace) {
       // Send notification about workflow creation
-      await NtfyService.notifyWorkflowCreated(workflow.name, project.name, projectId);
+      await NtfyService.notifyWorkflowCreated(workflow.name, workspace.name, workspaceId);
     }
 
     return workflow;
@@ -254,7 +274,7 @@ export class WorkflowService {
    * Update a workflow
    */
   public static async update(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     data: {
       name?: string;
@@ -266,15 +286,22 @@ export class WorkflowService {
       throttle?: WorkflowThrottleOptions | null;
     },
   ): Promise<Workflow> {
-    // Verify workflow exists and belongs to project
-    const workflow = await this.get(projectId, workflowId);
+    // Verify workflow exists and belongs to workspace
+    const workflow = await this.get(workspaceId, workflowId);
     const entry =
       data.allowReentry !== undefined || data.throttle !== undefined
         ? this.entryRules(workflow.allowReentry, data.allowReentry, data.throttle)
         : undefined;
 
-    // Check if workflow is enabled and has active executions
-    if (workflow.enabled) {
+    WorkflowVersionService.assertTriggerChange(workflow, data);
+
+    if (data.enabled === true && workflow.triggerType === 'INSTAGRAM' && !workflow.publishedVersionId) {
+      throw new BadRequest('Publish the workflow before enabling it');
+    }
+
+    // Check if workflow is enabled and has active executions. Instagram executions stay on the
+    // version they started on, so editing the draft cannot affect them.
+    if (workflow.enabled && workflow.triggerType !== 'INSTAGRAM') {
       const activeExecutions = await this.hasActiveExecutions(workflowId);
 
       if (activeExecutions > 0) {
@@ -309,7 +336,7 @@ export class WorkflowService {
         where: {id: workflowId},
         data: updateData,
         include: {
-          project: {
+          workspace: {
             select: {name: true},
           },
         },
@@ -325,6 +352,7 @@ export class WorkflowService {
           const triggerStep = await tx.workflowStep.findFirst({
             where: {
               workflowId: workflowId,
+              workflowVersionId: null,
               type: 'TRIGGER',
             },
           });
@@ -347,20 +375,20 @@ export class WorkflowService {
 
     // Invalidate workflow cache if enabled status changed or workflow is enabled
     if (data.enabled !== undefined || updated.enabled) {
-      await EventService.invalidateWorkflowCache(projectId);
+      await EventService.invalidateWorkflowCache(workspaceId);
     }
 
     // Also invalidate cache if triggerConfig changed on an enabled workflow
     if (data.triggerConfig !== undefined && updated.enabled) {
-      await EventService.invalidateWorkflowCache(projectId);
+      await EventService.invalidateWorkflowCache(workspaceId);
     }
 
     // Send notification if enabled status changed
     if (data.enabled !== undefined && data.enabled !== workflow.enabled) {
       if (data.enabled) {
-        await NtfyService.notifyWorkflowEnabled(updated.name, updated.project.name, projectId);
+        await NtfyService.notifyWorkflowEnabled(updated.name, updated.workspace.name, workspaceId);
       } else {
-        await NtfyService.notifyWorkflowDisabled(updated.name, updated.project.name, projectId);
+        await NtfyService.notifyWorkflowDisabled(updated.name, updated.workspace.name, workspaceId);
       }
     }
 
@@ -370,12 +398,12 @@ export class WorkflowService {
   /**
    * Delete a workflow
    */
-  public static async delete(projectId: string, workflowId: string): Promise<void> {
-    // Verify workflow exists and belongs to project - get with project name
+  public static async delete(workspaceId: string, workflowId: string): Promise<void> {
+    // Verify workflow exists and belongs to workspace - get with workspace name
     const workflow = await prisma.workflow.findUnique({
-      where: {id: workflowId, projectId},
+      where: {id: workflowId, workspaceId},
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -401,11 +429,11 @@ export class WorkflowService {
 
     // Invalidate workflow cache if workflow was enabled
     if (workflow.enabled) {
-      await EventService.invalidateWorkflowCache(projectId);
+      await EventService.invalidateWorkflowCache(workspaceId);
     }
 
     // Send notification about workflow deletion
-    await NtfyService.notifyWorkflowDeleted(workflow.name, workflow.project.name, projectId);
+    await NtfyService.notifyWorkflowDeleted(workflow.name, workflow.workspace.name, workspaceId);
   }
 
   /**
@@ -415,14 +443,14 @@ export class WorkflowService {
    * operations (e.g. enable / disable) can stack on the same operation. For now
    * the only supported mode is `delete: true` (bulk delete).
    *
-   * Atomicity: every selected workflow must belong to the requesting project AND
+   * Atomicity: every selected workflow must belong to the requesting workspace AND
    * none of them may currently have active executions. Both checks plus the
    * `deleteMany` are folded into a single Prisma transaction, so a partial bulk
    * delete is impossible — either every selected workflow is removed, or the
    * whole operation rolls back.
    *
    * Guards mirror the single-workflow `delete()` above:
-   * - 404 if any id is missing from this project (foreign / cross-project id).
+   * - 404 if any id is missing from this workspace (foreign / cross-workspace id).
    * - 409 if any selected workflow has active (RUNNING / WAITING) executions.
    *
    * Deleting a workflow cascades its steps, transitions and executions exactly
@@ -431,7 +459,7 @@ export class WorkflowService {
    * workflow was enabled, matching the single-delete side effect.
    */
   public static async bulkUpdate(
-    projectId: string,
+    workspaceId: string,
     options: {ids: string[]; delete?: boolean},
   ): Promise<{deleted?: number; updated?: number}> {
     const {ids, delete: shouldDelete} = options;
@@ -446,15 +474,15 @@ export class WorkflowService {
 
     if (shouldDelete) {
       const {deleted, hadEnabled} = await prisma.$transaction(async tx => {
-        // 1. Ownership / project-scope check. Cross-project leaks are the main
+        // 1. Ownership / workspace-scope check. Cross-workspace leaks are the main
         //    thing this endpoint must defend against.
         const owned = await tx.workflow.findMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
           select: {id: true, enabled: true},
         });
 
         if (owned.length !== uniqueIds.length) {
-          throw new HttpException(404, 'One or more workflows not found in this project');
+          throw new HttpException(404, 'One or more workflows not found in this workspace');
         }
 
         // 2. Reject the whole bulk delete if ANY selected workflow has active
@@ -477,7 +505,7 @@ export class WorkflowService {
         }
 
         const result = await tx.workflow.deleteMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
         });
 
         return {deleted: result.count, hadEnabled: owned.some(w => w.enabled)};
@@ -485,7 +513,7 @@ export class WorkflowService {
 
       // Invalidate workflow cache if any deleted workflow was enabled.
       if (hadEnabled) {
-        await EventService.invalidateWorkflowCache(projectId);
+        await EventService.invalidateWorkflowCache(workspaceId);
       }
 
       return {deleted};
@@ -501,17 +529,17 @@ export class WorkflowService {
    * The duplicate always starts disabled to prevent accidental triggering.
    * Runtime execution state is intentionally not copied.
    */
-  public static async duplicate(projectId: string, workflowId: string): Promise<Workflow> {
-    const source = await this.get(projectId, workflowId);
+  public static async duplicate(workspaceId: string, workflowId: string): Promise<Workflow> {
+    const source = await this.get(workspaceId, workflowId);
 
     const transitions = await prisma.workflowTransition.findMany({
-      where: {fromStep: {workflowId}},
+      where: {fromStep: {workflowId, workflowVersionId: null}},
     });
 
     return prisma.$transaction(async tx => {
       const newWorkflow = await tx.workflow.create({
         data: {
-          projectId,
+          workspaceId,
           name: `${source.name} (Copy)`,
           description: source.description,
           triggerType: source.triggerType,
@@ -568,7 +596,7 @@ export class WorkflowService {
    * Add a step to a workflow
    */
   public static async addStep(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     data: {
       type: WorkflowStep['type'];
@@ -579,8 +607,10 @@ export class WorkflowService {
       autoConnect?: boolean; // If true, automatically connect from the last step
     },
   ): Promise<WorkflowStep> {
-    // Verify workflow exists and belongs to project
-    const workflow = await this.get(projectId, workflowId);
+    // Verify workflow exists and belongs to workspace
+    const workflow = await this.get(workspaceId, workflowId);
+
+    WorkflowVersionService.assertStepType(workflow, data.type);
 
     // Prevent adding duplicate TRIGGER steps
     if (data.type === 'TRIGGER') {
@@ -590,7 +620,7 @@ export class WorkflowService {
       }
     }
 
-    await this.validateStepTemplate(projectId, data.templateId);
+    await this.validateStepTemplate(workspaceId, data.templateId);
 
     this.validateStepConfig(data.type, data.config);
 
@@ -638,7 +668,7 @@ export class WorkflowService {
    * Update a workflow step
    */
   public static async updateStep(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     stepId: string,
     data: {
@@ -648,20 +678,20 @@ export class WorkflowService {
       templateId?: string | null;
     },
   ): Promise<WorkflowStep> {
-    // First verify workflow belongs to project
-    const workflow = await this.get(projectId, workflowId);
+    // First verify workflow belongs to workspace
+    const workflow = await this.get(workspaceId, workflowId);
 
     // Then verify step exists and belongs to workflow
     const step = await prisma.workflowStep.findUnique({
       where: {id: stepId},
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
-    // Check if workflow is enabled and has active executions
-    if (workflow.enabled) {
+    // Check if workflow is enabled and has active executions (not Instagram ones: they run on a version)
+    if (workflow.enabled && workflow.triggerType !== 'INSTAGRAM') {
       const activeExecutions = await this.hasActiveExecutions(workflowId);
 
       if (activeExecutions > 0) {
@@ -679,7 +709,7 @@ export class WorkflowService {
       }
     }
 
-    await this.validateStepTemplate(projectId, data.templateId);
+    await this.validateStepTemplate(workspaceId, data.templateId);
 
     const updateData: Prisma.WorkflowStepUpdateInput = {};
 
@@ -706,8 +736,8 @@ export class WorkflowService {
   /**
    * Delete a workflow step
    */
-  public static async deleteStep(projectId: string, workflowId: string, stepId: string): Promise<void> {
-    const workflow = await this.get(projectId, workflowId);
+  public static async deleteStep(workspaceId: string, workflowId: string, stepId: string): Promise<void> {
+    const workflow = await this.get(workspaceId, workflowId);
 
     const step = await prisma.workflowStep.findUnique({
       where: {id: stepId},
@@ -716,7 +746,7 @@ export class WorkflowService {
       },
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
@@ -748,7 +778,7 @@ export class WorkflowService {
 
       // Also check downstream steps for active executions
       const allSteps = await prisma.workflowStep.findMany({
-        where: {workflowId},
+        where: {workflowId, workflowVersionId: null},
         include: {outgoingTransitions: true},
       });
 
@@ -801,7 +831,7 @@ export class WorkflowService {
     // Find all downstream steps that need to be deleted (cascade)
     // First, get all steps and transitions for this workflow to build a graph
     const allSteps = await prisma.workflowStep.findMany({
-      where: {workflowId},
+      where: {workflowId, workflowVersionId: null},
       include: {outgoingTransitions: true},
     });
 
@@ -843,8 +873,8 @@ export class WorkflowService {
    * Splice a step out of the flow: re-wire its parent(s) directly to its child,
    * then delete only the step itself. Not allowed for CONDITION or TRIGGER steps.
    */
-  public static async spliceStep(projectId: string, workflowId: string, stepId: string): Promise<void> {
-    await this.get(projectId, workflowId);
+  public static async spliceStep(workspaceId: string, workflowId: string, stepId: string): Promise<void> {
+    await this.get(workspaceId, workflowId);
 
     const step = await prisma.workflowStep.findUnique({
       where: {id: stepId},
@@ -854,7 +884,7 @@ export class WorkflowService {
       },
     });
 
-    if (step?.workflowId !== workflowId) {
+    if (step?.workflowId !== workflowId || step.workflowVersionId !== null) {
       throw new HttpException(404, 'Workflow step not found');
     }
 
@@ -918,7 +948,7 @@ export class WorkflowService {
    * included, since it looks up its next step when the delay ends.
    */
   public static async insertStepOnTransition(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     transitionId: string,
     data: {
@@ -929,12 +959,14 @@ export class WorkflowService {
       templateId?: string;
     },
   ): Promise<WorkflowStep> {
-    await this.get(projectId, workflowId);
+    const workflow = await this.get(workspaceId, workflowId);
+
+    WorkflowVersionService.assertStepType(workflow, data.type);
 
     const transition = await prisma.workflowTransition.findFirst({
       where: {
         id: transitionId,
-        fromStep: {workflowId, workflow: {projectId}},
+        fromStep: {workflowId, workflowVersionId: null, workflow: {workspaceId}},
       },
     });
 
@@ -956,7 +988,7 @@ export class WorkflowService {
       );
     }
 
-    await this.validateStepTemplate(projectId, data.templateId);
+    await this.validateStepTemplate(workspaceId, data.templateId);
 
     this.validateStepConfig(data.type, data.config);
 
@@ -1004,7 +1036,7 @@ export class WorkflowService {
     }
 
     const allSteps = await prisma.workflowStep.findMany({
-      where: {workflowId},
+      where: {workflowId, workflowVersionId: null},
       select: {id: true, outgoingTransitions: {select: {toStepId: true}}},
     });
 
@@ -1034,7 +1066,7 @@ export class WorkflowService {
    * Create a transition between two steps
    */
   public static async createTransition(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     data: {
       fromStepId: string;
@@ -1052,7 +1084,8 @@ export class WorkflowService {
       where: {
         id: {in: [data.fromStepId, data.toStepId]},
         workflowId,
-        workflow: {projectId},
+        workflowVersionId: null,
+        workflow: {workspaceId},
       },
     });
 
@@ -1128,9 +1161,9 @@ export class WorkflowService {
   /**
    * Delete a transition
    */
-  public static async deleteTransition(projectId: string, workflowId: string, transitionId: string): Promise<void> {
+  public static async deleteTransition(workspaceId: string, workflowId: string, transitionId: string): Promise<void> {
     // Get workflow to check if it's enabled
-    const workflow = await this.get(projectId, workflowId);
+    const workflow = await this.get(workspaceId, workflowId);
 
     // Verify transition exists and belongs to workflow
     const transition = await prisma.workflowTransition.findFirst({
@@ -1138,7 +1171,8 @@ export class WorkflowService {
         id: transitionId,
         fromStep: {
           workflowId,
-          workflow: {projectId},
+          workflowVersionId: null,
+          workflow: {workspaceId},
         },
       },
       include: {
@@ -1155,7 +1189,7 @@ export class WorkflowService {
     if (workflow.enabled) {
       // Get all steps that would become orphaned by removing this transition
       const allSteps = await prisma.workflowStep.findMany({
-        where: {workflowId},
+        where: {workflowId, workflowVersionId: null},
         include: {outgoingTransitions: true, incomingTransitions: true},
       });
 
@@ -1214,23 +1248,27 @@ export class WorkflowService {
    * Start a workflow execution for a contact
    */
   public static async startExecution(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     contactId: string,
     context?: Prisma.JsonValue,
   ): Promise<WorkflowExecution> {
-    // Verify workflow exists, is enabled, and belongs to project
-    const workflow = await this.get(projectId, workflowId);
+    // Verify workflow exists, is enabled, and belongs to workspace
+    const workflow = await this.get(workspaceId, workflowId);
 
     if (!workflow.enabled) {
       throw new HttpException(400, 'Workflow is not enabled');
     }
 
-    // Verify contact belongs to project
+    if (workflow.triggerType === 'INSTAGRAM') {
+      throw new BadRequest('Instagram workflows start from Instagram events, not from a contact');
+    }
+
+    // Verify contact belongs to workspace
     const contact = await prisma.contact.findFirst({
       where: {
         id: contactId,
-        projectId,
+        workspaceId,
       },
     });
 
@@ -1271,29 +1309,33 @@ export class WorkflowService {
    * Get workflow executions with filtering
    */
   public static async listExecutions(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     page = 1,
     pageSize = 20,
     status?: WorkflowExecutionStatus,
+    version?: number,
   ) {
-    // Verify workflow belongs to project
-    await this.get(projectId, workflowId);
+    // Verify workflow belongs to workspace
+    const workflow = await this.get(workspaceId, workflowId);
+    const instagram = workflow.triggerType === 'INSTAGRAM';
 
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.WorkflowExecutionWhereInput = {
       workflowId,
       ...(status ? {status} : {}),
+      ...(instagram && version ? {workflowVersion: {number: version}} : {}),
     };
 
-    const [executions, total] = await Promise.all([
+    const [executions, total, versions] = await Promise.all([
       prisma.workflowExecution.findMany({
         where,
         skip,
         take: pageSize,
         orderBy: {startedAt: 'desc'},
         include: {
+          ...(instagram ? {workflowVersion: {select: {number: true}}, socialAccount: {select: {username: true}}} : {}),
           contact: {
             select: {
               id: true,
@@ -1310,6 +1352,7 @@ export class WorkflowService {
         },
       }),
       prisma.workflowExecution.count({where}),
+      instagram ? prisma.workflowVersion.findMany({where: {workflowId}, select: {number: true}, orderBy: {number: 'desc'}}) : undefined,
     ]);
 
     return {
@@ -1318,6 +1361,7 @@ export class WorkflowService {
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),
+      ...(versions ? {versions: versions.map(item => item.number)} : {}),
     };
   }
 
@@ -1325,15 +1369,15 @@ export class WorkflowService {
    * Get a single execution with details
    */
   public static async getExecution(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     executionId: string,
-  ): Promise<WorkflowExecutionWithDetails> {
+  ) {
     const execution = await prisma.workflowExecution.findFirst({
       where: {
         id: executionId,
         workflowId,
-        workflow: {projectId},
+        workflow: {workspaceId},
       },
       include: {
         workflow: true,
@@ -1363,19 +1407,30 @@ export class WorkflowService {
       throw new HttpException(404, 'Workflow execution not found');
     }
 
-    return execution;
+    if (!execution.workflowVersionId) return execution;
+    const [version, socialAccount, sends] = await Promise.all([
+      prisma.workflowVersion.findUnique({where: {id: execution.workflowVersionId}, select: {
+        number: true,
+        steps: {include: {outgoingTransitions: true, incomingTransitions: true}, orderBy: {createdAt: 'asc'}},
+      }}),
+      execution.socialAccountId ? prisma.socialAccount.findUnique({where: {id: execution.socialAccountId}, select: {username: true}}) : null,
+      prisma.instagramSendOperation.findMany({where: {workflowExecutionId: execution.id, workspaceId}, select: {
+        id: true, status: true, reason: true,
+      }}),
+    ]);
+    return {...execution, version, socialAccount, sends};
   }
 
   /**
    * Cancel a workflow execution
    */
   public static async cancelExecution(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     executionId: string,
   ): Promise<WorkflowExecution> {
     // Verify execution exists
-    await this.getExecution(projectId, workflowId, executionId);
+    await this.getExecution(workspaceId, workflowId, executionId);
 
     return prisma.workflowExecution.update({
       where: {id: executionId},
@@ -1390,9 +1445,9 @@ export class WorkflowService {
   /**
    * Cancel all active executions for a workflow
    */
-  public static async cancelAllExecutions(projectId: string, workflowId: string): Promise<{cancelled: number}> {
-    // Verify workflow exists and belongs to project
-    await this.get(projectId, workflowId);
+  public static async cancelAllExecutions(workspaceId: string, workflowId: string): Promise<{cancelled: number}> {
+    // Verify workflow exists and belongs to workspace
+    await this.get(workspaceId, workflowId);
 
     // Cancel all running and waiting executions
     const result = await prisma.workflowExecution.updateMany({
@@ -1415,9 +1470,9 @@ export class WorkflowService {
   /**
    * Get all available fields for workflow conditions (contact fields + event fields)
    */
-  public static async getAvailableFields(projectId: string, eventName?: string) {
+  public static async getAvailableFields(workspaceId: string, eventName?: string) {
     // Get contact fields with types (standard + custom data fields)
-    const {fields: contactFieldsWithTypes} = await ContactFieldService.list(projectId);
+    const {fields: contactFieldsWithTypes} = await ContactFieldService.list(workspaceId);
 
     // Build typed field list with 'contact.' prefix
     const contactFields = contactFieldsWithTypes.map(f => ({
@@ -1428,7 +1483,7 @@ export class WorkflowService {
 
     // Get event fields by analyzing actual event data
     // Event fields are treated as dynamic (unknown type at runtime)
-    const eventFieldNames = await EventService.getAvailableEventFields(projectId, eventName);
+    const eventFieldNames = await EventService.getAvailableEventFields(workspaceId, eventName);
     const eventFields = eventFieldNames.map(field => ({
       field,
       type: 'string' as const, // Event fields default to string, can contain any JSON value

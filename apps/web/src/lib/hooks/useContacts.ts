@@ -44,7 +44,7 @@ export function useContacts(options: UseContactsOptions = {}) {
  * Backed by `GET /segments/:id/contacts`, which resolves both STATIC
  * (via SegmentMembership) and DYNAMIC (via condition) segments. Used by the
  * email editor to scope the "Preview as" dropdown to the campaign's selected
- * audience instead of every contact in the project.
+ * audience instead of every contact in the workspace.
  *
  * When `segmentId` is undefined/empty the SWR key is null, so no request is
  * made and an empty list is returned (callers fall back to all contacts).
@@ -75,7 +75,7 @@ export function useContactFields() {
     revalidateOnFocus: false,
     // Cache fields for longer since they don't change often
     dedupingInterval: 60000, // 1 minute
-    // A project that was never scanned only lists the fields written since; poll until the
+    // A workspace that was never scanned only lists the fields written since; poll until the
     // background scan has filled in the rest.
     refreshInterval: latest => (latest?.pending ? 3000 : 0),
   });

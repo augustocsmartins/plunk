@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Dad-danysgrifio",
-      "description": "Wyt ti am roi'r gorau i dderbyn negeseuon e-bost gan {projectName} i gyfeiriad {email}?",
+      "description": "Wyt ti am roi'r gorau i dderbyn negeseuon e-bost gan {workspaceName} i gyfeiriad {email}?",
       "button": "Dad-danysgrifio",
       "buttonLoading": "Yn dad-danysgrifio...",
       "managePreferences": "Rheoli dewisiadau yn lle",
       "successTitle": "Rwyt ti wedi dad-danysgrifio",
-      "successDescription": "Ni fydd {email} yn derbyn rhagor o negeseuon e-bost gan {projectName}.",
+      "successDescription": "Ni fydd {email} yn derbyn rhagor o negeseuon e-bost gan {workspaceName}.",
       "changedMind": "Wedi newid dy feddwl?",
       "subscribeAgain": "Tanysgrifio eto"
     },
     "subscribe": {
       "title": "Tanysgrifio i gael diweddariadau",
-      "description": "Wyt ti am dderbyn negeseuon e-bost gan {projectName} i gyfeiriad {email}?",
+      "description": "Wyt ti am dderbyn negeseuon e-bost gan {workspaceName} i gyfeiriad {email}?",
       "button": "Tanysgrifio",
       "buttonLoading": "Yn tanysgrifio...",
       "successTitle": "Rwyt ti wedi tanysgrifio!",
-      "successDescription": "Bydd {email} yn derbyn negeseuon e-bost gan {projectName} o hyn ymlaen."
+      "successDescription": "Bydd {email} yn derbyn negeseuon e-bost gan {workspaceName} o hyn ymlaen."
     },
     "manage": {
       "title": "Rheoli dewisiadau",
-      "description": "Rheoli'r negeseuon e-bost y mae {projectName} yn eu hanfon i {email}.",
+      "description": "Rheoli'r negeseuon e-bost y mae {workspaceName} yn eu hanfon i {email}.",
       "subscriptionLabel": "Tanysgrifiad e-bost",
       "subscribedStatus": "Rwyt ti wedi tanysgrifio i dderbyn negeseuon e-bost ar hyn o bryd",
       "unsubscribedStatus": "Nid wyt ti wedi tanysgrifio i dderbyn negeseuon e-bost ar hyn o bryd",
@@ -41,7 +41,7 @@
       "buttonLoading": "Yn rhoi'r negeseuon e-bost ar saib...",
       "cancel": "Canslo",
       "successTitle": "Mae dy negeseuon e-bost ar saib",
-      "successDescription": "Ni fydd {email} yn derbyn negeseuon e-bost gan {projectName} tan {date}. Bydd y negeseuon e-bost yn ailddechrau'n awtomatig.",
+      "successDescription": "Ni fydd {email} yn derbyn negeseuon e-bost gan {workspaceName} tan {date}. Bydd y negeseuon e-bost yn ailddechrau'n awtomatig.",
       "status": "Ar saib tan {date}",
       "resume": "Ailddechrau derbyn negeseuon e-bost rwan"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Rwyt ti wedi cael yr e-bost hwn oherwydd dy fod wedi cytuno i dderbyn negeseuon e-bost gan {projectName}. Os nad wyt ti am dderbyn negeseuon e-bost fel hyn mwyach, gelli di",
+      "unsubscribeText": "Rwyt ti wedi cael yr e-bost hwn oherwydd dy fod wedi cytuno i dderbyn negeseuon e-bost gan {workspaceName}. Os nad wyt ti am dderbyn negeseuon e-bost fel hyn mwyach, gelli di",
       "updatePreferences": "ddiweddaru dy ddewisiadau"
     }
   }

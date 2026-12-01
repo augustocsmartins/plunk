@@ -17,7 +17,7 @@ function createApp() {
   app.use(json());
   app.use(cookies());
 
-  app.post('/users/@me/projects/:id/reset', isAuthenticated, (_req, res) => {
+  app.post('/users/@me/workspaces/:id/reset', isAuthenticated, (_req, res) => {
     res.json({success: true, userId: res.locals.auth.userId});
   });
   app.get('/users/@me', isAuthenticated, (_req, res) => {
@@ -38,7 +38,7 @@ const sessionCookie = `next_token=${jwt.sign(userId)}`;
 
 function crossSiteReset(origin?: string) {
   const req = request(app)
-    .post('/users/@me/projects/project-1/reset')
+    .post('/users/@me/workspaces/workspace-1/reset')
     .set('Cookie', sessionCookie)
     .type('form')
     .send('x=1');
@@ -81,7 +81,7 @@ describe('session cookie origin check', () => {
 
   it('rejects a cross-site request before reading the cookie', async () => {
     const res = await request(app)
-      .post('/users/@me/projects/project-1/reset')
+      .post('/users/@me/workspaces/workspace-1/reset')
       .set('Origin', 'https://evil.example');
 
     expect(res.status).toBe(403);

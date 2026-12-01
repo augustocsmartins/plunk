@@ -28,12 +28,12 @@ function slugifySegmentName(name: string): string {
 
 export class SegmentService {
   /**
-   * Get all segments for a project
+   * Get all segments for a workspace
    * Uses cached member counts for performance - counts are updated via background job
    */
-  public static async list(projectId: string): Promise<Segment[]> {
+  public static async list(workspaceId: string): Promise<Segment[]> {
     return prisma.segment.findMany({
-      where: {projectId},
+      where: {workspaceId},
       orderBy: {createdAt: 'desc'},
     });
   }
@@ -42,11 +42,11 @@ export class SegmentService {
    * Get a single segment by ID
    * Uses cached member count for performance - counts are updated via background job
    */
-  public static async get(projectId: string, segmentId: string): Promise<Segment> {
+  public static async get(workspaceId: string, segmentId: string): Promise<Segment> {
     const segment = await prisma.segment.findFirst({
       where: {
         id: segmentId,
-        projectId,
+        workspaceId,
       },
     });
 
@@ -61,12 +61,12 @@ export class SegmentService {
    * Get contacts that match a segment's condition
    */
   public static async getContacts(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
     page = 1,
     pageSize = 20,
   ): Promise<PaginatedResponse<Contact>> {
-    const segment = await this.get(projectId, segmentId);
+    const segment = await this.get(workspaceId, segmentId);
     const skip = (page - 1) * pageSize;
 
     if (segment.type === 'STATIC') {
@@ -92,7 +92,7 @@ export class SegmentService {
     }
 
     const condition = fromPrismaJson<FilterCondition>(segment.condition);
-    const where = await this.buildWhereClause(projectId, condition);
+    const where = await this.buildWhereClause(workspaceId, condition);
 
     const [contacts, total] = await Promise.all([
       prisma.contact.findMany({
@@ -117,7 +117,7 @@ export class SegmentService {
    * Create a new segment
    */
   public static async create(
-    projectId: string,
+    workspaceId: string,
     data: {
       name: string;
       description?: string;
@@ -138,14 +138,14 @@ export class SegmentService {
       this.validateCondition(data.condition);
 
       // Compute initial member count
-      const where = await this.buildWhereClause(projectId, data.condition);
+      const where = await this.buildWhereClause(workspaceId, data.condition);
       memberCount = await prisma.contact.count({where});
       conditionJson = toPrismaJson(data.condition);
     }
 
     const segment = await prisma.segment.create({
       data: {
-        projectId,
+        workspaceId,
         name: data.name,
         description: data.description,
         type: segmentType,
@@ -154,14 +154,14 @@ export class SegmentService {
         memberCount,
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
     });
 
     // Notify about segment creation
-    await NtfyService.notifySegmentCreated(segment.name, segment.project.name, projectId);
+    await NtfyService.notifySegmentCreated(segment.name, segment.workspace.name, workspaceId);
 
     return segment;
   }
@@ -170,7 +170,7 @@ export class SegmentService {
    * Update a segment
    */
   public static async update(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
     data: {
       name?: string;
@@ -179,8 +179,8 @@ export class SegmentService {
       trackMembership?: boolean;
     },
   ): Promise<Segment> {
-    // First verify segment exists and belongs to project
-    const existing = await this.get(projectId, segmentId);
+    // First verify segment exists and belongs to workspace
+    const existing = await this.get(workspaceId, segmentId);
 
     const updateData: Prisma.SegmentUpdateInput = {};
 
@@ -200,7 +200,7 @@ export class SegmentService {
       updateData.condition = toPrismaJson(data.condition);
 
       // Recompute member count when condition changes
-      const where = await this.buildWhereClause(projectId, data.condition);
+      const where = await this.buildWhereClause(workspaceId, data.condition);
       updateData.memberCount = await prisma.contact.count({where});
     }
     if (data.trackMembership !== undefined) {
@@ -216,15 +216,15 @@ export class SegmentService {
   /**
    * Delete a segment
    */
-  public static async delete(projectId: string, segmentId: string): Promise<void> {
-    // First verify segment exists and belongs to project
+  public static async delete(workspaceId: string, segmentId: string): Promise<void> {
+    // First verify segment exists and belongs to workspace
     const segment = await prisma.segment.findFirst({
       where: {
         id: segmentId,
-        projectId,
+        workspaceId,
       },
       include: {
-        project: {
+        workspace: {
           select: {name: true},
         },
       },
@@ -256,15 +256,15 @@ export class SegmentService {
     });
 
     // Notify about segment deletion
-    await NtfyService.notifySegmentDeleted(segment.name, segment.project.name, projectId);
+    await NtfyService.notifySegmentDeleted(segment.name, segment.workspace.name, workspaceId);
   }
 
   /**
    * Refresh segment member count (for background jobs or manual refresh)
    * This is now the primary way to update segment counts
    */
-  public static async refreshMemberCount(projectId: string, segmentId: string): Promise<number> {
-    const segment = await this.get(projectId, segmentId);
+  public static async refreshMemberCount(workspaceId: string, segmentId: string): Promise<number> {
+    const segment = await this.get(workspaceId, segmentId);
 
     let memberCount: number;
 
@@ -272,7 +272,7 @@ export class SegmentService {
       memberCount = await prisma.segmentMembership.count({where: {segmentId, exitedAt: null}});
     } else {
       const condition = fromPrismaJson<FilterCondition>(segment.condition);
-      const where = await this.buildWhereClause(projectId, condition);
+      const where = await this.buildWhereClause(workspaceId, condition);
       memberCount = await prisma.contact.count({where});
     }
 
@@ -285,12 +285,12 @@ export class SegmentService {
   }
 
   /**
-   * Refresh member counts for all segments in a project
+   * Refresh member counts for all segments in a workspace
    * Should be called by a background job periodically
    */
-  public static async refreshAllMemberCounts(projectId: string): Promise<void> {
+  public static async refreshAllMemberCounts(workspaceId: string): Promise<void> {
     const segments = await prisma.segment.findMany({
-      where: {projectId},
+      where: {workspaceId},
       select: {id: true, type: true, condition: true},
     });
 
@@ -310,7 +310,7 @@ export class SegmentService {
               });
             } else {
               const condition = fromPrismaJson<FilterCondition>(segment.condition);
-              const where = await this.buildWhereClause(projectId, condition);
+              const where = await this.buildWhereClause(workspaceId, condition);
               memberCount = await prisma.contact.count({where});
             }
 
@@ -330,13 +330,13 @@ export class SegmentService {
    * Add contacts to a static segment by email
    */
   public static async addContacts(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
     emails: string[],
     createMissing = false,
     subscribed = true,
   ): Promise<{added: number; created: number; notFound: string[]}> {
-    const segment = await this.get(projectId, segmentId);
+    const segment = await this.get(workspaceId, segmentId);
 
     if (segment.type !== 'STATIC') {
       throw new HttpException(400, 'Can only add contacts to STATIC segments');
@@ -348,7 +348,7 @@ export class SegmentService {
 
     let contacts = await prisma.contact.findMany({
       where: {
-        projectId,
+        workspaceId,
         email: {in: normalizedEmails},
       },
       select: {id: true, email: true},
@@ -360,13 +360,13 @@ export class SegmentService {
     let created = 0;
     if (createMissing && missing.length > 0) {
       await prisma.contact.createMany({
-        data: missing.map(email => ({projectId, email, subscribed})),
+        data: missing.map(email => ({workspaceId, email, subscribed})),
         skipDuplicates: true,
       });
       created = missing.length;
       // Re-fetch to include newly created contacts
       contacts = await prisma.contact.findMany({
-        where: {projectId, email: {in: normalizedEmails}},
+        where: {workspaceId, email: {in: normalizedEmails}},
         select: {id: true, email: true},
       });
       foundEmails = new Set(contacts.map(c => c.email));
@@ -412,11 +412,11 @@ export class SegmentService {
    * Remove contacts from a static segment by email
    */
   public static async removeContacts(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
     emails: string[],
   ): Promise<{removed: number}> {
-    const segment = await this.get(projectId, segmentId);
+    const segment = await this.get(workspaceId, segmentId);
 
     if (segment.type !== 'STATIC') {
       throw new HttpException(400, 'Can only remove contacts from STATIC segments');
@@ -425,7 +425,7 @@ export class SegmentService {
     // Look up contacts by email
     const contacts = await prisma.contact.findMany({
       where: {
-        projectId,
+        workspaceId,
         email: {in: emails, mode: 'insensitive'},
       },
       select: {id: true},
@@ -452,10 +452,10 @@ export class SegmentService {
    * Now uses cursor-based pagination for memory efficiency with large contact lists
    */
   public static async computeMembership(
-    projectId: string,
+    workspaceId: string,
     segmentId: string,
   ): Promise<{added: number; removed: number; total: number}> {
-    const segment = await this.get(projectId, segmentId);
+    const segment = await this.get(workspaceId, segmentId);
 
     if (!segment.trackMembership) {
       throw new HttpException(400, 'Segment does not have membership tracking enabled');
@@ -469,7 +469,7 @@ export class SegmentService {
     }
 
     const condition = fromPrismaJson<FilterCondition>(segment.condition);
-    const where = await this.buildWhereClause(projectId, condition);
+    const where = await this.buildWhereClause(workspaceId, condition);
 
     // Get all matching contacts using cursor-based pagination to avoid memory issues
     const BATCH_SIZE = 1000;
@@ -577,7 +577,7 @@ export class SegmentService {
           // Create a human-readable event name using slugified segment name
           const segmentSlug = slugifySegmentName(segment.name);
           const eventName = `segment.${segmentSlug}.entry`;
-          await EventService.trackEvent(projectId, eventName, contactId, undefined, {
+          await EventService.trackEvent(workspaceId, eventName, contactId, undefined, {
             segmentId: segment.id,
             segmentName: segment.name,
           });
@@ -608,7 +608,7 @@ export class SegmentService {
           // Create a human-readable event name using slugified segment name
           const segmentSlug = slugifySegmentName(segment.name);
           const eventName = `segment.${segmentSlug}.exit`;
-          await EventService.trackEvent(projectId, eventName, contactId, undefined, {
+          await EventService.trackEvent(workspaceId, eventName, contactId, undefined, {
             segmentId: segment.id,
             segmentName: segment.name,
           });
@@ -636,10 +636,10 @@ export class SegmentService {
   }
 
   /**
-   * Build a single filter condition. A referenced segment is looked up in the project only.
+   * Build a single filter condition. A referenced segment is looked up in the workspace only.
    */
   public static async buildFilterCondition(
-    projectId: string,
+    workspaceId: string,
     filter: SegmentFilter,
     visitedSegments = new Set<string>(),
   ): Promise<Prisma.ContactWhereInput> {
@@ -654,7 +654,7 @@ export class SegmentService {
       }
 
       const referencedSegment = await prisma.segment.findFirst({
-        where: {id: segmentId, projectId},
+        where: {id: segmentId, workspaceId},
       });
 
       if (!referencedSegment) {
@@ -681,7 +681,7 @@ export class SegmentService {
       // JSON filter also requires the type.
       const nestedCondition = fromPrismaJson<FilterCondition>(referencedSegment.condition);
       const nextVisited = new Set(visitedSegments).add(segmentId);
-      const nestedWhere = await this.buildConditionClause(projectId, nestedCondition, nextVisited);
+      const nestedWhere = await this.buildConditionClause(workspaceId, nestedCondition, nextVisited);
 
       if (operator === 'memberOfSegment') {
         return nestedWhere;
@@ -767,12 +767,12 @@ export class SegmentService {
    * Build Prisma clause from filter condition (recursive)
    */
   public static async buildConditionClause(
-    projectId: string,
+    workspaceId: string,
     condition: FilterCondition,
     visitedSegments = new Set<string>(),
   ): Promise<Prisma.ContactWhereInput> {
     const groupClauses = await Promise.all(
-      condition.groups.map(group => this.buildGroupClause(projectId, group, visitedSegments)),
+      condition.groups.map(group => this.buildGroupClause(workspaceId, group, visitedSegments)),
     );
 
     if (condition.logic === 'AND') {
@@ -890,12 +890,12 @@ export class SegmentService {
    * Build Prisma where clause from filter condition (entry point)
    */
   private static async buildWhereClause(
-    projectId: string,
+    workspaceId: string,
     condition: FilterCondition,
   ): Promise<Prisma.ContactWhereInput> {
     return {
-      projectId,
-      ...(await this.buildConditionClause(projectId, condition)),
+      workspaceId,
+      ...(await this.buildConditionClause(workspaceId, condition)),
     };
   }
 
@@ -903,7 +903,7 @@ export class SegmentService {
    * Build Prisma clause from filter group (recursive)
    */
   private static async buildGroupClause(
-    projectId: string,
+    workspaceId: string,
     group: FilterGroup,
     visitedSegments = new Set<string>(),
   ): Promise<Prisma.ContactWhereInput> {
@@ -912,14 +912,14 @@ export class SegmentService {
     // Add filter conditions from this group
     if (group.filters.length > 0) {
       const filterClauses = await Promise.all(
-        group.filters.map(filter => this.buildFilterCondition(projectId, filter, visitedSegments)),
+        group.filters.map(filter => this.buildFilterCondition(workspaceId, filter, visitedSegments)),
       );
       clauses.push(...filterClauses);
     }
 
     // Add nested condition if present
     if (group.conditions) {
-      clauses.push(await this.buildConditionClause(projectId, group.conditions, visitedSegments));
+      clauses.push(await this.buildConditionClause(workspaceId, group.conditions, visitedSegments));
     }
 
     // All conditions within a group are combined with AND

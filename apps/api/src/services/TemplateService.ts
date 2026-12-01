@@ -11,10 +11,10 @@ import {sendRawEmail} from './SESService.js';
 
 export class TemplateService {
   /**
-   * Get all templates for a project with pagination
+   * Get all templates for a workspace with pagination
    */
   public static async list(
-    projectId: string,
+    workspaceId: string,
     page = 1,
     pageSize = 20,
     search?: string,
@@ -24,7 +24,7 @@ export class TemplateService {
     const skip = (page - 1) * pageSize;
 
     const where: Prisma.TemplateWhereInput = {
-      projectId,
+      workspaceId,
       ...(type ? {type} : {}),
       ...(search
         ? {
@@ -59,11 +59,11 @@ export class TemplateService {
   /**
    * Get a single template by ID
    */
-  public static async get(projectId: string, templateId: string): Promise<Template> {
+  public static async get(workspaceId: string, templateId: string): Promise<Template> {
     const template = await prisma.template.findFirst({
       where: {
         id: templateId,
-        projectId,
+        workspaceId,
       },
     });
 
@@ -78,7 +78,7 @@ export class TemplateService {
    * Create a new template
    */
   public static async create(
-    projectId: string,
+    workspaceId: string,
     data: {
       name: string;
       description?: string;
@@ -93,7 +93,7 @@ export class TemplateService {
   ): Promise<Template> {
     return prisma.template.create({
       data: {
-        projectId,
+        workspaceId,
         name: data.name,
         description: data.description,
         subject: data.subject,
@@ -111,7 +111,7 @@ export class TemplateService {
    * Update a template
    */
   public static async update(
-    projectId: string,
+    workspaceId: string,
     templateId: string,
     data: {
       name?: string;
@@ -125,8 +125,8 @@ export class TemplateService {
       tracking?: boolean | null;
     },
   ): Promise<Template> {
-    // Verify template exists and belongs to project
-    await this.get(projectId, templateId);
+    // Verify template exists and belongs to workspace
+    await this.get(workspaceId, templateId);
 
     const updateData = {
       ...buildEmailFieldsUpdate(data),
@@ -142,15 +142,15 @@ export class TemplateService {
   /**
    * Delete a template
    */
-  public static async delete(projectId: string, templateId: string): Promise<void> {
-    // Verify template exists and belongs to project
-    await this.get(projectId, templateId);
+  public static async delete(workspaceId: string, templateId: string): Promise<void> {
+    // Verify template exists and belongs to workspace
+    await this.get(workspaceId, templateId);
 
     // Check if template is used in any workflows
     const workflowSteps = await prisma.workflowStep.count({
       where: {
         templateId,
-        workflow: {projectId},
+        workflow: {workspaceId},
       },
     });
 
@@ -174,18 +174,18 @@ export class TemplateService {
    * operation once a `Template.tags` column exists. For now the only
    * supported mode is `delete: true` (bulk delete).
    *
-   * Atomicity: every selected template must belong to the requesting project
+   * Atomicity: every selected template must belong to the requesting workspace
    * AND none of them may currently be referenced by a workflow step. Both
    * checks plus the `deleteMany` are folded into a single Prisma transaction,
    * so a partial bulk delete is impossible — either every selected template is
    * removed, or the whole operation rolls back.
    *
-   * - 404 if any id is missing from this project (foreign / cross-project id).
+   * - 404 if any id is missing from this workspace (foreign / cross-workspace id).
    * - 409 if any selected template is still referenced by a workflow step
    *   (mirrors the single-template `delete()` guard above).
    */
   public static async bulkUpdate(
-    projectId: string,
+    workspaceId: string,
     options: {ids: string[]; delete?: boolean},
   ): Promise<{deleted?: number; updated?: number}> {
     const {ids, delete: shouldDelete} = options;
@@ -200,15 +200,15 @@ export class TemplateService {
 
     if (shouldDelete) {
       return prisma.$transaction(async tx => {
-        // 1. Ownership / project-scope check. Cross-project leaks are the main
+        // 1. Ownership / workspace-scope check. Cross-workspace leaks are the main
         //    thing this endpoint must defend against.
         const owned = await tx.template.findMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
           select: {id: true},
         });
 
         if (owned.length !== uniqueIds.length) {
-          throw new HttpException(404, 'One or more templates not found in this project');
+          throw new HttpException(404, 'One or more templates not found in this workspace');
         }
 
         // 2. Reject the whole bulk delete if ANY selected template is still
@@ -217,7 +217,7 @@ export class TemplateService {
         const referenced = await tx.workflowStep.findMany({
           where: {
             templateId: {in: uniqueIds},
-            workflow: {projectId},
+            workflow: {workspaceId},
           },
           select: {templateId: true},
           distinct: ['templateId'],
@@ -234,7 +234,7 @@ export class TemplateService {
         }
 
         const result = await tx.template.deleteMany({
-          where: {id: {in: uniqueIds}, projectId},
+          where: {id: {in: uniqueIds}, workspaceId},
         });
 
         return {deleted: result.count};
@@ -249,13 +249,13 @@ export class TemplateService {
   /**
    * Duplicate a template
    */
-  public static async duplicate(projectId: string, templateId: string): Promise<Template> {
-    const template = await this.get(projectId, templateId);
+  public static async duplicate(workspaceId: string, templateId: string): Promise<Template> {
+    const template = await this.get(workspaceId, templateId);
 
     // Create a new template with the same data
     return prisma.template.create({
       data: {
-        projectId,
+        workspaceId,
         name: `${template.name} (Copy)`,
         description: template.description,
         subject: template.subject,
@@ -272,21 +272,21 @@ export class TemplateService {
   /**
    * Get template usage statistics
    */
-  public static async getUsage(projectId: string, templateId: string) {
-    // Verify template exists and belongs to project
-    await this.get(projectId, templateId);
+  public static async getUsage(workspaceId: string, templateId: string) {
+    // Verify template exists and belongs to workspace
+    await this.get(workspaceId, templateId);
 
     const [workflowStepsCount, emailsCount] = await Promise.all([
       prisma.workflowStep.count({
         where: {
           templateId,
-          workflow: {projectId},
+          workflow: {workspaceId},
         },
       }),
       prisma.email.count({
         where: {
           templateId,
-          projectId,
+          workspaceId,
         },
       }),
     ]);
@@ -299,20 +299,20 @@ export class TemplateService {
 
   /**
    * Send a test email for a template
-   * Only project members can receive test emails
+   * Only workspace members can receive test emails
    */
   public static async sendTest(
-    projectId: string,
+    workspaceId: string,
     templateId: string,
     testEmail: string,
     draft?: {subject?: string; body?: string; from?: string; fromName?: string | null; replyTo?: string | null},
   ): Promise<void> {
-    const template = await this.get(projectId, templateId);
+    const template = await this.get(workspaceId, templateId);
 
-    // Validate that the test email belongs to a project member
+    // Validate that the test email belongs to a workspace member
     const membership = await prisma.membership.findFirst({
       where: {
-        projectId,
+        workspaceId,
         user: {
           email: testEmail,
         },
@@ -323,7 +323,7 @@ export class TemplateService {
     });
 
     if (!membership) {
-      throw new HttpException(403, 'Test emails can only be sent to project members');
+      throw new HttpException(403, 'Test emails can only be sent to workspace members');
     }
 
     // Prefer the draft the editor sent; fall back to the saved version.
@@ -334,20 +334,20 @@ export class TemplateService {
     const replyTo = draft?.replyTo !== undefined ? draft.replyTo : template.replyTo;
 
     // Verify domain is registered and verified before sending
-    await DomainService.verifyEmailDomain(fromEmail, projectId);
+    await DomainService.verifyEmailDomain(fromEmail, workspaceId);
 
-    // Get project for fallback sender name
-    const project = await prisma.project.findUnique({
-      where: {id: projectId},
+    // Get workspace for fallback sender name
+    const workspace = await prisma.workspace.findUnique({
+      where: {id: workspaceId},
     });
 
-    if (!project) {
-      throw new HttpException(404, 'Project not found');
+    if (!workspace) {
+      throw new HttpException(404, 'Workspace not found');
     }
 
     await sendRawEmail({
       from: {
-        name: fromName || project.name || 'Plunk',
+        name: fromName || workspace.name || 'Plunk',
         email: fromEmail,
       },
       to: [testEmail],

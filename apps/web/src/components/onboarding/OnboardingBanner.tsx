@@ -4,11 +4,11 @@ import {useRouter} from 'next/router';
 import {useEffect, useMemo} from 'react';
 import {useSWRConfig} from 'swr';
 
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingComplete} from '../../lib/hooks/useOnboardingComplete';
 import {type OnboardingPath, useOnboardingPath} from '../../lib/hooks/useOnboardingPath';
 import {useOnboardingStatus} from '../../lib/hooks/useOnboardingStatus';
-import {useProjectSetupState} from '../../lib/hooks/useProjectSetupState';
+import {useWorkspaceSetupState} from '../../lib/hooks/useWorkspaceSetupState';
 import {t} from '../../lib/i18n';
 
 // Keys the banner derives state from. Revalidated on every route change so
@@ -24,7 +24,7 @@ interface BannerStep {
   done: boolean;
 }
 
-function buildMarketingSteps(setupState: ReturnType<typeof useProjectSetupState>['setupState']): BannerStep[] {
+function buildMarketingSteps(setupState: ReturnType<typeof useWorkspaceSetupState>['setupState']): BannerStep[] {
   if (!setupState) return [];
   return [
     {
@@ -51,7 +51,7 @@ function buildMarketingSteps(setupState: ReturnType<typeof useProjectSetupState>
   ];
 }
 
-function buildDeveloperSteps(setupState: ReturnType<typeof useProjectSetupState>['setupState']): BannerStep[] {
+function buildDeveloperSteps(setupState: ReturnType<typeof useWorkspaceSetupState>['setupState']): BannerStep[] {
   if (!setupState) return [];
   return [
     {
@@ -71,7 +71,7 @@ function buildDeveloperSteps(setupState: ReturnType<typeof useProjectSetupState>
   ];
 }
 
-function buildWorkflowSteps(setupState: ReturnType<typeof useProjectSetupState>['setupState']): BannerStep[] {
+function buildWorkflowSteps(setupState: ReturnType<typeof useWorkspaceSetupState>['setupState']): BannerStep[] {
   if (!setupState) return [];
   return [
     {
@@ -107,7 +107,7 @@ function buildWorkflowSteps(setupState: ReturnType<typeof useProjectSetupState>[
 
 function stepsForPath(
   path: OnboardingPath,
-  setupState: ReturnType<typeof useProjectSetupState>['setupState'],
+  setupState: ReturnType<typeof useWorkspaceSetupState>['setupState'],
 ): BannerStep[] {
   if (path === 'developer') return buildDeveloperSteps(setupState);
   if (path === 'workflows') return buildWorkflowSteps(setupState);
@@ -116,15 +116,15 @@ function stepsForPath(
 
 export function OnboardingBanner() {
   const router = useRouter();
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const status = useOnboardingStatus();
-  const {path, clearPath} = useOnboardingPath(activeProject?.id);
-  const {markComplete} = useOnboardingComplete(activeProject?.id);
+  const {path, clearPath} = useOnboardingPath(activeWorkspace?.id);
+  const {markComplete} = useOnboardingComplete(activeWorkspace?.id);
 
   const onOnboardingRoute = router.pathname.startsWith('/onboarding');
   const bannerCandidate = !onOnboardingRoute && status === 'show' && Boolean(path);
 
-  const {setupState} = useProjectSetupState(activeProject?.id);
+  const {setupState} = useWorkspaceSetupState(activeWorkspace?.id);
 
   const {mutate} = useSWRConfig();
   useEffect(() => {

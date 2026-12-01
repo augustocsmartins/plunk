@@ -2,7 +2,7 @@ import {useCallback, useSyncExternalStore} from 'react';
 
 export type OnboardingPath = 'developer' | 'marketing' | 'workflows';
 
-const storageKey = (projectId: string) => `plunk-onboarding-path-${projectId}`;
+const storageKey = (workspaceId: string) => `plunk-onboarding-path-${workspaceId}`;
 const CHANGE_EVENT = 'plunk:onboarding-path-changed';
 
 function subscribe(callback: () => void) {
@@ -20,32 +20,32 @@ function isPath(value: string | null): value is OnboardingPath {
 }
 
 /**
- * Per-project record of the onboarding path the user chose.
+ * Per-workspace record of the onboarding path the user chose.
  * Drives the persistent onboarding banner so navigation doesn't lose the thread.
  */
-export function useOnboardingPath(projectId: string | undefined) {
+export function useOnboardingPath(workspaceId: string | undefined) {
   const getSnapshot = useCallback(() => {
-    if (!projectId || typeof window === 'undefined') return null;
-    const value = localStorage.getItem(storageKey(projectId));
+    if (!workspaceId || typeof window === 'undefined') return null;
+    const value = localStorage.getItem(storageKey(workspaceId));
     return isPath(value) ? value : null;
-  }, [projectId]);
+  }, [workspaceId]);
 
   const path = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   const setPath = useCallback(
     (next: OnboardingPath) => {
-      if (!projectId || typeof window === 'undefined') return;
-      localStorage.setItem(storageKey(projectId), next);
+      if (!workspaceId || typeof window === 'undefined') return;
+      localStorage.setItem(storageKey(workspaceId), next);
       window.dispatchEvent(new Event(CHANGE_EVENT));
     },
-    [projectId],
+    [workspaceId],
   );
 
   const clearPath = useCallback(() => {
-    if (!projectId || typeof window === 'undefined') return;
-    localStorage.removeItem(storageKey(projectId));
+    if (!workspaceId || typeof window === 'undefined') return;
+    localStorage.removeItem(storageKey(workspaceId));
     window.dispatchEvent(new Event(CHANGE_EVENT));
-  }, [projectId]);
+  }, [workspaceId]);
 
   return {path, setPath, clearPath};
 }

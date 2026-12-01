@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {useRouter} from 'next/router';
 import {type CSSProperties, type ReactNode, useCallback} from 'react';
 
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingComplete} from '../../lib/hooks/useOnboardingComplete';
 import {t} from '../../lib/i18n';
 
@@ -24,8 +24,8 @@ const backgroundStyle: CSSProperties = {
 
 export function OnboardingLayout({step, totalSteps = 2, maxWidthClass = 'max-w-2xl', children}: OnboardingLayoutProps) {
   const router = useRouter();
-  const {activeProject} = useActiveProject();
-  const {markComplete} = useOnboardingComplete(activeProject?.id);
+  const {activeWorkspace} = useActiveWorkspace();
+  const {markComplete} = useOnboardingComplete(activeWorkspace?.id);
 
   const handleSkip = useCallback(() => {
     markComplete();

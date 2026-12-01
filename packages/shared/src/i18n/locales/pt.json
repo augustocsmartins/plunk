@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Cancelar inscrição",
-      "description": "Deseja parar de receber e-mails de {projectName} em {email}?",
+      "description": "Deseja parar de receber e-mails de {workspaceName} em {email}?",
       "button": "Cancelar inscrição",
       "buttonLoading": "Cancelando inscrição...",
       "managePreferences": "Gerenciar preferências",
       "successTitle": "Inscrição cancelada",
-      "successDescription": "{email} não receberá mais e-mails de {projectName}.",
+      "successDescription": "{email} não receberá mais e-mails de {workspaceName}.",
       "changedMind": "Mudou de ideia?",
       "subscribeAgain": "Inscrever-se novamente"
     },
     "subscribe": {
       "title": "Inscrever-se para atualizações",
-      "description": "Deseja receber e-mails de {projectName} em {email}?",
+      "description": "Deseja receber e-mails de {workspaceName} em {email}?",
       "button": "Inscrever-se",
       "buttonLoading": "Inscrevendo...",
       "successTitle": "Você está inscrito!",
-      "successDescription": "{email} agora receberá e-mails de {projectName}."
+      "successDescription": "{email} agora receberá e-mails de {workspaceName}."
     },
     "manage": {
       "title": "Gerenciar Preferências",
-      "description": "Gerencie os e-mails que {projectName} envia para {email}.",
+      "description": "Gerencie os e-mails que {workspaceName} envia para {email}.",
       "subscriptionLabel": "Inscrição de E-mail",
       "subscribedStatus": "Você está inscrito para receber e-mails",
       "unsubscribedStatus": "Você cancelou a inscrição de e-mails",
@@ -41,7 +41,7 @@
       "buttonLoading": "A pausar...",
       "cancel": "Cancelar",
       "successTitle": "Seus e-mails estão em pausa",
-      "successDescription": "{email} não receberá e-mails de {projectName} até {date}. O envio será retomado automaticamente.",
+      "successDescription": "{email} não receberá e-mails de {workspaceName} até {date}. O envio será retomado automaticamente.",
       "status": "Em pausa até {date}",
       "resume": "Retomar agora"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Você recebeu este e-mail porque concordou em receber e-mails de {projectName}. Se não deseja mais receber e-mails como este, por favor",
+      "unsubscribeText": "Você recebeu este e-mail porque concordou em receber e-mails de {workspaceName}. Se não deseja mais receber e-mails como este, por favor",
       "updatePreferences": "atualize suas preferências"
     }
   }

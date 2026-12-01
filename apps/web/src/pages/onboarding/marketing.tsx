@@ -7,7 +7,7 @@ import {useRouter} from 'next/router';
 import {useEffect} from 'react';
 
 import {OnboardingLayout} from '../../components/onboarding/OnboardingLayout';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingGate} from '../../lib/hooks/useOnboardingGate';
 import {useOnboardingPath} from '../../lib/hooks/useOnboardingPath';
 import {t} from '../../lib/i18n';
@@ -53,15 +53,15 @@ const steps: SetupStep[] = [
 export default function OnboardingMarketing() {
   const router = useRouter();
   const {state} = useOnboardingGate();
-  const {activeProject} = useActiveProject();
-  const {path, setPath} = useOnboardingPath(activeProject?.id);
+  const {activeWorkspace} = useActiveWorkspace();
+  const {path, setPath} = useOnboardingPath(activeWorkspace?.id);
 
   // Record the marketing path so the persistent banner guides the user after
   // they click into a step. Only set if unset — don't overwrite a developer
   // choice if the user navigated here manually.
   useEffect(() => {
-    if (activeProject && !path) setPath('marketing');
-  }, [activeProject, path, setPath]);
+    if (activeWorkspace && !path) setPath('marketing');
+  }, [activeWorkspace, path, setPath]);
 
   if (state !== 'show') return null;
 

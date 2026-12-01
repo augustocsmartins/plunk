@@ -39,12 +39,12 @@ import {ApiKeyDisplay} from '../components/ApiKeyDisplay';
 import {DashboardLayout} from '../components/DashboardLayout';
 import {HomeNotice} from '../components/HomeNotice';
 import {QuickStart} from '../components/QuickStart';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {useDashboardStats} from '../lib/hooks/useDashboardStats';
 import {useOnboardingPath} from '../lib/hooks/useOnboardingPath';
 import {useOnboardingStatus} from '../lib/hooks/useOnboardingStatus';
-import {useProjectSetupState} from '../lib/hooks/useProjectSetupState';
-import {useProjectSecurity} from '../lib/hooks/useProjectSecurity';
+import {useWorkspaceSetupState} from '../lib/hooks/useWorkspaceSetupState';
+import {useWorkspaceSecurity} from '../lib/hooks/useWorkspaceSecurity';
 import {useConfig} from '../lib/hooks/useConfig';
 import {useUser} from '../lib/hooks/useUser';
 import {t} from '../lib/i18n';
@@ -256,14 +256,14 @@ function CompactActivityRow({activity}: {activity: Activity}) {
 }
 
 export default function Index() {
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const {totalContacts, totalEmailsSent, totalCampaigns, openRate, isLoading} = useDashboardStats();
-  const {setupState, isLoading: isLoadingSetupState} = useProjectSetupState(activeProject?.id);
-  const {securityMetrics} = useProjectSecurity(activeProject?.id);
+  const {setupState, isLoading: isLoadingSetupState} = useWorkspaceSetupState(activeWorkspace?.id);
+  const {securityMetrics} = useWorkspaceSecurity(activeWorkspace?.id);
   const {data: config} = useConfig();
   const {data: user} = useUser();
   const onboardingStatus = useOnboardingStatus();
-  const {path: onboardingPath} = useOnboardingPath(activeProject?.id);
+  const {path: onboardingPath} = useOnboardingPath(activeWorkspace?.id);
   const bannerActive = onboardingStatus === 'show' && Boolean(onboardingPath);
 
   // Previous-period stats (60d ago to 30d ago) for trend comparison.
@@ -313,12 +313,12 @@ export default function Index() {
 
   const greeting = useMemo(() => getGreeting(), []);
 
-  const projectName = activeProject?.name;
+  const workspaceName = activeWorkspace?.name;
   const subtitle = useMemo(() => {
     if (isLoading) return t('Catching up on the last 30 days.');
     if (totalEmailsSent === 0) {
       if (totalContacts === 0) {
-        return t('{project} is fresh. Time to send the first email.', {project: projectName ?? t('Your project')});
+        return t('{workspace} is fresh. Time to send the first email.', {workspace: workspaceName ?? t('Your workspace')});
       }
       return t('{count} {noun} ready. Time to send something.', {
         count: totalContacts.toLocaleString(),
@@ -329,13 +329,13 @@ export default function Index() {
       count: totalEmailsSent.toLocaleString(),
       noun: totalEmailsSent === 1 ? t('email') : t('emails'),
     };
-    const base = projectName
-      ? t('{project} sent {count} {noun} in the last 30 days.', {...vars, project: projectName})
+    const base = workspaceName
+      ? t('{workspace} sent {count} {noun} in the last 30 days.', {...vars, workspace: workspaceName})
       : t('You sent {count} {noun} in the last 30 days.', vars);
     if (openRate >= 40) return `${base} ${t('Open rate is well above average.')}`;
     if (openRate >= 25) return `${base} ${t('Open rate is healthy.')}`;
     return base;
-  }, [isLoading, totalEmailsSent, totalContacts, openRate, projectName]);
+  }, [isLoading, totalEmailsSent, totalContacts, openRate, workspaceName]);
 
   // Friendly console message for the developer audience. Once per session.
 
@@ -397,7 +397,7 @@ export default function Index() {
       <DashboardLayout>
         <div className="space-y-8">
           <HomeNotice
-            project={activeProject}
+            workspace={activeWorkspace}
             securityMetrics={securityMetrics}
             emailVerificationRequired={Boolean(user?.emailVerificationRequired)}
             billingEnabled={Boolean(config?.features.billing.enabled)}
@@ -529,7 +529,7 @@ export default function Index() {
                   <div className="flex items-center justify-between">
                     <div>
                       <CardTitle>{t('Recent activity')}</CardTitle>
-                      <CardDescription>{t('Live feed of what’s happening across your project')}</CardDescription>
+                      <CardDescription>{t('Live feed of what’s happening across your workspace')}</CardDescription>
                     </div>
                     <Button asChild variant="ghost" size="sm">
                       <Link href="/activity">{t('View all')}</Link>
@@ -581,22 +581,22 @@ export default function Index() {
               <CardDescription>{t('Use these keys to integrate with Plunk')}</CardDescription>
             </CardHeader>
             <CardContent>
-              {activeProject ? (
+              {activeWorkspace ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
                   <ApiKeyDisplay
                     label={t('Public key')}
-                    value={activeProject.public}
+                    value={activeWorkspace.public}
                     description={t('Use this key for client-side integrations')}
                   />
                   <ApiKeyDisplay
                     label={t('Secret key')}
-                    value={activeProject.secret}
+                    value={activeWorkspace.secret}
                     description={t('Keep this key secure and never expose it publicly')}
                     isSecret
                   />
                 </div>
               ) : (
-                <p className="text-sm text-neutral-500">{t('No project selected')}</p>
+                <p className="text-sm text-neutral-500">{t('No workspace selected')}</p>
               )}
             </CardContent>
           </Card>

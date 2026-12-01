@@ -17,6 +17,9 @@ export const STEP_TYPE_LABELS: Record<WorkflowStep['type'], string> = {
   EXIT:           t('Exit'),
   WEBHOOK:        t('Webhook'),
   UPDATE_CONTACT: t('Update Contact'),
+  INSTAGRAM_DM: t('Instagram DM'),
+  INSTAGRAM_PUBLIC_REPLY: t('Instagram Public Reply'),
+  INSTAGRAM_FOLLOW_GATE: t('Instagram Follow Gate'),
 };
 
 export const STEP_TYPE_DESCRIPTIONS: Record<WorkflowStep['type'], string> = {
@@ -29,6 +32,9 @@ export const STEP_TYPE_DESCRIPTIONS: Record<WorkflowStep['type'], string> = {
   EXIT:           t('Ends the workflow for the contact.'),
   WEBHOOK:        t('Makes an HTTP request to an external URL with the contact\'s data.'),
   UPDATE_CONTACT: t('Sets or updates fields on the contact\'s profile.'),
+  INSTAGRAM_DM: t('Sends an Instagram direct message.'),
+  INSTAGRAM_PUBLIC_REPLY: t('Replies publicly to an Instagram comment.'),
+  INSTAGRAM_FOLLOW_GATE: t('Checks whether the user follows the account.'),
 };
 
 export type StepWithTemplate = WorkflowStep & {
@@ -41,6 +47,7 @@ export interface EditStepDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
+  instagram?: boolean;
 }
 
 export interface UpdateStepInput {
@@ -80,7 +87,7 @@ export function getStepConfig(step: {config: unknown}): Record<string, unknown> 
 }
 
 interface StepDialogShellProps {
-  step: StepWithTemplate;
+  step: Pick<StepWithTemplate, 'type'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   name: string;
@@ -88,6 +95,7 @@ interface StepDialogShellProps {
   onSubmit: (e: React.FormEvent) => void;
   isSubmitting: boolean;
   children: React.ReactNode;
+  creating?: boolean;
 }
 
 export function StepDialogShell({
@@ -99,12 +107,13 @@ export function StepDialogShell({
   onSubmit,
   isSubmitting,
   children,
+  creating = false,
 }: StepDialogShellProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t('Edit')}{' '}{STEP_TYPE_LABELS[step.type] ?? step.type}</DialogTitle>
+          <DialogTitle>{t(creating ? 'Add Step' : 'Edit')}{' '}{t(STEP_TYPE_LABELS[step.type] ?? step.type)}</DialogTitle>
           {STEP_TYPE_DESCRIPTIONS[step.type] && (
             <p className="text-sm text-neutral-500 mt-1">{STEP_TYPE_DESCRIPTIONS[step.type]}</p>
           )}
@@ -130,7 +139,7 @@ export function StepDialogShell({
               {t('Cancel')}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? t('Saving…') : t('Save Changes')}
+              {isSubmitting ? t('Saving…') : t(creating ? 'Add Step' : 'Save Changes')}
             </Button>
           </DialogFooter>
         </form>

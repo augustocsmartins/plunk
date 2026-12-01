@@ -59,20 +59,20 @@ const formatEmailCost = (emailCount: number, currency: string | null): string =>
 };
 
 interface BillingLimitsProps {
-  projectId: string;
+  workspaceId: string;
   tier: 'free' | 'paid';
   billingEnabled: boolean;
 }
 
 type LimitsFormValues = z.infer<typeof BillingLimitSchemas.update>;
 
-export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsProps) {
+export function BillingLimits({workspaceId, tier, billingEnabled}: BillingLimitsProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Fetch billing limits using SWR (fetch for both free and paid tiers when billing is enabled)
-  const {limitsData, isLoading, mutate} = useBillingLimits(projectId, billingEnabled);
+  const {limitsData, isLoading, mutate} = useBillingLimits(workspaceId, billingEnabled);
 
   const form = useForm<LimitsFormValues>({
     resolver: zodResolver(BillingLimitSchemas.update),
@@ -103,7 +103,7 @@ export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsPr
 
       await network.fetch<BillingLimitsData, typeof BillingLimitSchemas.update>(
         'PUT',
-        `/users/@me/projects/${projectId}/billing-limits`,
+        `/users/@me/workspaces/${workspaceId}/billing-limits`,
         values,
       );
 
@@ -132,7 +132,7 @@ export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsPr
     setErrorMessage(null);
   };
 
-  // Free tier projects can view their usage but can't edit limits
+  // Free tier workspaces can view their usage but can't edit limits
   const canEditLimits = tier === 'paid';
 
   // If billing is not enabled, don't show the component
@@ -163,7 +163,7 @@ export function BillingLimits({projectId, tier, billingEnabled}: BillingLimitsPr
         <CardDescription>
           {tier === 'paid'
             ? t('Set monthly limits for each email category. Limits reset on the 1st of each month.')
-            : t('Free tier projects have a total limit of 1,000 emails per month across all categories.')}
+            : t('Free tier workspaces have a total limit of 1,000 emails per month across all categories.')}
         </CardDescription>
       </CardHeader>
       <CardContent>

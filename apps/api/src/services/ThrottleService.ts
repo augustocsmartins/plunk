@@ -4,10 +4,10 @@ import {prisma} from '../database/prisma.js';
 
 /** Which notification is held, and for whom */
 export interface ThrottleIdentity {
-  projectId: string;
+  workspaceId: string;
   /** Template id (or "-" for inline sends) plus the caller's key */
   key: string;
-  /** Contact id, or "*" when held for the whole project */
+  /** Contact id, or "*" when held for the whole workspace */
   recipientKey: string;
   contactId: string | null;
   /** Set for a workflow's entry throttle; deleting the workflow cascades to its claims */
@@ -16,7 +16,7 @@ export interface ThrottleIdentity {
 
 export type ClaimResult = {claimed: true; claimId: string} | {claimed: false; nextAllowedAt: Date | null};
 
-const PROJECT_WIDE = '*';
+const WORKSPACE_WIDE = '*';
 const WORKFLOW_PREFIX = 'wf:';
 
 /**
@@ -36,18 +36,18 @@ const WORKFLOW_PREFIX = 'wf:';
  */
 export class ThrottleService {
   public static identity(
-    projectId: string,
+    workspaceId: string,
     templateId: string | undefined,
     options: ThrottleOptions,
     contactId: string,
   ): ThrottleIdentity {
-    const projectWide = options.scope === 'project';
+    const workspaceWide = options.scope === 'workspace';
 
     return {
-      projectId,
+      workspaceId,
       key: `${templateId ?? '-'}:${options.key ?? ''}`,
-      recipientKey: projectWide ? PROJECT_WIDE : contactId,
-      contactId: projectWide ? null : contactId,
+      recipientKey: workspaceWide ? WORKSPACE_WIDE : contactId,
+      contactId: workspaceWide ? null : contactId,
     };
   }
 
@@ -57,13 +57,13 @@ export class ThrottleService {
    * start with a template id.
    */
   public static workflowIdentity(
-    projectId: string,
+    workspaceId: string,
     workflowId: string,
     keyValue: string,
     contactId: string,
   ): ThrottleIdentity {
     return {
-      projectId,
+      workspaceId,
       key: `${WORKFLOW_PREFIX}${workflowId}:${keyValue}`,
       recipientKey: contactId,
       contactId,
@@ -77,7 +77,7 @@ export class ThrottleService {
    */
   public static async heldUntil(identity: ThrottleIdentity): Promise<{held: false} | {held: true; until: Date | null}> {
     const claim = await prisma.throttleClaim.findUnique({
-      where: {projectId_key_recipientKey: this.uniqueKey(identity)},
+      where: {workspaceId_key_recipientKey: this.uniqueKey(identity)},
       select: {expiresAt: true},
     });
 
@@ -125,7 +125,7 @@ export class ThrottleService {
     });
 
     const current = await prisma.throttleClaim.findUnique({
-      where: {projectId_key_recipientKey: this.uniqueKey(identity)},
+      where: {workspaceId_key_recipientKey: this.uniqueKey(identity)},
       select: {id: true, expiresAt: true},
     });
 
@@ -164,7 +164,7 @@ export class ThrottleService {
     await prisma.throttleClaim.deleteMany({where: {id: claimId}});
   }
 
-  /** Release every claim held by a project's emails in `emailIds` */
+  /** Release every claim held by a workspace's emails in `emailIds` */
   public static async releaseForEmails(emailIds: string[]): Promise<void> {
     if (emailIds.length > 0) {
       await prisma.throttleClaim.deleteMany({where: {emailId: {in: emailIds}}});
@@ -193,6 +193,6 @@ export class ThrottleService {
   }
 
   private static uniqueKey(identity: ThrottleIdentity) {
-    return {projectId: identity.projectId, key: identity.key, recipientKey: identity.recipientKey};
+    return {workspaceId: identity.workspaceId, key: identity.key, recipientKey: identity.recipientKey};
   }
 }

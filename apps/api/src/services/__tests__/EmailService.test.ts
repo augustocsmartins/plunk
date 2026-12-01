@@ -32,19 +32,19 @@ vi.mock('../SESService', () => ({
 }));
 
 describe('EmailService', () => {
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
-    const contact = await factories.createContact({projectId});
+    const contact = await factories.createContact({workspaceId});
     contactId = contact.id;
 
-    // Create a verified domain for the project (required for sending emails)
+    // Create a verified domain for the workspace (required for sending emails)
     await factories.createDomain({
-      projectId,
+      workspaceId,
       domain: 'example.com',
       verified: true,
     });
@@ -62,12 +62,12 @@ describe('EmailService', () => {
     describe('Marketing Email Protection', () => {
       it('should send campaign emails only to subscribed contacts', async () => {
         const subscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
 
         const email = await EmailService.sendCampaignEmail({
-          projectId,
+          workspaceId,
           contactId: subscribedContact.id,
           subject: 'Newsletter',
           body: 'Marketing content',
@@ -80,21 +80,21 @@ describe('EmailService', () => {
 
       it('should NOT send workflow marketing emails to unsubscribed contacts', async () => {
         const unsubscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
         const marketingTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'MARKETING',
         });
 
         // Create a workflow and execution for the foreign key
-        const workflow = await factories.createWorkflow({projectId});
+        const workflow = await factories.createWorkflow({workspaceId});
         const execution = await factories.createWorkflowExecution(workflow.id, unsubscribedContact.id);
 
         const email = await EmailService.sendWorkflowEmail({
-          projectId,
+          workspaceId,
           contactId: unsubscribedContact.id,
           templateId: marketingTemplate.id,
           subject: 'Marketing Email',
@@ -109,18 +109,18 @@ describe('EmailService', () => {
 
       it('should REJECT sending MARKETING template via transactional API to unsubscribed contact', async () => {
         const unsubscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
         const marketingTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'MARKETING',
         });
 
         await expect(
           EmailService.sendTransactionalEmail({
-            projectId,
+            workspaceId,
             contactId: unsubscribedContact.id,
             templateId: marketingTemplate.id,
             subject: 'Marketing disguised as transactional',
@@ -134,17 +134,17 @@ describe('EmailService', () => {
     describe('Transactional Email Exemption', () => {
       it('should ALLOW transactional emails to unsubscribed contacts', async () => {
         const unsubscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
         const transactionalTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'TRANSACTIONAL',
         });
 
         const email = await EmailService.sendTransactionalEmail({
-          projectId,
+          workspaceId,
           contactId: unsubscribedContact.id,
           templateId: transactionalTemplate.id,
           subject: 'Password Reset',
@@ -158,21 +158,21 @@ describe('EmailService', () => {
 
       it('should ALLOW workflow transactional emails to unsubscribed contacts', async () => {
         const unsubscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
         const transactionalTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'TRANSACTIONAL',
         });
 
         // Create workflow and execution for the foreign key
-        const workflow = await factories.createWorkflow({projectId});
+        const workflow = await factories.createWorkflow({workspaceId});
         const execution = await factories.createWorkflowExecution(workflow.id, unsubscribedContact.id);
 
         const email = await EmailService.sendWorkflowEmail({
-          projectId,
+          workspaceId,
           contactId: unsubscribedContact.id,
           templateId: transactionalTemplate.id,
           subject: 'Account Verification',
@@ -189,20 +189,20 @@ describe('EmailService', () => {
     describe('Headless Email Behaviour', () => {
       it('should NOT send headless workflow emails to unsubscribed contacts', async () => {
         const unsubscribedContact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
         });
 
         const headlessTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'HEADLESS',
         });
 
-        const workflow = await factories.createWorkflow({projectId});
+        const workflow = await factories.createWorkflow({workspaceId});
         const execution = await factories.createWorkflowExecution(workflow.id, unsubscribedContact.id);
 
         const email = await EmailService.sendWorkflowEmail({
-          projectId,
+          workspaceId,
           contactId: unsubscribedContact.id,
           templateId: headlessTemplate.id,
           subject: 'Newsletter',
@@ -216,17 +216,17 @@ describe('EmailService', () => {
       });
 
       it('should keep CAMPAIGN sourceType when campaign type is HEADLESS (no template)', async () => {
-        const contact = await factories.createContact({projectId, subscribed: true});
+        const contact = await factories.createContact({workspaceId, subscribed: true});
 
         // Campaign typed HEADLESS directly — no template involved (inline body)
         const campaign = await factories.createCampaign({
-          projectId,
+          workspaceId,
           type: TemplateType.HEADLESS,
           body: 'Content with <a href="https://example.com/unsubscribe">unsubscribe</a>',
         });
 
         const email = await EmailService.sendCampaignEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           campaignId: campaign.id,
           subject: 'Newsletter',
@@ -239,17 +239,17 @@ describe('EmailService', () => {
       });
 
       it('should keep CAMPAIGN sourceType when campaign uses headless template', async () => {
-        const contact = await factories.createContact({projectId, subscribed: true});
+        const contact = await factories.createContact({workspaceId, subscribed: true});
 
         const headlessTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'HEADLESS',
         });
 
-        const campaign = await factories.createCampaign({projectId});
+        const campaign = await factories.createCampaign({workspaceId});
 
         const email = await EmailService.sendCampaignEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           campaignId: campaign.id,
           templateId: headlessTemplate.id,
@@ -267,19 +267,19 @@ describe('EmailService', () => {
     describe('Template Type Determines Email Type', () => {
       it('should use TRANSACTIONAL sourceType when campaign uses transactional template', async () => {
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
 
         const transactionalTemplate = await factories.createTemplate({
-          projectId,
+          workspaceId,
           type: 'TRANSACTIONAL',
         });
 
-        const campaign = await factories.createCampaign({projectId});
+        const campaign = await factories.createCampaign({workspaceId});
 
         const email = await EmailService.sendCampaignEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           campaignId: campaign.id,
           templateId: transactionalTemplate.id,
@@ -300,7 +300,7 @@ describe('EmailService', () => {
     describe('Email Creation', () => {
       it('should create email with PENDING status', async () => {
         const email = await EmailService.sendTransactionalEmail({
-          projectId,
+          workspaceId,
           contactId,
           subject: 'Test',
           body: 'Test',
@@ -333,7 +333,7 @@ describe('EmailService', () => {
       };
 
       const email = await EmailService.sendTransactionalEmail({
-        projectId,
+        workspaceId,
         contactId,
         subject: 'Your Invoice',
         body: 'Please find your invoice attached',
@@ -376,7 +376,7 @@ describe('EmailService', () => {
       ];
 
       const email = await EmailService.sendTransactionalEmail({
-        projectId,
+        workspaceId,
         contactId,
         subject: 'Multiple Files',
         body: 'Here are your files',
@@ -395,7 +395,7 @@ describe('EmailService', () => {
 
     it('should send email without attachments', async () => {
       const email = await EmailService.sendTransactionalEmail({
-        projectId,
+        workspaceId,
         contactId,
         subject: 'No Attachments',
         body: 'Simple email',
@@ -408,8 +408,8 @@ describe('EmailService', () => {
 
 
     it('should handle attachments in campaign emails', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
-      const campaign = await factories.createCampaign({projectId});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
+      const campaign = await factories.createCampaign({workspaceId});
 
       const attachment = {
         filename: 'newsletter.pdf',
@@ -418,7 +418,7 @@ describe('EmailService', () => {
       };
 
       const email = await EmailService.sendCampaignEmail({
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId: campaign.id,
         subject: 'Monthly Newsletter',
@@ -435,8 +435,8 @@ describe('EmailService', () => {
     });
 
     it('should handle attachments in workflow emails', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
-      const workflow = await factories.createWorkflow({projectId});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
+      const workflow = await factories.createWorkflow({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       const attachment = {
@@ -446,7 +446,7 @@ describe('EmailService', () => {
       };
 
       const email = await EmailService.sendWorkflowEmail({
-        projectId,
+        workspaceId,
         contactId: contact.id,
         subject: 'Your Report',
         body: 'Report attached',

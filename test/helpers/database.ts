@@ -5,6 +5,9 @@ import {execSync} from 'child_process';
 // Order doesn't matter — TRUNCATE with CASCADE handles FK dependencies in one statement.
 const TRUNCATE_TABLES = [
   'idempotency_keys',
+  'instagram_send_operations',
+  'instagram_automation_channels',
+  'postback_deliveries',
   'events',
   'workflow_step_executions',
   'emails',
@@ -18,8 +21,10 @@ const TRUNCATE_TABLES = [
   'segments',
   'contacts',
   'domains',
+  'social_accounts',
+  'webhook_events',
   'memberships',
-  'projects',
+  'workspaces',
   'users',
 ];
 
@@ -176,7 +181,7 @@ class TestDatabase {
     // Get all tables with sequences
     const tables = [
       'User',
-      'Project',
+      'Workspace',
       'Contact',
       'Campaign',
       'Email',

@@ -5,8 +5,8 @@ import {Footer} from '../common/Footer';
 import {Header} from '../common/Header';
 
 interface CardVerificationFailedEmailProps {
-  projectName: string;
-  projectId: string;
+  workspaceName: string;
+  workspaceId: string;
   /** `declined`: the card refused the charge. `action_required`: the bank wants the cardholder, or declined for now. */
   variant?: 'declined' | 'action_required';
   dashboardUrl?: string;
@@ -14,8 +14,8 @@ interface CardVerificationFailedEmailProps {
 }
 
 export function CardVerificationFailedEmail({
-  projectName = 'My Project',
-  projectId = 'proj_example123',
+  workspaceName = 'My Workspace',
+  workspaceId = 'proj_example123',
   variant = 'declined',
   dashboardUrl = 'https://next-app.useplunk.com',
   landingUrl = 'https://www.useplunk.com',
@@ -30,7 +30,7 @@ export function CardVerificationFailedEmail({
         </Heading>
 
         <Text className="mb-8 mt-0 text-base leading-relaxed text-gray-600">
-          Sending is paused for <strong className="font-medium text-gray-900">{projectName}</strong>.{' '}
+          Sending is paused for <strong className="font-medium text-gray-900">{workspaceName}</strong>.{' '}
           {variant === 'declined'
             ? 'Your card declined the charge we use to confirm it can be billed automatically each month.'
             : 'Your bank didn’t approve the charge we use to confirm your card can be billed automatically each month. It may want you to confirm the payment, or the card may be temporarily unable to pay.'}
@@ -80,7 +80,7 @@ export function CardVerificationFailedEmail({
         </Section>
       </Section>
 
-      <Footer projectId={projectId} landingUrl={landingUrl} />
+      <Footer workspaceId={workspaceId} landingUrl={landingUrl} />
     </EmailLayout>
   );
 }

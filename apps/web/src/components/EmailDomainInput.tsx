@@ -13,7 +13,7 @@ import {
 import {AlertCircle} from 'lucide-react';
 import Link from 'next/link';
 import {useDomains} from '../lib/hooks/useDomains';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../lib/i18n';
 
 interface EmailDomainInputProps {
@@ -26,8 +26,8 @@ interface EmailDomainInputProps {
 }
 
 export function EmailDomainInput({value, onChange, id, placeholder, required, label}: EmailDomainInputProps) {
-  const {activeProject} = useActiveProject();
-  const {domains, isLoading} = useDomains(activeProject?.id);
+  const {activeWorkspace} = useActiveWorkspace();
+  const {domains, isLoading} = useDomains(activeWorkspace?.id);
 
   // Get verified domains only - memoized to avoid re-creating on every render
   const verifiedDomains = useMemo(() => domains?.filter(d => d.verified) || [], [domains]);

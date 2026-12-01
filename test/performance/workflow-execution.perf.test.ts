@@ -14,12 +14,12 @@ import {factories, getPrismaClient} from '../helpers';
  * - Background jobs for bulk operations
  */
 describe('Performance: Workflow Execution at Scale', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   // ========================================
@@ -27,8 +27,8 @@ describe('Performance: Workflow Execution at Scale', () => {
   // ========================================
   describe('Workflow Execution Queries', () => {
     it('should retrieve workflow executions under 200ms for 1000+ executions', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 1000);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 1000);
 
       // Create 1000 executions
       await Promise.all(contacts.map(contact => factories.createWorkflowExecution(workflow.id, contact.id)));
@@ -52,8 +52,8 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should filter running executions efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 500);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 500);
 
       // Create mix of statuses
       await Promise.all(
@@ -90,8 +90,8 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should count executions efficiently without loading all into memory', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 2000);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 2000);
 
       await Promise.all(contacts.map(contact => factories.createWorkflowExecution(workflow.id, contact.id)));
 
@@ -113,7 +113,7 @@ describe('Performance: Workflow Execution at Scale', () => {
   // ========================================
   describe('Complex Workflow Structures', () => {
     it('should handle workflows with many steps efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       // Create workflow with 20 steps
       const steps = await Promise.all(
@@ -157,7 +157,7 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should handle branching workflows (CONDITION steps) efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       // Create condition step
       const conditionStep = await factories.createWorkflowStep({
@@ -231,11 +231,11 @@ describe('Performance: Workflow Execution at Scale', () => {
   describe('Re-Entry Check Performance', () => {
     it('should check for existing executions efficiently (allowReentry=false)', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         allowReentry: false,
       });
 
-      const contacts = await factories.createContacts(projectId, 100);
+      const contacts = await factories.createContacts(workspaceId, 100);
 
       // Create executions for all contacts
       await Promise.all(contacts.map(contact => factories.createWorkflowExecution(workflow.id, contact.id)));
@@ -260,11 +260,11 @@ describe('Performance: Workflow Execution at Scale', () => {
 
     it('should check for running executions efficiently (allowReentry=true)', async () => {
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         allowReentry: true,
       });
 
-      const contacts = await factories.createContacts(projectId, 200);
+      const contacts = await factories.createContacts(workspaceId, 200);
 
       // Create mix of running and completed executions
       await Promise.all(
@@ -307,8 +307,8 @@ describe('Performance: Workflow Execution at Scale', () => {
   // ========================================
   describe('Bulk Workflow Operations', () => {
     it('should create multiple executions efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 500);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 500);
 
       const startTime = Date.now();
 
@@ -334,8 +334,8 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should cancel multiple executions efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 300);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 300);
 
       await Promise.all(
         contacts.map(contact =>
@@ -371,8 +371,8 @@ describe('Performance: Workflow Execution at Scale', () => {
   // ========================================
   describe('Step Execution Tracking', () => {
     it('should create step executions efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       const steps = await Promise.all(
@@ -401,8 +401,8 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should retrieve execution history with steps efficiently', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contact = await factories.createContact({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contact = await factories.createContact({workspaceId});
       const execution = await factories.createWorkflowExecution(workflow.id, contact.id);
 
       // Create 20 step executions
@@ -455,8 +455,8 @@ describe('Performance: Workflow Execution at Scale', () => {
   // ========================================
   describe('Memory Efficiency', () => {
     it('should not load all executions when counting', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 5000);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 5000);
 
       // Create 5000 executions
       await prisma.workflowExecution.createMany({
@@ -481,8 +481,8 @@ describe('Performance: Workflow Execution at Scale', () => {
     });
 
     it('should paginate large result sets without OOM', async () => {
-      const workflow = await factories.createWorkflow({projectId});
-      const contacts = await factories.createContacts(projectId, 1000);
+      const workflow = await factories.createWorkflow({workspaceId});
+      const contacts = await factories.createContacts(workspaceId, 1000);
 
       await prisma.workflowExecution.createMany({
         data: contacts.map(contact => ({

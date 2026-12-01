@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "取消訂閱",
-      "description": "確定不再以 {email} 接收 {projectName} 的電郵嗎？",
+      "description": "確定不再以 {email} 接收 {workspaceName} 的電郵嗎？",
       "button": "取消訂閱",
       "buttonLoading": "處理中...",
       "managePreferences": "改為管理偏好設定",
       "successTitle": "已取消訂閱",
-      "successDescription": "{email} 將不會再收到 {projectName} 的電郵。",
+      "successDescription": "{email} 將不會再收到 {workspaceName} 的電郵。",
       "changedMind": "改變主意了嗎？",
       "subscribeAgain": "重新訂閱"
     },
     "subscribe": {
       "title": "訂閱最新消息",
-      "description": "要以 {email} 接收 {projectName} 的電郵嗎？",
+      "description": "要以 {email} 接收 {workspaceName} 的電郵嗎？",
       "button": "訂閱",
       "buttonLoading": "處理中...",
       "successTitle": "訂閱成功！",
-      "successDescription": "{email} 現在會收到 {projectName} 的電郵。"
+      "successDescription": "{email} 現在會收到 {workspaceName} 的電郵。"
     },
     "manage": {
       "title": "管理偏好設定",
-      "description": "管理 {projectName} 發送至 {email} 的電郵。",
+      "description": "管理 {workspaceName} 發送至 {email} 的電郵。",
       "subscriptionLabel": "電郵訂閱",
       "subscribedStatus": "目前已訂閱，會收到電郵通知",
       "unsubscribedStatus": "目前已取消訂閱",
@@ -41,7 +41,7 @@
       "buttonLoading": "正在暫停...",
       "cancel": "取消",
       "successTitle": "電郵已暫停",
-      "successDescription": "{date} 前，{email} 將不會收到 {projectName} 的電郵，之後會自動恢復。",
+      "successDescription": "{date} 前，{email} 將不會收到 {workspaceName} 的電郵，之後會自動恢復。",
       "status": "已暫停至 {date}",
       "resume": "立即恢復接收"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "你收到這封電郵是因為你訂閱了 {projectName} 的電郵。如果你不想再收到這類電郵，請",
+      "unsubscribeText": "你收到這封電郵是因為你訂閱了 {workspaceName} 的電郵。如果你不想再收到這類電郵，請",
       "updatePreferences": "更新你的偏好設定"
     }
   }

@@ -21,7 +21,7 @@ import type {ContactFieldsResponse} from '@plunk/types';
 import {Database, Trash2, Zap} from 'lucide-react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {network} from '../lib/network';
 import {t} from '../lib/i18n';
 
@@ -41,7 +41,7 @@ interface EventUsage {
 }
 
 export function DataManagementSettings() {
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedField, setSelectedField] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
@@ -49,12 +49,12 @@ export function DataManagementSettings() {
 
   // Fetch contact fields
   const {data: fieldsData, mutate: mutateFields} = useSWR<ContactFieldsResponse>(
-    activeProject?.id ? `/contacts/fields` : null,
+    activeWorkspace?.id ? `/contacts/fields` : null,
   );
 
   // Fetch event names
   const {data: eventsData, mutate: mutateEvents} = useSWR<{eventNames: string[]}>(
-    activeProject?.id ? `/events/names` : null,
+    activeWorkspace?.id ? `/events/names` : null,
   );
 
   // Fetch field usage for selected field

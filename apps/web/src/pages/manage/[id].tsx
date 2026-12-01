@@ -98,7 +98,7 @@ export default function Manage() {
     <RecipientShell page="manage" translator={translator}>
       <div className="flex flex-col gap-6 p-6 pb-5 sm:p-8 sm:pb-6">
         <CardIntro title={translator.t('pages.manage.title')}>
-          <RichText template={translator.t('pages.manage.description')} values={{projectName: contact.projectName, email: contact.email}} />
+          <RichText template={translator.t('pages.manage.description')} values={{workspaceName: contact.workspaceName, email: contact.email}} />
         </CardIntro>
         <InlineError message={actionError} />
       </div>

@@ -30,7 +30,7 @@ const CERT_WATCH_INTERVAL_MS = 60 * 1000;
 // How long certificate files must stay unchanged before a reload reads them
 const CERT_SETTLE_MS = 5 * 1000;
 
-// Extended session interface to store authenticated project
+// Extended session interface to store authenticated workspace
 interface ExtendedSession extends SMTPServerSession {
   user?: string;
   address?: string;
@@ -280,8 +280,8 @@ async function handleAuth(
       return callback(new Error('Invalid username'));
     }
 
-    // Validate API key (project secret)
-    const project = await prisma.project.findUnique({
+    // Validate API key (workspace secret)
+    const workspace = await prisma.workspace.findUnique({
       where: {
         secret: auth.password,
       },
@@ -291,12 +291,12 @@ async function handleAuth(
       },
     });
 
-    if (!project) {
+    if (!workspace) {
       return callback(new Error('Invalid API key'));
     }
 
     // Store the API key in the session for later use
-    callback(null, {user: project.secret});
+    callback(null, {user: workspace.secret});
   } catch (error) {
     signale.error('Authentication error:', error);
     callback(new Error('Authentication failed'));
@@ -305,7 +305,7 @@ async function handleAuth(
 
 /**
  * MAIL FROM handler
- * Validates that the sender domain belongs to the authenticated project and is verified
+ * Validates that the sender domain belongs to the authenticated workspace and is verified
  */
 async function handleMailFrom(
   address: SMTPServerAddress,
@@ -315,8 +315,8 @@ async function handleMailFrom(
   try {
     const senderDomain = address.address.split('@')[1];
 
-    // First, get the authenticated project
-    const project = await prisma.project.findUnique({
+    // First, get the authenticated workspace
+    const workspace = await prisma.workspace.findUnique({
       where: {
         secret: session.user,
       },
@@ -325,14 +325,14 @@ async function handleMailFrom(
       },
     });
 
-    if (!project) {
+    if (!workspace) {
       return callback(new Error('Invalid session'));
     }
 
-    // Check if this domain belongs to the project and is verified
+    // Check if this domain belongs to the workspace and is verified
     const domain = await prisma.domain.findFirst({
       where: {
-        projectId: project.id,
+        workspaceId: workspace.id,
         domain: senderDomain,
         verified: true,
       },

@@ -1,5 +1,5 @@
 import {avatarGradient} from '../lib/avatar';
-import {useActiveProject} from '../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {useConfig} from '../lib/hooks/useConfig';
 import {useLogout} from '../lib/hooks/useLogout';
 import {useUser} from '../lib/hooks/useUser';
@@ -13,6 +13,7 @@ import {
   FileText,
   Globe,
   Heart,
+  Inbox,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -46,6 +47,7 @@ interface NavItem {
   name: string;
   href: string;
   icon: React.ComponentType<{className?: string}>;
+  requiresInstagram?: boolean;
 }
 
 interface NavSection {
@@ -68,6 +70,7 @@ const navigation: NavSection[] = [
     items: [
       {name: t('Templates'), href: '/templates', icon: FileText},
       {name: t('Workflows'), href: '/workflows', icon: Workflow},
+      {name: 'Inbox', href: '/inbox', icon: Inbox, requiresInstagram: true},
     ],
   },
   {
@@ -82,16 +85,16 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
   const {data: user} = useUser();
   const handleLogout = useLogout();
   const {data: config} = useConfig();
-  const {activeProject, availableProjects, setActiveProject} = useActiveProject();
+  const {activeWorkspace, availableWorkspaces, setActiveWorkspace} = useActiveWorkspace();
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  // The cross-project analytics: only worth offering once there is more than one project
-  const showGlobalView = availableProjects.length > 1;
+  // The cross-workspace analytics: only worth offering once there is more than one workspace
+  const showGlobalView = availableWorkspaces.length > 1;
   const inGlobalView = router.pathname === GLOBAL_VIEW_HREF;
 
-  // Sort projects alphabetically by name
-  const sortedProjects = useMemo(() => {
-    return [...availableProjects].sort((a, b) => a.name.localeCompare(b.name));
-  }, [availableProjects]);
+  // Sort workspaces alphabetically by name
+  const sortedWorkspaces = useMemo(() => {
+    return [...availableWorkspaces].sort((a, b) => a.name.localeCompare(b.name));
+  }, [availableWorkspaces]);
 
   // Sidebar content (reusable for both desktop and mobile)
   const getSidebarContent = () => (
@@ -111,16 +114,16 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         </button>
       </div>
 
-      {/* Project Switcher */}
+      {/* Workspace Switcher */}
       <div className="p-4 border-b border-neutral-200">
         <DropdownMenu>
           <DropdownMenuTrigger className="group w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg hover:bg-neutral-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-neutral-100 text-neutral-700 flex items-center justify-center text-xs font-medium flex-shrink-0">
-                {inGlobalView ? <Globe className="h-4 w-4" /> : activeProject?.name.charAt(0).toUpperCase() || 'P'}
+                {inGlobalView ? <Globe className="h-4 w-4" /> : activeWorkspace?.name.charAt(0).toUpperCase() || 'P'}
               </div>
               <span className="font-medium text-neutral-900 truncate">
-                {inGlobalView ? t('Global view') : activeProject?.name || t('Select project')}
+                {inGlobalView ? t('Global view') : activeWorkspace?.name || t('Select workspace')}
               </span>
             </div>
             <ChevronDown className="h-4 w-4 text-neutral-500 flex-shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
@@ -138,7 +141,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     </div>
                     <span className="flex-1 min-w-0 text-left">
                       <span className="block text-neutral-900 truncate">{t('Global view')}</span>
-                      <span className="block text-xs text-neutral-500 truncate">{t('Analytics across all projects')}</span>
+                      <span className="block text-xs text-neutral-500 truncate">{t('Analytics across all workspaces')}</span>
                     </span>
                     {inGlobalView && <div className="ml-auto h-1.5 w-1.5 rounded-full bg-neutral-900 flex-shrink-0" />}
                   </Link>
@@ -146,26 +149,26 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                 <DropdownMenuSeparator />
               </>
             )}
-            {sortedProjects.map(project => (
+            {sortedWorkspaces.map(workspace => (
               <DropdownMenuItem
-                key={project.id}
-                onSelect={() => setActiveProject(project)}
+                key={workspace.id}
+                onSelect={() => setActiveWorkspace(workspace)}
                 className="gap-2 px-3 py-2 cursor-pointer"
               >
                 <div className="h-6 w-6 rounded-md bg-neutral-100 text-neutral-700 flex items-center justify-center text-xs font-medium flex-shrink-0">
-                  {project.name.charAt(0).toUpperCase()}
+                  {workspace.name.charAt(0).toUpperCase()}
                 </div>
-                <span className="text-neutral-900 text-left flex-1 truncate">{project.name}</span>
-                {!inGlobalView && activeProject?.id === project.id && (
+                <span className="text-neutral-900 text-left flex-1 truncate">{workspace.name}</span>
+                {!inGlobalView && activeWorkspace?.id === workspace.id && (
                   <div className="ml-auto h-1.5 w-1.5 rounded-full bg-neutral-900 flex-shrink-0" />
                 )}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild className="gap-2 px-3 py-2 cursor-pointer text-neutral-700">
-              <Link href="/projects/create" onClick={() => setShowMobileMenu(false)}>
+              <Link href="/workspaces/create" onClick={() => setShowMobileMenu(false)}>
                 <Plus className="h-4 w-4" />
-                <span>{t('Create project')}</span>
+                <span>{t('Create workspace')}</span>
               </Link>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -182,13 +185,13 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
               </p>
             )}
             <div className="space-y-1">
-              {section.items.map(item => {
+              {section.items.filter(item => !item.requiresInstagram || config?.features.socialChannels?.enabled).map(item => {
                 const isActive =
                   item.href === '/' ? router.pathname === item.href : router.pathname.startsWith(item.href);
                 const Icon = item.icon;
                 return (
                   <Link
-                    key={item.name}
+                    key={t(item.name)}
                     href={item.href}
                     onClick={() => setShowMobileMenu(false)}
                     className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
@@ -198,7 +201,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     }`}
                   >
                     <Icon className="h-5 w-5" />
-                    {item.name}
+                    {t(item.name)}
                   </Link>
                 );
               })}

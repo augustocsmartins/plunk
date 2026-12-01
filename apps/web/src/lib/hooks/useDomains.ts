@@ -12,10 +12,10 @@ export interface DomainVerificationStatus {
 }
 
 /**
- * Hook to fetch domains for a project
+ * Hook to fetch domains for a workspace
  */
-export function useDomains(projectId: string | undefined) {
-  const {data, error, mutate, isLoading} = useSWR<Domain[]>(projectId ? `/domains/project/${projectId}` : null);
+export function useDomains(workspaceId: string | undefined) {
+  const {data, error, mutate, isLoading} = useSWR<Domain[]>(workspaceId ? `/domains/workspace/${workspaceId}` : null);
 
   return {
     domains: data,
@@ -29,9 +29,9 @@ export function useDomains(projectId: string | undefined) {
  * Hook to add a domain
  */
 export function useAddDomain() {
-  const addDomain = async (projectId: string, domain: string) => {
+  const addDomain = async (workspaceId: string, domain: string) => {
     return network.fetch<Domain, typeof DomainSchemas.create>('POST', '/domains', {
-      projectId,
+      workspaceId,
       domain,
     });
   };

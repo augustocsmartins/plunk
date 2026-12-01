@@ -24,12 +24,12 @@ vi.mock('../QueueService', () => ({
 }));
 
 describe('Workflow CONDITION Step - Comprehensive Operator Tests', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   /**
@@ -40,11 +40,11 @@ describe('Workflow CONDITION Step - Comprehensive Operator Tests', () => {
     conditionConfig: {field: string; operator: string; value: unknown},
   ) {
     const contact = await factories.createContact({
-      projectId,
+      workspaceId,
       data: contactData,
     });
 
-    const workflow = await factories.createWorkflow({projectId});
+    const workflow = await factories.createWorkflow({workspaceId});
     const triggerStep = await prisma.workflowStep.findFirstOrThrow({
       where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
     });
@@ -160,11 +160,11 @@ describe('Workflow CONDITION Step - Comprehensive Operator Tests', () => {
 
       it('should match boolean true values', async () => {
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
         });
 
-        const workflow = await factories.createWorkflow({projectId});
+        const workflow = await factories.createWorkflow({workspaceId});
         const triggerStep = await prisma.workflowStep.findFirstOrThrow({
           where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
         });
@@ -769,11 +769,11 @@ describe('Workflow CONDITION Step - Comprehensive Operator Tests', () => {
       conditionConfig: Record<string, unknown>,
     ) {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         data: contactData,
       });
 
-      const workflow = await factories.createWorkflow({projectId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const triggerStep = await prisma.workflowStep.findFirstOrThrow({
         where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
       });

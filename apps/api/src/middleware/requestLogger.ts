@@ -32,12 +32,12 @@ const SKIP_LOGGING_PATHS = [
 
   // User session endpoints (called on every dashboard page load)
   '/users/@me',
-  '/users/@me/projects',
+  '/users/@me/workspaces',
   '/users/me',
-  '/users/me/projects',
+  '/users/me/workspaces',
 
-  // Project switching (called frequently when user switches projects)
-  '/users/@me/projects/:id',
+  // Workspace switching (called frequently when user switches workspaces)
+  '/users/@me/workspaces/:id',
 
   // Real-time polling/stats endpoints
   '/queue/stats',
@@ -132,7 +132,7 @@ async function logRequestToDatabase(
 ): Promise<void> {
   try {
     const requestId = res.locals.requestId as string | undefined;
-    const auth = res.locals.auth as {type?: string; userId?: string; projectId?: string} | undefined;
+    const auth = res.locals.auth as {type?: string; userId?: string; workspaceId?: string} | undefined;
 
     const duration = Date.now() - startTime;
     const statusCode = res.statusCode;
@@ -168,7 +168,7 @@ async function logRequestToDatabase(
         path: logger.path(req),
         statusCode,
         duration,
-        projectId: auth?.projectId || null,
+        workspaceId: auth?.workspaceId || null,
         userId: auth?.userId || null,
         authType: auth?.type || null,
         ip: req.ip || req.socket.remoteAddress || null,

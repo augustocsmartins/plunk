@@ -24,3 +24,84 @@ export interface WorkflowThrottleOptions {
   /** Field path counted separately; null counts per contact */
   key: string | null;
 }
+
+export const INSTAGRAM_WORKFLOW_TRIGGER_TYPE = 'INSTAGRAM';
+export const INSTAGRAM_TRIGGER_SOURCES = ['COMMENT', 'DM', 'STORY_REPLY'] as const;
+export const INSTAGRAM_WORKFLOW_STEP_TYPES = [
+  'INSTAGRAM_DM',
+  'INSTAGRAM_PUBLIC_REPLY',
+  'INSTAGRAM_FOLLOW_GATE',
+] as const;
+export const INSTAGRAM_WORKFLOW_WAIT_EVENTS = ['instagram.postback', 'instagram.seen'] as const;
+
+export type InstagramTriggerSource = (typeof INSTAGRAM_TRIGGER_SOURCES)[number];
+export type InstagramWorkflowStepType = (typeof INSTAGRAM_WORKFLOW_STEP_TYPES)[number];
+
+export type InstagramCommentScope = {type: 'POST'; mediaId: string} | {type: 'ANY'} | {type: 'NEXT_REEL'};
+export type InstagramKeywordMatch =
+  {mode: 'WHOLE_WORD'; keywords: string[]} | {mode: 'PARTIAL'; keywords: string[]} | {mode: 'ANY_TEXT'};
+
+export interface InstagramWorkflowTriggerConfig {
+  socialAccountId: string;
+  sources: InstagramTriggerSource[];
+  commentScope?: InstagramCommentScope;
+  match: InstagramKeywordMatch;
+}
+
+export interface InstagramWorkflowTrigger {
+  triggerType: typeof INSTAGRAM_WORKFLOW_TRIGGER_TYPE;
+  triggerConfig: InstagramWorkflowTriggerConfig;
+}
+
+/** The message metadata shared by the DM and Story reply webhook paths. */
+export interface InstagramMessageTriggerMetadata {
+  mid: string;
+  reply_to?: {mid?: string; story?: {id?: string; url?: string}};
+}
+
+export interface InstagramMessageTrigger {
+  source: 'DM' | 'STORY_REPLY';
+  sourceEventKey: string;
+}
+
+export interface InstagramWorkflowLink {
+  label: string;
+  url: string;
+}
+
+export interface InstagramWorkflowButton {
+  label: string;
+}
+
+export interface InstagramDmStepConfig {
+  text: string;
+  button?: InstagramWorkflowButton;
+  links?: InstagramWorkflowLink[];
+}
+
+export interface InstagramPublicReplyStepConfig {
+  variations: string[];
+}
+
+export interface InstagramFollowGateStepConfig {
+  text: string;
+  button: InstagramWorkflowButton;
+}
+
+export type InstagramWorkflowStep =
+  | {type: 'INSTAGRAM_DM'; config: InstagramDmStepConfig}
+  | {type: 'INSTAGRAM_PUBLIC_REPLY'; config: InstagramPublicReplyStepConfig}
+  | {type: 'INSTAGRAM_FOLLOW_GATE'; config: InstagramFollowGateStepConfig};
+
+export interface InstagramWaitForEventStepConfig {
+  scope: 'instagram';
+  eventName: (typeof INSTAGRAM_WORKFLOW_WAIT_EVENTS)[number];
+  /** Seconds. Zero or omitted waits with no time limit. */
+  timeout?: number;
+}
+
+export interface InstagramFollowUpDelayStepConfig {
+  mode: 'duration';
+  amount: number;
+  unit: 'minutes';
+}

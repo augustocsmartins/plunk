@@ -141,7 +141,7 @@ export function WhatsAppSettings({canManage}: {canManage: boolean}) {
             <MessageCircle className="h-5 w-5" />
             WhatsApp
           </CardTitle>
-          <CardDescription>{t('Only project admins can manage the WhatsApp connection.')}</CardDescription>
+          <CardDescription>{t('Only workspace admins can manage the WhatsApp connection.')}</CardDescription>
         </CardHeader>
       </Card>
     );

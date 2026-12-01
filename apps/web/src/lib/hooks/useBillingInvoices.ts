@@ -35,9 +35,9 @@ export interface BillingInvoicesData {
 /**
  * Hook to fetch billing invoices from Stripe
  */
-export function useBillingInvoices(projectId: string | undefined, hasSubscription: boolean) {
+export function useBillingInvoices(workspaceId: string | undefined, hasSubscription: boolean) {
   const {data, error, mutate, isLoading} = useSWR<BillingInvoicesData>(
-    projectId && hasSubscription ? `/users/@me/projects/${projectId}/billing-invoices` : null,
+    workspaceId && hasSubscription ? `/users/@me/workspaces/${workspaceId}/billing-invoices` : null,
     {
       revalidateOnFocus: true,
       refreshInterval: 300000, // Refresh every 5 minutes

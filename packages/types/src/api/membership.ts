@@ -1,11 +1,11 @@
 /**
- * Project membership types
+ * Workspace membership types
  */
 
 import type {Role} from '@plunk/db';
 
 /**
- * Project member with user email
+ * Workspace member with user email
  */
 export interface MemberWithEmail {
   userId: string;
@@ -15,7 +15,7 @@ export interface MemberWithEmail {
 }
 
 /**
- * Project owner information
+ * Workspace owner information
  */
 export interface OwnerInfo {
   userId: string;
@@ -23,9 +23,9 @@ export interface OwnerInfo {
 }
 
 /**
- * Information about disabled projects for a user
+ * Information about disabled workspaces for a user
  */
-export interface DisabledProjectInfo {
-  hasDisabledProject: boolean;
-  disabledProjectNames: string[];
+export interface DisabledWorkspaceInfo {
+  hasDisabledWorkspace: boolean;
+  disabledWorkspaceNames: string[];
 }

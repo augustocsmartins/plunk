@@ -11,20 +11,20 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
 describe('WhatsAppService.handleWebhook', () => {
   const prisma = getPrismaClient();
   const secret = 'a'.repeat(48);
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
 
     await prisma.whatsAppConnection.create({
-      data: {projectId, instanceName: `plunk-${projectId.slice(0, 8)}`, webhookSecret: secret, status: 'CONNECTED'},
+      data: {workspaceId, instanceName: `plunk-${workspaceId.slice(0, 8)}`, webhookSecret: secret, status: 'CONNECTED'},
     });
   });
 
   const createMessage = (status: 'SENT' | 'DELIVERED' | 'READ' = 'SENT') =>
     prisma.whatsAppMessage.create({
-      data: {projectId, phone: '5541997867919', body: 'Oi', sourceType: 'TRANSACTIONAL', status, externalId: 'ABC123'},
+      data: {workspaceId, phone: '5541997867919', body: 'Oi', sourceType: 'TRANSACTIONAL', status, externalId: 'ABC123'},
     });
 
   it('rejects unknown secrets', async () => {
@@ -64,11 +64,11 @@ describe('WhatsAppService.handleWebhook', () => {
     expect(row.failedAt).not.toBeNull();
   });
 
-  it('ignores acks for messages of another project', async () => {
-    const other = await factories.createUserWithProject();
+  it('ignores acks for messages of another workspace', async () => {
+    const other = await factories.createUserWithWorkspace();
     const foreign = await prisma.whatsAppMessage.create({
       data: {
-        projectId: other.project.id,
+        workspaceId: other.workspace.id,
         phone: '5541997867919',
         body: 'Oi',
         sourceType: 'TRANSACTIONAL',
@@ -85,11 +85,11 @@ describe('WhatsAppService.handleWebhook', () => {
 
   it('tracks connection state changes', async () => {
     await WhatsAppService.handleWebhook(secret, {event: 'connection.update', data: {state: 'close'}});
-    let connection = await prisma.whatsAppConnection.findUniqueOrThrow({where: {projectId}});
+    let connection = await prisma.whatsAppConnection.findUniqueOrThrow({where: {workspaceId}});
     expect(connection.status).toBe('DISCONNECTED');
 
     await WhatsAppService.handleWebhook(secret, {event: 'connection.update', data: {state: 'open'}});
-    connection = await prisma.whatsAppConnection.findUniqueOrThrow({where: {projectId}});
+    connection = await prisma.whatsAppConnection.findUniqueOrThrow({where: {workspaceId}});
     expect(connection.status).toBe('CONNECTED');
     expect(connection.connectedAt).not.toBeNull();
   });

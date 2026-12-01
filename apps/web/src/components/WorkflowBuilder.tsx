@@ -35,6 +35,7 @@ import {
   Trash2,
   Unlink,
   UserCog,
+  Users,
   Webhook,
 } from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -46,9 +47,11 @@ import {toast} from 'sonner';
 import {Button, ConfirmDialog, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from '@plunk/ui';
 import {WorkflowSchemas} from '@plunk/shared';
 import {t as tx} from '../lib/i18n';
+import {INSTAGRAM_VISUAL_STEP_TYPES, InstagramStepDialog, type InstagramStepInput, type InstagramVisualStepType} from './workflow-steps/InstagramStepDialog';
 
 interface WorkflowBuilderProps {
   workflowId: string;
+  instagram?: boolean;
   steps: (WorkflowStep & {
     template?: {id: string; name: string} | null;
     outgoingTransitions: Array<{
@@ -67,7 +70,7 @@ interface WorkflowBuilderProps {
   onUpdate: () => void;
 }
 
-const STEP_TYPE_LABELS: Record<string, string> = {
+const STEP_TYPE_LABELS: Record<WorkflowStep['type'], string> = {
   TRIGGER: tx('Trigger'),
   SEND_EMAIL: tx('Send Email'),
   SEND_WHATSAPP: tx('Send WhatsApp'),
@@ -77,6 +80,9 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   EXIT: tx('Exit'),
   WEBHOOK: tx('Webhook'),
   UPDATE_CONTACT: tx('Update Contact'),
+  INSTAGRAM_DM: tx('Instagram DM'),
+  INSTAGRAM_PUBLIC_REPLY: tx('Instagram Public Reply'),
+  INSTAGRAM_FOLLOW_GATE: tx('Instagram Follow Gate'),
 };
 
 const STEP_TYPE_ICONS = {
@@ -89,6 +95,9 @@ const STEP_TYPE_ICONS = {
   EXIT: LogOut,
   WEBHOOK: Webhook,
   UPDATE_CONTACT: UserCog,
+  INSTAGRAM_DM: MessageCircle,
+  INSTAGRAM_PUBLIC_REPLY: MessageCircle,
+  INSTAGRAM_FOLLOW_GATE: Users,
 };
 
 const STEP_TYPE_COLORS = {
@@ -101,6 +110,9 @@ const STEP_TYPE_COLORS = {
   EXIT: '#dc2626',
   WEBHOOK: '#16a34a',
   UPDATE_CONTACT: '#4f46e5',
+  INSTAGRAM_DM: '#db2777',
+  INSTAGRAM_PUBLIC_REPLY: '#9333ea',
+  INSTAGRAM_FOLLOW_GATE: '#7c3aed',
 };
 
 const STEP_TYPE_BG = {
@@ -113,10 +125,28 @@ const STEP_TYPE_BG = {
   EXIT: '#fee2e2',
   WEBHOOK: '#dcfce7',
   UPDATE_CONTACT: '#e0e7ff',
+  INSTAGRAM_DM: '#fce7f3',
+  INSTAGRAM_PUBLIC_REPLY: '#f3e8ff',
+  INSTAGRAM_FOLLOW_GATE: '#ede9fe',
 };
+
+type BuilderStep = WorkflowBuilderProps['steps'][number];
+
+function isInstagramWait(step: BuilderStep) {
+  return step.type === 'WAIT_FOR_EVENT' && (step.config as {scope?: string} | null)?.scope === 'instagram';
+}
+
+function hasBranches(step: BuilderStep) {
+  return step.type === 'CONDITION' || isInstagramWait(step);
+}
+
+function transitionBranch(step: BuilderStep, condition: unknown) {
+  return getTransitionBranch(condition) ?? (isInstagramWait(step) ? 'event' : undefined);
+}
 
 // Multi-branch condition helpers
 function getExpectedBranches(config: any): string[] {
+  if (config?.scope === 'instagram') return config.timeout > 0 ? ['event', 'timeout'] : ['event'];
   if (config?.mode === 'multi') {
     return [...(config.branches || []).map((b: any) => b.id), 'default'];
   }
@@ -145,6 +175,8 @@ function getBranchHandles(config: any, transitions: Array<{condition: unknown}> 
 }
 
 function getBranchLabel(config: any, branchId: string): string {
+  if (branchId === 'event') return tx('Event received');
+  if (branchId === 'timeout') return tx('Timed out');
   if (config?.mode === 'multi') {
     if (branchId === 'default') return tx('Default');
     const branch = config.branches?.find((b: any) => b.id === branchId);
@@ -156,6 +188,8 @@ function getBranchLabel(config: any, branchId: string): string {
 const BRANCH_COLORS = ['#16a34a', '#dc2626', '#2563eb', '#d97706', '#7c3aed', '#0891b2', '#be185d', '#059669'];
 
 function getBranchColor(config: any, branchId: string): string {
+  if (branchId === 'event') return '#16a34a';
+  if (branchId === 'timeout') return '#d97706';
   if (config?.mode === 'multi') {
     if (branchId === 'default') return '#64748b';
     const idx = config.branches?.findIndex((b: any) => b.id === branchId) ?? 0;
@@ -287,7 +321,7 @@ function CustomNode({
 }: {
   data: {
     label: string;
-    type: string;
+    type: WorkflowStep['type'];
     stepId?: string;
     icon?: any;
     color?: string;
@@ -393,7 +427,7 @@ function CustomNode({
                 color,
               }}
             >
-              {STEP_TYPE_LABELS[data.type] ?? data.type}
+              {STEP_TYPE_LABELS[data.type]}
             </span>
           </div>
         </div>
@@ -537,9 +571,10 @@ const STEP_TYPE_OPTIONS = [
   {value: 'EXIT', label: tx('Exit'), icon: LogOut, color: STEP_TYPE_COLORS.EXIT},
 ];
 
-export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderProps) {
+export function WorkflowBuilder({workflowId, instagram = false, steps, onUpdate}: WorkflowBuilderProps) {
   const {data: config} = useConfig();
   const whatsappEnabled = config?.features.whatsapp?.enabled ?? false;
+  const [creatingStep, setCreatingStep] = useState<InstagramVisualStepType | null>(null);
   const [pickerContext, setPickerContext] = useState<PickerContext | null>(null);
   const [transitionToDisconnect, setTransitionToDisconnect] = useState<string | null>(null);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -603,11 +638,11 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
       const sourceHandles =
         step.type === 'EXIT'
           ? []
-          : step.type === 'CONDITION'
-            ? getBranchHandles(step.config, outgoing).map(branchId => ({
+          : hasBranches(step)
+            ? getBranchHandles(step.config, outgoing.map(t => ({condition: {branch: transitionBranch(step, t.condition)}}))).map(branchId => ({
                 id: branchId,
                 color: getBranchColor(step.config, branchId),
-                connectable: !outgoing.some(t => getTransitionBranch(t.condition) === branchId),
+                connectable: !outgoing.some(t => transitionBranch(step, t.condition) === branchId),
               }))
             : [{id: SOURCE_HANDLE_ID, color: '#94a3b8', connectable: outgoing.length === 0}];
 
@@ -634,14 +669,11 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
     steps.forEach(step => {
       if (step.type === 'EXIT') return; // Exit steps can't have next steps
 
-      if (step.type === 'CONDITION') {
+      if (hasBranches(step)) {
         const expectedBranches = getExpectedBranches(step.config);
 
         expectedBranches.forEach(branchId => {
-          const hasBranch = step.outgoingTransitions?.some(t => {
-            const condition = t.condition;
-            return condition && typeof condition === 'object' && 'branch' in condition && condition.branch === branchId;
-          });
+          const hasBranch = step.outgoingTransitions?.some(t => transitionBranch(step, t.condition) === branchId);
 
           if (!hasBranch) {
             nodes.push({
@@ -683,12 +715,8 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
     steps.forEach(step => {
       if (step.outgoingTransitions && step.outgoingTransitions.length > 0) {
         step.outgoingTransitions.forEach(transition => {
-          const condition = transition.condition;
-          const isConditional = condition && typeof condition === 'object' && 'branch' in condition;
-          const branch =
-            condition && typeof condition === 'object' && 'branch' in condition
-              ? (condition.branch as string)
-              : undefined;
+          const branch = transitionBranch(step, transition.condition);
+          const isConditional = Boolean(branch);
 
           const branchColor = branch ? getBranchColor(step.config, branch) : '#94a3b8';
           const branchLabel = branch ? getBranchLabel(step.config, branch) : undefined;
@@ -724,17 +752,11 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
       // Add edges from steps to their "Add Step" nodes
       if (step.type === 'EXIT') return;
 
-      if (step.type === 'CONDITION') {
+      if (hasBranches(step)) {
         const expectedBranches = getExpectedBranches(step.config);
 
         expectedBranches.forEach(branchId => {
-          const hasBranch = step.outgoingTransitions?.some(
-            t =>
-              t.condition &&
-              typeof t.condition === 'object' &&
-              'branch' in t.condition &&
-              t.condition.branch === branchId,
-          );
+          const hasBranch = step.outgoingTransitions?.some(t => transitionBranch(step, t.condition) === branchId);
 
           if (!hasBranch) {
             const color = getBranchColor(step.config, branchId);
@@ -800,8 +822,10 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
   // Handle creating a new step from the + node
 
   const handleCreateStep = useCallback(
-    async (stepType: string) => {
-      if (!pickerContext) return;
+    async (stepType: WorkflowStep['type'], input?: InstagramStepInput) => {
+      if (!pickerContext) return false;
+      const name = input?.name ?? (instagram ? STEP_TYPE_LABELS[stepType] : `New ${stepType.toLowerCase().replace('_', ' ')}`);
+      const stepConfig = input?.config ?? {};
 
       // Inserting into an existing transition is a single atomic call — the API
       // re-points the transition at the new step and wires it on to the original
@@ -812,10 +836,10 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
             'POST',
             `/workflows/${workflowId}/transitions/${pickerContext.transitionId}/insert-step`,
             {
-              type: stepType as WorkflowStep['type'],
-              name: `New ${stepType.toLowerCase().replace('_', ' ')}`,
+              type: stepType,
+              name,
               position: {x: 0, y: 0}, // Will be auto-positioned by dagre layout
-              config: {},
+              config: stepConfig,
             },
           );
 
@@ -823,14 +847,15 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
           setPickerContext(null);
           onUpdate();
 
-          setTimeout(() => {
+          if (!input && !instagram) setTimeout(() => {
             const event = new CustomEvent('workflow-edit-step', {detail: {stepId: newStep.id}});
             window.dispatchEvent(event);
           }, 100);
+          return true;
         } catch (error) {
           toast.error(error instanceof Error ? error.message : tx('Couldn’t insert the step. Try again.'));
         }
-        return;
+        return false;
       }
 
       const addStepContext = pickerContext;
@@ -840,24 +865,13 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
         const fromStep = steps.find(s => s.id === addStepContext.fromStepId);
         if (!fromStep) {
           toast.error(tx('Parent step not found'));
-          return;
+          return false;
         }
 
-        // For CONDITION steps, check if the branch already exists
-        if (fromStep.type === 'CONDITION' && addStepContext.branch) {
-          const existingBranchTransition = fromStep.outgoingTransitions?.find(t => {
-            const condition = t.condition;
-            return (
-              condition &&
-              typeof condition === 'object' &&
-              'branch' in condition &&
-              condition.branch === addStepContext.branch
-            );
-          });
-          if (existingBranchTransition) {
-            toast.error(tx('The {branch} branch already has a connection', {branch: addStepContext.branch}));
-            return;
-          }
+        if (hasBranches(fromStep) && addStepContext.branch &&
+          fromStep.outgoingTransitions.some(t => transitionBranch(fromStep, t.condition) === addStepContext.branch)) {
+          toast.error(tx('The {branch} branch already has a connection', {branch: addStepContext.branch}));
+          return false;
         }
 
         // Create the new step (autoConnect: false because we manually create the transition with branch info)
@@ -865,10 +879,10 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
           'POST',
           `/workflows/${workflowId}/steps`,
           {
-            type: stepType as WorkflowStep['type'],
-            name: `New ${stepType.toLowerCase().replace('_', ' ')}`,
+            type: stepType,
+            name,
             position: {x: 0, y: 0}, // Will be auto-positioned by dagre layout
-            config: {},
+            config: stepConfig,
             autoConnect: false, // We manually create transitions to preserve branch information
           },
         );
@@ -876,8 +890,8 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
         const newStepId = newStep.id;
 
         // Create the transition with proper condition
-        const condition = addStepContext.branch ? {branch: addStepContext.branch} : null;
-        const expectedBranches = fromStep.type === 'CONDITION' ? getExpectedBranches(fromStep.config) : [];
+        const condition = addStepContext.branch && addStepContext.branch !== 'event' ? {branch: addStepContext.branch} : null;
+        const expectedBranches = hasBranches(fromStep) ? getExpectedBranches(fromStep.config) : [];
         const branchIndex = addStepContext.branch ? expectedBranches.indexOf(addStepContext.branch) : -1;
         const priority = branchIndex >= 0 ? branchIndex : 0;
 
@@ -897,16 +911,18 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
         onUpdate();
 
         // Trigger edit dialog for the new step after a short delay
-        setTimeout(() => {
+        if (!input && !instagram) setTimeout(() => {
           const event = new CustomEvent('workflow-edit-step', {detail: {stepId: newStepId}});
           window.dispatchEvent(event);
         }, 100);
+        return true;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : tx('Couldn’t add the step. Try again.'));
+        return false;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pickerContext, workflowId, onUpdate],
+    [pickerContext, workflowId, onUpdate, steps, instagram],
   );
 
   // Get all steps that will be affected by deleting a step (the step itself + all downstream steps)
@@ -1031,8 +1047,9 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
       if (fromStep.type === 'EXIT') return false;
 
       // The slot being dragged from has to be free
-      if (fromStep.type === 'CONDITION') {
-        if (fromStep.outgoingTransitions?.some(t => getTransitionBranch(t.condition) === sourceHandle)) return false;
+      if (hasBranches(fromStep)) {
+        if (!sourceHandle || !getExpectedBranches(fromStep.config).includes(sourceHandle)) return false;
+        if (fromStep.outgoingTransitions?.some(t => transitionBranch(fromStep, t.condition) === sourceHandle)) return false;
       } else if ((fromStep.outgoingTransitions?.length ?? 0) > 0) {
         return false;
       }
@@ -1049,8 +1066,8 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
       if (!source || !target || !isValidConnection(connection)) return;
 
       const fromStep = steps.find(s => s.id === source);
-      const branch = fromStep?.type === 'CONDITION' ? sourceHandle : null;
-      const expectedBranches = fromStep?.type === 'CONDITION' ? getExpectedBranches(fromStep.config) : [];
+      const branch = fromStep && hasBranches(fromStep) ? sourceHandle : null;
+      const expectedBranches = fromStep && hasBranches(fromStep) ? getExpectedBranches(fromStep.config) : [];
       const branchIndex = branch ? expectedBranches.indexOf(branch) : -1;
 
       try {
@@ -1060,7 +1077,7 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
           {
             fromStepId: source,
             toStepId: target,
-            condition: branch ? {branch} : null,
+            condition: branch && branch !== 'event' ? {branch} : null,
             priority: branchIndex >= 0 ? branchIndex : 0,
           },
         );
@@ -1080,7 +1097,7 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
 
       try {
         const fromStep = steps.find(s => s.id === pickerContext.fromStepId);
-        const expectedBranches = fromStep?.type === 'CONDITION' ? getExpectedBranches(fromStep.config) : [];
+        const expectedBranches = fromStep && hasBranches(fromStep) ? getExpectedBranches(fromStep.config) : [];
         const branchIndex = pickerContext.branch ? expectedBranches.indexOf(pickerContext.branch) : -1;
 
         await network.fetch<unknown, typeof WorkflowSchemas.createTransition>(
@@ -1089,7 +1106,7 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
           {
             fromStepId: pickerContext.fromStepId,
             toStepId,
-            condition: pickerContext.branch ? {branch: pickerContext.branch} : null,
+            condition: pickerContext.branch && pickerContext.branch !== 'event' ? {branch: pickerContext.branch} : null,
             priority: branchIndex >= 0 ? branchIndex : 0,
           },
         );
@@ -1212,8 +1229,14 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
         </ReactFlow>
       </div>
 
+      {creatingStep && steps[0] && (
+        <InstagramStepDialog step={{...steps[0], id: '', type: creatingStep, name: STEP_TYPE_LABELS[creatingStep], config: {}}}
+          workflowId={workflowId} open onOpenChange={open => !open && setCreatingStep(null)}
+          onSuccess={() => {}} onCreate={input => handleCreateStep(creatingStep, input)} />
+      )}
+
       {/* Step type picker dialog — used both to append after a step and to insert into a transition */}
-      <Dialog open={!!pickerContext} onOpenChange={open => !open && setPickerContext(null)}>
+      <Dialog open={!!pickerContext && !creatingStep} onOpenChange={open => !open && setPickerContext(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{pickerContext?.mode === 'insert' ? tx('Insert Step') : tx('Add Step')}</DialogTitle>
@@ -1224,7 +1247,10 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
             </p>
           )}
           <div className="grid grid-cols-2 gap-3 py-4">
-            {STEP_TYPE_OPTIONS
+            {(instagram ? [
+              ...INSTAGRAM_VISUAL_STEP_TYPES.map(value => ({value, label: STEP_TYPE_LABELS[value], icon: STEP_TYPE_ICONS[value], color: STEP_TYPE_COLORS[value]})),
+              STEP_TYPE_OPTIONS[STEP_TYPE_OPTIONS.length - 1]!,
+            ] : STEP_TYPE_OPTIONS)
               // An exit step ends the path, so it can never sit between two steps.
               .filter(option => !(pickerContext?.mode === 'insert' && option.value === 'EXIT'))
               // WhatsApp steps need an Evolution API server configured on the instance
@@ -1234,7 +1260,11 @@ export function WorkflowBuilder({workflowId, steps, onUpdate}: WorkflowBuilderPr
                 return (
                   <button
                     key={option.value}
-                    onClick={() => handleCreateStep(option.value)}
+                    onClick={() => {
+                      const type = option.value as WorkflowStep['type'];
+                      if (instagram && type !== 'EXIT') setCreatingStep(type as InstagramVisualStepType);
+                      else void handleCreateStep(type);
+                    }}
                     className="flex flex-col items-center gap-2 p-4 rounded-lg border border-neutral-200 hover:border-neutral-400 hover:bg-neutral-50 transition-all group"
                   >
                     <div

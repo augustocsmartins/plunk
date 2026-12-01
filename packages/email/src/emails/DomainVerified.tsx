@@ -5,16 +5,16 @@ import {Footer} from '../common/Footer';
 import {Header} from '../common/Header';
 
 interface DomainVerifiedEmailProps {
-  projectName: string;
-  projectId: string;
+  workspaceName: string;
+  workspaceId: string;
   domain: string;
   dashboardUrl?: string;
   landingUrl?: string;
 }
 
 export function DomainVerifiedEmail({
-  projectName = 'My Project',
-  projectId = 'proj_example123',
+  workspaceName = 'My Workspace',
+  workspaceId = 'proj_example123',
   domain = 'example.com',
   dashboardUrl = 'https://next-app.useplunk.com',
   landingUrl = 'https://www.useplunk.com',
@@ -29,8 +29,8 @@ export function DomainVerifiedEmail({
         </Heading>
 
         <Text className="mb-8 mt-0 text-base leading-relaxed text-gray-600">
-          Your domain <strong className="font-medium text-gray-900">{domain}</strong> for project{' '}
-          <strong className="font-medium text-gray-900">{projectName}</strong> has been successfully verified and is now
+          Your domain <strong className="font-medium text-gray-900">{domain}</strong> for workspace{' '}
+          <strong className="font-medium text-gray-900">{workspaceName}</strong> has been successfully verified and is now
           ready to send emails.
         </Text>
 
@@ -77,12 +77,12 @@ export function DomainVerifiedEmail({
 
         <Section>
           <Link href={dashboardUrl} className="text-sm text-gray-500" style={{textDecoration: 'none'}}>
-            View project dashboard →
+            View workspace dashboard →
           </Link>
         </Section>
       </Section>
 
-      <Footer projectId={projectId} landingUrl={landingUrl} />
+      <Footer workspaceId={workspaceId} landingUrl={landingUrl} />
     </EmailLayout>
   );
 }

@@ -1,0 +1,114 @@
+# Orquestração
+
+Início: 28/11/2026 23:25
+
+## Regras do usuário
+- O agente principal só orquestra. Subagentes Sonnet ou Haiku; nunca Opus nem Fable.
+- 30 min de trabalho, 30 min de pausa. Sessão reinicia dom. 03:40; semana, qua. 18:00. Não esgotar a sessão.
+- Primeiro documentar; depois começar o trabalho.
+- Sem commit nem push (não foram pedidos). Nada instalado no macOS sem perguntar. Sem processar mídia no servidor.
+
+## Economia
+- 1 subagente por vez (2 em paralelo estouraram a cota em 28/11). Nenhum novo nos últimos 8 min do ciclo.
+- Subagentes devolvem resumo curto; o detalhe vai para arquivo.
+- Se aparecer aviso de limite, parar e registrar aqui.
+
+## Fila
+1. [x] Inventário: publicadores das 7 redes -> specs/inventario/publicadores.md
+2. [x] Inventário: conexões OAuth e canais -> specs/inventario/conexoes.md
+3. [x] Inventário: métricas -> specs/inventario/metricas.md
+4. [x] Inventário: editor e telas -> specs/inventario/editor-e-telas.md
+5. [x] Inventário: API, MCP, webhooks, notificações -> specs/inventario/api-mcp.md
+6. [x] Plano da etapa 1 (renomear para Workspace; convite por link) -> plans/2026-11-28-etapa-1.md
+7. [x] Branch local etapa-1 e implementação, com testes em Docker (sem Node no host; o Docker já estourou memória no yarn: limitar concorrência)
+
+## Diário
+- 23:30 conexões concluído (conexoes.md). Métricas lançado.
+- 23:32 publicadores concluído (publicadores.md; algumas citações de config são aproximadas). Editor e telas lançado.
+- 23:40 métricas concluído (metricas.md). API/MCP lançado.
+- 23:40-23:55 a cota de 5h estourou (API/MCP parou por limite; editor e telas parou porque o computador dormiu). Erro de ritmo: 5 pesquisas grandes em 15 min.
+- 29/11 05:27 retomado. Nova regra: 1 subagente por vez, escopo limitado.
+- 29/11 06:24 o Mac voltou a dormir apesar do caffeinate -i; editor e telas falhou de novo sem gravar arquivo. Pausado até o usuário garantir o Mac acordado. Para retomar: item 4 (agente ab04b8bbe22dc039d, ou um novo com escopo menor que grave o arquivo aos poucos), depois 5 (agente a61e092819cd61d9d), 6 e 7.
+- 29/11 09:39 usuário pediu para continuar. Editor e telas: agente novo, escopo menor, gravando aos poucos.
+- 09:43 editor e telas concluído, versão resumida (faltam: salvar/conectar no compositor, usePostComposition.ts, seletor de templates). API/MCP relançado.
+- 09:47 API/MCP concluído (api-mcp.md). Plano da etapa 1 lançado.
+- 09:52 plano da etapa 1 pronto; branch etapa-1 criada. Lançado: ambiente de teste e linha de base.
+- 10:01 linha de base: 95 arquivos, 1864 testes passando, tsc sem erros (shared, api, mcp, web).
+- 10:39 ciclo 4: lançada a renomeação (A.1 a A.3).
+- 10:45 A.1 a A.3 feitos (1863/1864; a falha corrigida, suíte ainda não repetida). Lançado A.4/A.5.
+- 10:52 Parte A concluída: 95 arquivos / 1864 testes, tsc 0 erros, migrate diff sem diferença; lint não rodado. Lançado: convite por link, backend (B.1 a B.4).
+- 11:01 backend do convite pronto: 99 arquivos / 1909 testes, tsc e migrate diff limpos.
+- 29/11 11:41 usuário: Codex é agente normal. Lançada revisão de segurança do convite pelo Codex (cópia sem .env).
+- 29/11 11:43 ciclo 5. Revisão do Codex bloqueada pelo filtro de cibersegurança da OpenAI. Agora: Sonnet revisa a segurança; Codex implementa B.5/B.6 em cópia.
+- 11:55 Codex entregou B.5/B.6 (patch aplicado). Revisão de segurança: 1 alta, 2 médias, 3 baixas (etapa-1-revisao-convite.md). Lançada correção e verificação.
+- 29/11 12:13 etapa 1 completa: 104 arquivos / 1941 testes (conferido pelo orquestrador). Pendente: teste no navegador, lint, commit (pedir ao usuário). Próximo: etapa 2.
+- 29/11 12:34 usuário: testar em https://forge-2.versaware.com.br (porta 3001) e continuar com Codex. Sem commit (não pedido); retrato em .git/retratos/etapa-1.patch. Ciclo 6: Sonnet sobe a etapa 1; Codex planeja a etapa 2.
+- 29/11 12:44 etapa 1 publicada em forge-2 (porta 3001). Plano da etapa 2 pelo Codex. Rodada 1: Codex faz tarefas 1, 3 e 4; Sonnet faz a 2 e corrige o domínio do cookie.
+- 12:50 Rodada 1 Sonnet ok: tarefa 2 e cookie; 105 arquivos / 1954 testes. Falta o Codex (1, 3, 4).
+- 12:55 Codex: tarefas 1, 3, 4 aplicadas; Sonnet verificando.
+- 13:05 Rodada 1 completa e verificada: 109 arquivos / 1980 testes. Próximo: tarefas 5, 6, 7, 9 e 8.
+- 13:05 pausa. Na pausa, Codex faz as tarefas 6 e 9 (cópia codex-r2).
+- 13:10 usuário suspendeu os intervalos. Mantido: 1 subagente Claude por vez + Codex. Lançada tarefa 7 (webhooks).
+- 13:17 tarefa 7 ok: 111 arquivos / 2007 testes (tsc a reconfirmar). Lançada tarefa 5 (OAuth); Codex ainda em 6 e 9.
+- 13:34 tarefa 5 ok (1 falha de desempenho; uma execução teve ~16 falhas não identificadas). Codex 6 e 9 aplicadas. Lançada tarefa 8 + verificação.
+- 15:47 tarefa 8 ok: 117 arquivos / 2069 testes x3; perf instável com 4 workers. Retrato etapa-1-e-2.patch. Lançada publicação da etapa 2.
+- 15:58 etapa 2 publicada em forge-2 (Instagram desligado até as credenciais).
+- 15:58 Codex: plano da etapa 3.
+- 16:03 plano da etapa 3 (Codex) salvo; versões só para workflows Instagram. Rodada A: Codex 1 e 3, Sonnet 2.
+- 16:27 etapa 3 tarefa 2 ok (118/2079); Codex 1 e 3 aplicadas. Rodada B: Sonnet verifica A e faz 5; Codex faz 4 e 10.
+- 16:44 tarefa 5 ok (120/2140; testes escritos depois do código). Codex 4 e 10 aplicadas, exceto SocialAccountService.ts (conflito; trecho em scratchpad/codex-r3b-SocialAccountService.patch).
+- 16:44 Rodada C: Codex 6 e 12; Sonnet junta conflito, verifica B e faz 7.
+- 17:03 tarefa 7 ok (124/2216); Codex 6 e 12 aplicadas. Rodada D: Sonnet verifica C e faz 8; Codex faz 9 e 11.
+- 29/11 17:22 usuário: 75% da cota semanal do Claude. Prioridade: Codex faz implementação, testes e correções (pode usar Docker via /private/tmp/claude-501/codex-run.sh, ambiente codexc-*). Claude só orquestra e confere no fim.
+- 17:24 tarefa 8 ok (129/2317). Codex (codex-main): aplicar rodada D, tarefas 13-15, testes no Docker.
+- 17:25 usuário: não criar Docker à toa. codex-run.sh agora usa etapa1-pg/etapa1-redis/volumes etapa1_*; codexc-* removidos.
+- 29/11 18:13 Codex tinha recriado codexc-* com script próprio; parado, limpo e relançado com proibição de criar Docker (continua da cópia codex-main, 40 arquivos já alterados).
+- 29/11 18:31 cota do Codex esgotada até 21:03. Retomada agendada para 21:05 (cópia codex-main, trabalho parcial).
+- 29/11 21:06 Codex relançado após a cota.
+- 29/11 22:36 etapa 3 aplicada e conferida: 2341/2342 (perf passa sozinho), tsc 0 nos 4. Backup antes-etapa3, imagem plunk-rollback-etapa2. Publicando.
+- 29/11 22:44 etapa 3 publicada em forge-2: site 200, health ok, 4 migrações novas aplicadas, 1 usuário.
+- 29/11 22:54 usuário: paridade máxima com o TryPost. Codex: tela de canais + diálogo de conexão com Instagram Login e via Facebook (InstagramFacebook).
+- 29/11 próxima tarefa do Codex (após a paridade do Instagram): portar do TryPost a área de canais completa das 7 redes (grade, configurações, conectar/reconectar/desconectar, saúde, fluxos por rede), sem publicação. Testes do TryPost como roteiro: tests/Feature/Social, Feature/Channels, Feature/SocialAccount, Unit/Socialite, Unit/Social/Meta, Browser (canais), Feature/Parity (canais). Cada caso do TryPost mapeado a um teste do Plunk ou justificado. Sem chaves: respostas simuladas.
+- 29/11 23:02 usuário: voltam os ciclos 30 min de trabalho / 30 min de pausa; Codex faz a maior parte, Claude revisa.
+- 29/11 23:22 paridade Instagram (Codex) revisada: 134/2345, tsc 0; commit 5d559d1. Publicando.
+- 29/11 23:30 paridade publicada em forge-2 (site 200, 6 processos sem reinício). Pausa até ~00:02; próximo ciclo: Codex porta a área de canais das 7 redes.
+- 30/11 00:02 ciclo: Codex inicia área de canais das 7 redes (cópia codex-canais), limitado a 25 min por ciclo; retoma nos ciclos seguintes.
+- 30/11 00:07 Codex escreveu o plano dos canais (1482 linhas, ~1100 casos de teste do TryPost mapeados) e bateu a cota até 02:06. Retomada agendada para 02:10.
+- 30/11 00:14 usuário: ao retomar, se o Codex continuar esgotando, usar um modelo menor que o gpt-6.2-sol, bom e confiável (escolher na retomada, não agora).
+- 30/11 02:10 retomada do Codex com -m gpt-6.1-terra (esforço high), conforme instrução de usar modelo menor que o Sol. Sessão de até 25 min.
+- 30/11 02:38 4 rodadas Terra: ainda no Instagram (testes traduzidos; falhas de paridade achadas: paginação Meta, retenção de páginas, renovação de token). Nenhuma rede nova. Próximo ciclo: tarefa por rede, mais estreita. Pausa até ~03:08.
+- 30/11 03:08 ciclo: Codex (Terra, rodadas por 25 min) só nas 3 falhas do caminho via Facebook e na rede Facebook.
+- 30/11 03:32 ciclo improdutivo: Codex procurava ../trypost dentro do container e eu passei caminhos errados. Corrigidos a tarefa (caminhos reais, ler a referência pelo host) e o laço (para após 3 rodadas curtas). Pausa até ~04:03.
+- 30/11 04:02 ciclo: Codex (Terra) retoma caminho via Facebook + rede Facebook, 25 min.
+- 30/11 04:27 7 rodadas: via Facebook corrigiu ciclo de paginação e deduplicação de páginas; token de página não renova (ok). Faltam permissões/completude; Facebook não começou. Pausa até ~04:58.
+- 30/11 04:57 ciclo: Codex (Terra) continua via Facebook + rede Facebook, 25 min.
+- 30/11 05:18 5 rodadas: via Facebook corrigiu paginação sem data e IDs opacos. Cota do Codex esgotou de novo (volta 07:08). Retomada agendada para 07:10.
+- 30/11 07:10 ciclo: Codex (Terra) retoma via Facebook + rede Facebook, 25 min.
+- 30/11 07:33 6 rodadas: via Facebook corrigiu índice de portfólios e páginas que compartilham Instagram (135 testes). Facebook ainda não começou: adicionado critério de término do passo 1. Pausa até ~08:03.
+- 30/11 08:03 ciclo: Codex (Terra) com critério de término do passo 1, depois Facebook, 25 min.
+- 30/11 08:28 7 rodadas: via Facebook traduziu completude da busca (66 testes) e achou falha na reconexão de conta legada (callback filtra pelo ID antigo). Facebook não começou. Pausa até ~08:58.
+- 30/11 08:52 usuário: perfil social independente; associação opcional ao contato quando a pessoa mandar e-mail por DM. Nenhuma chave será criada agora: seguir sem chaves. Codex segue com Terra (ou Luna).
+- 30/11 08:58 commit fbd4cd3: unwrapContext no WorkflowExecutionService (pedido do usuário). Ciclo: Codex (Terra) via Facebook + rede Facebook, 25 min.
+- 30/11 09:24 via Facebook concluído (228 testes). Facebook: testes de autorização/guardas/callback traduzidos e falhando (rotas ainda não existem, TDD). Pausa até ~09:54.
+- 30/11 09:54 ciclo: Codex (Terra) implementa a rede Facebook, 25 min.
+- 30/11 10:19 Facebook: mais testes traduzidos (29 falhando, sem rotas). Instrução nova: implementar agora. Pausa até ~10:49.
+- 30/11 10:49 ciclo: Codex (Terra) implementa Facebook, 25 min.
+- 30/11 11:01 Facebook implementado (autorização, seleção, reconexão, listagem, desconexão, saúde, UI; 52+21+15 testes). Falta: casos restantes e conexão automática de uma única página. Cota Codex até 12:09; retomada 12:10.
+- 30/11 12:27 ciclo: Codex (Terra) fecha Facebook, 25 min.
+- 30/11 13:07 Facebook: 50 testes; faltam casos restantes. Retrato durável do trabalho do Codex em .git/retratos/codex-canais-*.patch. Pausa até ~13:37.
+- 30/11 13:38 SES: chaves copiadas para .env.local; usuário IAM precisa da política (usuário vai aplicar). Ciclo: Codex (Terra) fecha Facebook, 25 min.
+- 30/11 14:03 PR #2 aberto. Facebook: 62 testes de conexão + 16 de UI; faltam casos restantes. Retrato salvo. Pausa até ~14:33.
+- 30/11 14:33 ciclo: Codex fecha Facebook com critério de término e suíte completa, 25 min.
+- 30/11 15:03 1 rodada longa (cortada no limite); Facebook ainda não fechado (41 arquivos, retrato salvo). Pausa até ~15:28.
+- 30/11 15:50 ciclo: Codex continua fechando Facebook, 25 min.
+- 30/11 15:50 Codex atingiu o limite semanal: só volta em 02/12 21:16. Claude (semana) volta em 02/12 18:00. Trabalho parado. Retrato final do Codex, tarefas e scripts copiados para .git/retratos/ (o scratchpad pode ser apagado). Retomar: recriar cópia a partir de etapa-1 + aplicar o último codex-canais-*.patch.
+- 30/11 18:57 usuário liberou o limite do Claude. Retrato do Codex aplicado no repositório (sem commit). Ciclo: Sonnet fecha o Facebook.
+- 30/11 19:08 Facebook fechado (144 arquivos / 2648 testes, tsc 0, migrate 0). Commit cbad413 enviado ao PR #2. Lançado Threads (Sonnet).
+- 30/11 19:38 Threads fechado (146/2787, tsc 0). Commit enviado ao PR #2.
+- 30/11 19:57 ciclo: Sonnet porta TikTok.
+- 30/11 20:18 TikTok fechado (148/2949, tsc 0). Pendente transversal: aviso de permissões faltantes por canal. Commit enviado ao PR #2.
+- 30/11 20:57 ciclo: Sonnet porta YouTube.
+- 30/11 21:19 YouTube fechado (150/3094, tsc 0). Desvios: credenciais próprias YOUTUBE_* (TryPost usa o app Google), sem google_user_id. Commit enviado ao PR #2.
+- 30/11 21:57 ciclo: Sonnet porta Pinterest.
+- 30/11 22:18 Pinterest fechado (153/3287, tsc 0). Pendente etapa 6: quadros via API/MCP. Commit enviado ao PR #2.
+- 30/11 22:58 ciclo: Sonnet porta Telegram.

@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 
 import {Controller, Delete, Get, Middleware, Patch, Post, Put} from '@overnightjs/core';
-import {BillingLimitSchemas, ProjectSchemas, UserSchemas, UtilitySchemas} from '@plunk/shared';
+import {BillingLimitSchemas, WorkspaceSchemas, UserSchemas, UtilitySchemas} from '@plunk/shared';
 import type {NextFunction, Request, Response} from 'express';
 
 import {
@@ -150,7 +150,7 @@ export class Users {
 
     if (memberships > 0) {
       throw new BadRequest(
-        'You are still a member of at least one project. Leave or delete every project before deleting your account.',
+        'You are still a member of at least one workspace. Leave or delete every workspace before deleting your account.',
       );
     }
 
@@ -170,55 +170,57 @@ export class Users {
 
     await NtfyService.notifyUserDeleted(user.email, user.id);
 
+    UserService.expireLegacyCookie(res);
+
     return res
       .status(200)
       .cookie(UserService.COOKIE_NAME, '', UserService.cookieOptions(new Date()))
       .json({success: true, message: 'Account deleted successfully'});
   }
 
-  @Get('@me/projects')
+  @Get('@me/workspaces')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async meProjects(req: Request, res: Response, _next: NextFunction) {
+  public async meWorkspaces(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
 
     if (!auth.userId) {
       throw new NotAuthenticated();
     }
 
-    const projects = await UserService.projects(auth.userId);
+    const workspaces = await UserService.workspaces(auth.userId);
 
-    return res.status(200).json(projects);
+    return res.status(200).json(workspaces);
   }
 
-  @Post('@me/projects')
+  @Post('@me/workspaces')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async createProject(req: Request, res: Response, _next: NextFunction) {
+  public async createWorkspace(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
 
     if (!auth.userId) {
       throw new NotAuthenticated();
     }
 
-    // Check if user is a member of any disabled project
-    const {hasDisabledProject, disabledProjectNames} = await SecurityService.userHasDisabledProject(auth.userId);
-    if (hasDisabledProject) {
+    // Check if user is a member of any disabled workspace
+    const {hasDisabledWorkspace, disabledWorkspaceNames} = await SecurityService.userHasDisabledWorkspace(auth.userId);
+    if (hasDisabledWorkspace) {
       throw new HttpException(
         403,
-        `You cannot create new projects at this time. Please contact support for assistance.`,
-        ErrorCode.PROJECT_DISABLED,
+        `You cannot create new workspaces at this time. Please contact support for assistance.`,
+        ErrorCode.WORKSPACE_DISABLED,
       );
     }
 
-    const {name} = ProjectSchemas.create.parse(req.body);
+    const {name} = WorkspaceSchemas.create.parse(req.body);
 
     // Generate unique API keys
     const publicKey = `pk_${randomBytes(32).toString('hex')}`;
     const secretKey = `sk_${randomBytes(32).toString('hex')}`;
 
-    // Create the project
-    const project = await prisma.project.create({
+    // Create the workspace
+    const workspace = await prisma.workspace.create({
       data: {
         name,
         public: publicKey,
@@ -232,48 +234,48 @@ export class Users {
       },
     });
 
-    // Send notification about project creation
-    await NtfyService.notifyProjectCreated(project.name, project.id, auth.userId);
+    // Send notification about workspace creation
+    await NtfyService.notifyWorkspaceCreated(workspace.name, workspace.id, auth.userId);
 
-    return res.status(201).json(project);
+    return res.status(201).json(workspace);
   }
 
-  @Patch('@me/projects/:id')
+  @Patch('@me/workspaces/:id')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async updateProject(req: Request, res: Response, _next: NextFunction) {
+  public async updateWorkspace(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
-    const data = ProjectSchemas.update.parse(req.body);
+    const data = WorkspaceSchemas.update.parse(req.body);
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Update the project
-    const project = await prisma.project.update({
+    // Update the workspace
+    const workspace = await prisma.workspace.update({
       where: {id},
       data,
     });
 
-    return res.status(200).json(project);
+    return res.status(200).json(workspace);
   }
 
-  @Post('@me/projects/:id/regenerate-keys')
+  @Post('@me/workspaces/:id/regenerate-keys')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async regenerateProjectKeys(req: Request, res: Response, _next: NextFunction) {
+  public async regenerateWorkspaceKeys(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
     // Generate new unique API keys
     const publicKey = `pk_${randomBytes(32).toString('hex')}`;
     const secretKey = `sk_${randomBytes(32).toString('hex')}`;
 
-    // Update the project with new keys
-    const project = await prisma.project.update({
+    // Update the workspace with new keys
+    const workspace = await prisma.workspace.update({
       where: {id},
       data: {
         public: publicKey,
@@ -293,12 +295,12 @@ export class Users {
     });
 
     // Send notification about API key regeneration
-    await NtfyService.notifyApiKeysRegenerated(project.name!, id!, auth.userId!);
+    await NtfyService.notifyApiKeysRegenerated(workspace.name!, id!, auth.userId!);
 
-    return res.status(200).json(project);
+    return res.status(200).json(workspace);
   }
 
-  @Post('@me/projects/:id/checkout')
+  @Post('@me/workspaces/:id/checkout')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async createCheckoutSession(req: Request, res: Response, _next: NextFunction) {
@@ -311,27 +313,27 @@ export class Users {
       return res.status(404).json({error: 'Billing is not enabled'});
     }
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Get the project
-    const project = await prisma.project.findUnique({
+    // Get the workspace
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
-    // If project already has a subscription, return error
-    if (project.subscription) {
-      return res.status(400).json({error: 'Project already has a subscription'});
+    // If workspace already has a subscription, return error
+    if (workspace.subscription) {
+      return res.status(400).json({error: 'Workspace already has a subscription'});
     }
 
     // A fresh subscription must not be a way around old debt. Send the customer to pay it
     // instead; `invoice.paid` lifts a payment pause once nothing is left outstanding.
-    if (project.customer) {
-      const [outstanding] = await OutstandingInvoiceService.list(project.customer);
+    if (workspace.customer) {
+      const [outstanding] = await OutstandingInvoiceService.list(workspace.customer);
       if (outstanding?.hosted_invoice_url) {
         return res.status(200).json({url: outstanding.hosted_invoice_url, outstandingInvoice: true});
       }
@@ -366,8 +368,8 @@ export class Users {
     const verificationAmount = (VERIFICATION_AMOUNT / 100).toFixed(2);
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
-      customer: project.customer ?? undefined, // Use existing customer if available
-      client_reference_id: project.id, // Store project ID for webhook
+      customer: workspace.customer ?? undefined, // Use existing customer if available
+      client_reference_id: workspace.id, // Store workspace ID for webhook
       line_items: lineItems,
       // Nothing is due today, but the off-session verification charge needs a saved card.
       payment_method_collection: 'always',
@@ -397,7 +399,7 @@ export class Users {
     return res.status(200).json({url: session.url});
   }
 
-  @Post('@me/projects/:id/billing-portal')
+  @Post('@me/workspaces/:id/billing-portal')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async createBillingPortalSession(req: Request, res: Response, _next: NextFunction) {
@@ -409,33 +411,33 @@ export class Users {
       return res.status(404).json({error: 'Billing is not enabled'});
     }
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Get the project
-    const project = await prisma.project.findUnique({
+    // Get the workspace
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
-    // Project must have a customer ID to access billing portal
-    if (!project.customer) {
-      return res.status(400).json({error: 'No customer found for this project'});
+    // Workspace must have a customer ID to access billing portal
+    if (!workspace.customer) {
+      return res.status(400).json({error: 'No customer found for this workspace'});
     }
 
     // Create billing portal session
     const session = await stripe.billingPortal.sessions.create({
-      customer: project.customer,
+      customer: workspace.customer,
       return_url: `${DASHBOARD_URI}/settings?tab=billing`,
     });
 
     return res.status(200).json({url: session.url});
   }
 
-  @Get('@me/projects/:id/billing-limits')
+  @Get('@me/workspaces/:id/billing-limits')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async getBillingLimits(req: Request, res: Response, _next: NextFunction) {
@@ -447,10 +449,10 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
     // Get billing limits and usage
@@ -459,7 +461,7 @@ export class Users {
     return res.status(200).json(limitsAndUsage);
   }
 
-  @Put('@me/projects/:id/billing-limits')
+  @Put('@me/workspaces/:id/billing-limits')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async updateBillingLimits(req: Request, res: Response, _next: NextFunction) {
@@ -471,16 +473,16 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
     const data = BillingLimitSchemas.update.parse(req.body);
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Get the project with current limits
-    const project = await prisma.project.findUnique({
+    // Get the workspace with current limits
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
       select: {
         subscription: true,
@@ -491,17 +493,17 @@ export class Users {
       },
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
     // Require active subscription to set billing limits
-    if (!project.subscription) {
+    if (!workspace.subscription) {
       return res.status(400).json({error: 'An active subscription is required to set billing limits'});
     }
 
     // Update billing limits
-    await prisma.project.update({
+    await prisma.workspace.update({
       where: {id},
       data: {
         billingLimitWorkflows: data.workflows,
@@ -516,10 +518,10 @@ export class Users {
     await BillingLimitService.clearNotificationCacheForChangedLimits(
       id,
       {
-        workflows: project.billingLimitWorkflows,
-        campaigns: project.billingLimitCampaigns,
-        transactional: project.billingLimitTransactional,
-        inbound: project.billingLimitInbound,
+        workflows: workspace.billingLimitWorkflows,
+        campaigns: workspace.billingLimitCampaigns,
+        transactional: workspace.billingLimitTransactional,
+        inbound: workspace.billingLimitInbound,
       },
       data,
     );
@@ -529,7 +531,7 @@ export class Users {
     return res.status(200).json(limitsAndUsage);
   }
 
-  @Get('@me/projects/:id/billing-consumption')
+  @Get('@me/workspaces/:id/billing-consumption')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async getBillingConsumption(req: Request, res: Response, _next: NextFunction) {
@@ -546,13 +548,13 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
-    const project = await prisma.project.findUnique({
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
       select: {
         customer: true,
@@ -560,11 +562,11 @@ export class Users {
       },
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
-    if (!project.customer || !project.subscription) {
+    if (!workspace.customer || !workspace.subscription) {
       return res.status(400).json({error: 'No active subscription found'});
     }
 
@@ -578,8 +580,8 @@ export class Users {
 
     try {
       upcomingInvoice = (await stripe.invoices.createPreview({
-        customer: project.customer,
-        subscription: project.subscription,
+        customer: workspace.customer,
+        subscription: workspace.subscription,
       })) as any;
 
       // Extract metered usage from invoice line items
@@ -599,7 +601,7 @@ export class Users {
     }
 
     // Get customer to retrieve balance (credits)
-    const customer = await stripe.customers.retrieve(project.customer);
+    const customer = await stripe.customers.retrieve(workspace.customer);
     let credits = null;
 
     if (!customer.deleted) {
@@ -646,7 +648,7 @@ export class Users {
     return res.status(200).json(responseData);
   }
 
-  @Get('@me/projects/:id/billing-invoices')
+  @Get('@me/workspaces/:id/billing-invoices')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async getBillingInvoices(req: Request, res: Response, _next: NextFunction) {
@@ -663,31 +665,31 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
-    // Get the project
-    const project = await prisma.project.findUnique({
+    // Get the workspace
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
       select: {
         customer: true,
       },
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
-    if (!project.customer) {
+    if (!workspace.customer) {
       return res.status(400).json({error: 'No customer found'});
     }
 
     // Get all invoices for this customer
     const invoices = await stripe.invoices.list({
-      customer: project.customer,
+      customer: workspace.customer,
       limit: 100,
     });
 
@@ -725,7 +727,7 @@ export class Users {
     });
   }
 
-  @Get('@me/projects/:id/security')
+  @Get('@me/workspaces/:id/security')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
   public async getSecurityHealth(req: Request, res: Response, _next: NextFunction) {
@@ -737,22 +739,22 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has access to this project
+    // Verify user has access to this workspace
     await MembershipService.requireAccess(auth.userId!, id);
 
     // Get security metrics
-    const metrics = await SecurityService.getProjectSecurityMetrics(id);
+    const metrics = await SecurityService.getWorkspaceSecurityMetrics(id);
 
     return res.status(200).json(metrics);
   }
 
-  @Post('@me/projects/:id/reset')
+  @Post('@me/workspaces/:id/reset')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async resetProject(req: Request, res: Response, _next: NextFunction) {
+  public async resetWorkspace(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
@@ -761,72 +763,72 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has admin/owner access to this project
+    // Verify user has admin/owner access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Check if project is disabled - block reset operation
-    const isDisabled = await SecurityService.isProjectDisabled(id);
+    // Check if workspace is disabled - block reset operation
+    const isDisabled = await SecurityService.isWorkspaceDisabled(id);
     if (isDisabled) {
       throw new HttpException(
         403,
-        'This project has been disabled. Please contact support for assistance.',
-        ErrorCode.PROJECT_DISABLED,
+        'This workspace has been disabled. Please contact support for assistance.',
+        ErrorCode.WORKSPACE_DISABLED,
       );
     }
 
-    // Delete all project data in a transaction
+    // Delete all workspace data in a transaction
     await prisma.$transaction(async tx => {
       // Delete all emails
       await tx.email.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all events
       await tx.event.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all campaigns
       await tx.campaign.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all workflows
       await tx.workflow.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all segments
       await tx.segment.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all contacts
       await tx.contact.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all templates
       await tx.template.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
 
       // Delete all API requests
       await tx.apiRequest.deleteMany({
-        where: {projectId: id},
+        where: {workspaceId: id},
       });
     });
 
-    return res.status(200).json({success: true, message: 'Project reset successfully'});
+    return res.status(200).json({success: true, message: 'Workspace reset successfully'});
   }
 
-  @Delete('@me/projects/:id')
+  @Delete('@me/workspaces/:id')
   @Middleware([isAuthenticated, requireEmailVerified])
   @CatchAsync
-  public async deleteProject(req: Request, res: Response, _next: NextFunction) {
+  public async deleteWorkspace(req: Request, res: Response, _next: NextFunction) {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
@@ -835,14 +837,14 @@ export class Users {
     }
 
     if (!id) {
-      throw new NotFound('Project ID is required');
+      throw new NotFound('Workspace ID is required');
     }
 
-    // Verify user has owner or admin access to this project
+    // Verify user has owner or admin access to this workspace
     await MembershipService.requireAdminAccess(auth.userId!, id);
 
-    // Get project to check for active subscription and disabled status
-    const project = await prisma.project.findUnique({
+    // Get workspace to check for active subscription and disabled status
+    const workspace = await prisma.workspace.findUnique({
       where: {id},
       select: {
         name: true,
@@ -852,37 +854,37 @@ export class Users {
       },
     });
 
-    if (!project) {
-      throw new NotFound('Project not found');
+    if (!workspace) {
+      throw new NotFound('Workspace not found');
     }
 
-    // Check if project is disabled - block delete operation
-    if (project.disabled) {
+    // Check if workspace is disabled - block delete operation
+    if (workspace.disabled) {
       throw new HttpException(
         403,
-        'This project has been disabled. Please contact support for assistance.',
-        ErrorCode.PROJECT_DISABLED,
+        'This workspace has been disabled. Please contact support for assistance.',
+        ErrorCode.WORKSPACE_DISABLED,
       );
     }
 
-    // If project has an active subscription, cancel it first
-    if (STRIPE_ENABLED && stripe && project.subscription) {
+    // If workspace has an active subscription, cancel it first
+    if (STRIPE_ENABLED && stripe && workspace.subscription) {
       try {
-        await stripe.subscriptions.cancel(project.subscription);
+        await stripe.subscriptions.cancel(workspace.subscription);
       } catch (error) {
         // Log but don't fail if subscription cancellation fails
         signale.error('Failed to cancel subscription:', error);
       }
     }
 
-    // Delete the project (cascading deletes will handle related data)
-    await prisma.project.delete({
+    // Delete the workspace (cascading deletes will handle related data)
+    await prisma.workspace.delete({
       where: {id},
     });
 
-    // Send notification about project deletion
-    await NtfyService.notifyProjectDeleted(project.name, id, auth.userId);
+    // Send notification about workspace deletion
+    await NtfyService.notifyWorkspaceDeleted(workspace.name, id, auth.userId);
 
-    return res.status(200).json({success: true, message: 'Project deleted successfully'});
+    return res.status(200).json({success: true, message: 'Workspace deleted successfully'});
   }
 }

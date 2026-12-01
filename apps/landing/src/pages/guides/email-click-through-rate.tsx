@@ -306,13 +306,13 @@ function EmailPreviewFragment() {
       </div>
       <div className={'p-5'}>
         <p className={'font-display text-lg font-bold tracking-[-0.01em] text-neutral-900'}>
-          Keep your projects running
+          Keep your workspaces running
         </p>
         <p className={'mt-2 text-ui text-neutral-600'}>
           Your Acme trial ends on Friday. Upgrade now and everything you set up stays exactly where it is.
         </p>
         <span className={'mt-4 inline-flex rounded-lg bg-neutral-900 px-4 py-2.5 text-ui font-semibold text-white'}>
-          Upgrade to keep your projects
+          Upgrade to keep your workspaces
         </span>
       </div>
       <div className={'flex items-center gap-3 px-5'}>

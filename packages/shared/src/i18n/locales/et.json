@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Loobu tellimusest",
-      "description": "Kas lõpetada {projectName} e-kirjade saamine aadressile {email}?",
+      "description": "Kas lõpetada {workspaceName} e-kirjade saamine aadressile {email}?",
       "button": "Loobu tellimusest",
       "buttonLoading": "Loobumine...",
       "managePreferences": "Halda hoopis eelistusi",
       "successTitle": "Olete tellimusest loobunud",
-      "successDescription": "{email} ei saa enam {projectName} e-kirju.",
+      "successDescription": "{email} ei saa enam {workspaceName} e-kirju.",
       "changedMind": "Mõtlesite ümber?",
       "subscribeAgain": "Telli uuesti"
     },
     "subscribe": {
       "title": "Telli uudised",
-      "description": "Kas saada {projectName} e-kirju aadressile {email}?",
+      "description": "Kas saada {workspaceName} e-kirju aadressile {email}?",
       "button": "Telli",
       "buttonLoading": "Tellimine...",
       "successTitle": "Olete tellinud!",
-      "successDescription": "{email} saab nüüd {projectName} e-kirju."
+      "successDescription": "{email} saab nüüd {workspaceName} e-kirju."
     },
     "manage": {
       "title": "Tellimuse eelistused",
-      "description": "Hallake e-kirju, mida {projectName} saadab aadressile {email}.",
+      "description": "Hallake e-kirju, mida {workspaceName} saadab aadressile {email}.",
       "subscriptionLabel": "E-kirjade tellimus",
       "subscribedStatus": "Te saate praegu e-kirju",
       "unsubscribedStatus": "Te ei saa praegu e-kirju",
@@ -41,7 +41,7 @@
       "buttonLoading": "Peatamine...",
       "cancel": "Tühista",
       "successTitle": "E-kirjad on ajutiselt peatatud",
-      "successDescription": "{email} ei saa {projectName} e-kirju kuni {date}. Seejärel jätkuvad need automaatselt.",
+      "successDescription": "{email} ei saa {workspaceName} e-kirju kuni {date}. Seejärel jätkuvad need automaatselt.",
       "status": "Peatatud kuni {date}",
       "resume": "Jätka e-kirjadega kohe"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Saite selle e-kirja, kuna nõustusite saama e-kirju saatjalt {projectName}. Kui te ei soovi enam selliseid e-kirju saada, palun",
+      "unsubscribeText": "Saite selle e-kirja, kuna nõustusite saama e-kirju saatjalt {workspaceName}. Kui te ei soovi enam selliseid e-kirju saada, palun",
       "updatePreferences": "muutke oma eelistusi"
     }
   }

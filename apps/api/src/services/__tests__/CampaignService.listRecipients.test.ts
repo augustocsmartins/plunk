@@ -9,25 +9,25 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  * The list selects on `status`, so that agreement rests on BOUNCED and COMPLAINED being
  * terminal -- the `nextStatus` guard in the SES webhook, covered in Webhooks.status.test.ts.
  * What is covered here is everything downstream of that: ordering, the cursor, the total,
- * and project scoping.
+ * and workspace scoping.
  */
 describe('CampaignService - listRecipients', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let campaignId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    const campaign = await factories.createCampaign({projectId, name: 'Recipients'});
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    const campaign = await factories.createCampaign({workspaceId, name: 'Recipients'});
     campaignId = campaign.id;
   });
 
   async function sendTo(email: string, stamps: Record<string, unknown> = {}) {
-    const contact = await factories.createContact({projectId, email, subscribed: true});
+    const contact = await factories.createContact({workspaceId, email, subscribed: true});
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId,
         subject: 'Recipients',
@@ -45,7 +45,7 @@ describe('CampaignService - listRecipients', () => {
     await sendTo('older@plunk.test', {status: 'BOUNCED', bouncedAt: new Date('2026-01-01T10:00:00Z')});
     await sendTo('newer@plunk.test', {status: 'BOUNCED', bouncedAt: new Date('2026-01-02T10:00:00Z')});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'bounced');
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'bounced');
 
     expect(result.data.map(r => r.email)).toEqual(['newer@plunk.test', 'older@plunk.test']);
     expect(result.hasMore).toBe(false);
@@ -59,7 +59,7 @@ describe('CampaignService - listRecipients', () => {
 
     const lists = await Promise.all(
       (['bounced', 'complained', 'unsubscribed'] as const).map(type =>
-        CampaignService.listRecipients(projectId, campaignId, type),
+        CampaignService.listRecipients(workspaceId, campaignId, type),
       ),
     );
 
@@ -75,7 +75,7 @@ describe('CampaignService - listRecipients', () => {
     await sendTo('newer@plunk.test', {status: 'CLICKED', unsubscribedAt: new Date('2026-01-02T10:00:00Z')});
     await sendTo('stayed@plunk.test', {status: 'OPENED'});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'unsubscribed');
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'unsubscribed');
 
     expect(result.data.map(r => r.email)).toEqual(['newer@plunk.test', 'older@plunk.test']);
     expect(result.data[1]?.occurredAt).toBe('2026-01-01T10:00:00.000Z');
@@ -91,7 +91,7 @@ describe('CampaignService - listRecipients', () => {
     let cursor: string | undefined;
 
     do {
-      const page = await CampaignService.listRecipients(projectId, campaignId, 'unsubscribed', {limit: 2, cursor});
+      const page = await CampaignService.listRecipients(workspaceId, campaignId, 'unsubscribed', {limit: 2, cursor});
       seen.push(...page.data.map(r => r.email));
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
@@ -103,7 +103,7 @@ describe('CampaignService - listRecipients', () => {
     await sendTo('one@plunk.test', {status: 'DELIVERED', unsubscribedAt: new Date()});
     await prisma.campaign.update({where: {id: campaignId}, data: {unsubscribedCount: 1}});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'unsubscribed');
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'unsubscribed');
 
     expect(result.total).toBe(1);
   });
@@ -112,7 +112,7 @@ describe('CampaignService - listRecipients', () => {
     const complainedAt = new Date('2026-03-04T09:00:00Z');
     await sendTo('when@plunk.test', {status: 'COMPLAINED', complainedAt});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'complained');
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'complained');
 
     expect(result.data[0]?.occurredAt).toBe(complainedAt.toISOString());
   });
@@ -131,7 +131,7 @@ describe('CampaignService - listRecipients', () => {
     let cursor: string | undefined;
 
     do {
-      const page = await CampaignService.listRecipients(projectId, campaignId, 'bounced', {limit: 2, cursor});
+      const page = await CampaignService.listRecipients(workspaceId, campaignId, 'bounced', {limit: 2, cursor});
       seen.push(...page.data.map(r => r.email));
       cursor = page.hasMore ? page.cursor : undefined;
     } while (cursor);
@@ -144,7 +144,7 @@ describe('CampaignService - listRecipients', () => {
     await sendTo('one@plunk.test', {status: 'BOUNCED', bouncedAt: new Date()});
     await prisma.campaign.update({where: {id: campaignId}, data: {bouncedCount: 1}});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'bounced');
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'bounced');
 
     expect(result.total).toBe(1);
   });
@@ -152,13 +152,13 @@ describe('CampaignService - listRecipients', () => {
   it('falls back to the first page when handed a cursor it did not issue', async () => {
     await sendTo('only@plunk.test', {status: 'BOUNCED', bouncedAt: new Date()});
 
-    const result = await CampaignService.listRecipients(projectId, campaignId, 'bounced', {cursor: 'not-a-cursor'});
+    const result = await CampaignService.listRecipients(workspaceId, campaignId, 'bounced', {cursor: 'not-a-cursor'});
 
     expect(result.data.map(r => r.email)).toEqual(['only@plunk.test']);
   });
 
-  it('refuses a campaign belonging to another project', async () => {
-    const {project: other} = await factories.createUserWithProject();
+  it('refuses a campaign belonging to another workspace', async () => {
+    const {workspace: other} = await factories.createUserWithWorkspace();
 
     await expect(CampaignService.listRecipients(other.id, campaignId, 'bounced')).rejects.toThrow();
   });

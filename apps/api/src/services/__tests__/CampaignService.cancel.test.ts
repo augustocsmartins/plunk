@@ -16,19 +16,19 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('CampaignService - cancel', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   /** An `Email` row as `processBatch` leaves it: queued for the worker, nothing sent. */
   async function queueEmail(campaignId: string, overrides: {status?: EmailStatus; sentAt?: Date} = {}) {
-    const contact = await factories.createContact({projectId, email: `c-${Date.now()}-${Math.random()}@plunk.test`});
+    const contact = await factories.createContact({workspaceId, email: `c-${Date.now()}-${Math.random()}@plunk.test`});
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId,
         subject: 'Cancel',
@@ -44,11 +44,11 @@ describe('CampaignService - cancel', () => {
   describe('when nothing has been sent', () => {
     it('returns a scheduled campaign to an editable draft', async () => {
       const campaign = await factories.createScheduledCampaign({
-        projectId,
+        workspaceId,
         scheduledFor: new Date(Date.now() + 60 * 60 * 1000),
       });
 
-      const {campaign: result, revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result, revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
 
       // No rows were ever created, so there is nothing to clean up and no wait.
       expect(result.status).toBe(CampaignStatus.DRAFT);
@@ -59,13 +59,13 @@ describe('CampaignService - cancel', () => {
 
     it('holds a campaign with rows to clear at CANCELLED and defers the revert', async () => {
       const campaign = await factories.createCampaign({
-        projectId,
+        workspaceId,
         status: CampaignStatus.SENDING,
       });
       await queueEmail(campaign.id);
       await queueEmail(campaign.id);
 
-      const {campaign: result, revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result, revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
 
       // Deliberately not DRAFT yet. `send` refuses a CANCELLED campaign, and that is
       // what stops a second send starting while the first send's rows are still there
@@ -75,13 +75,13 @@ describe('CampaignService - cancel', () => {
     });
 
     it('promotes to draft once the cleanup has run', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       await queueEmail(campaign.id);
 
-      await CampaignService.cancel(projectId, campaign.id);
+      await CampaignService.cancel(workspaceId, campaign.id);
       await prisma.email.deleteMany({where: {campaignId: campaign.id, sentAt: null}});
 
-      const status = await CampaignService.completeCancelRevert(projectId, campaign.id);
+      const status = await CampaignService.completeCancelRevert(workspaceId, campaign.id);
 
       expect(status).toBe(CampaignStatus.DRAFT);
       const reverted = await prisma.campaign.findUniqueOrThrow({where: {id: campaign.id}});
@@ -91,37 +91,37 @@ describe('CampaignService - cancel', () => {
     });
 
     it('keeps the campaign cancelled if an email departed while the cleanup ran', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       await queueEmail(campaign.id);
 
-      const {revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
       expect(revertPending).toBe(true);
 
       // A worker already inside its SES call when the cancel landed, stamping its
       // email after the request had decided the campaign was revertible.
       await queueEmail(campaign.id, {status: EmailStatus.SENT, sentAt: new Date()});
 
-      expect(await CampaignService.completeCancelRevert(projectId, campaign.id)).toBe(CampaignStatus.CANCELLED);
+      expect(await CampaignService.completeCancelRevert(workspaceId, campaign.id)).toBe(CampaignStatus.CANCELLED);
     });
 
     it('clears the live send progress so it cannot be folded into a later send', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       await redis.set(Keys.Campaign.sentProgress(campaign.id), '7');
 
       // No rows, so this reverts inline.
-      await CampaignService.cancel(projectId, campaign.id);
+      await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(await redis.get(Keys.Campaign.sentProgress(campaign.id))).toBeNull();
     });
 
     it('re-queues the cleanup when cancel is re-run on a stuck campaign', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       await queueEmail(campaign.id);
-      await CampaignService.cancel(projectId, campaign.id);
+      await CampaignService.cancel(workspaceId, campaign.id);
 
       // The repair path: a cleanup that died leaves the campaign CANCELLED with rows
       // still to clear, and re-running cancel has to pick it back up rather than 400.
-      const {campaign: result, revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result, revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(result.status).toBe(CampaignStatus.CANCELLED);
       expect(revertPending).toBe(true);
@@ -130,22 +130,22 @@ describe('CampaignService - cancel', () => {
 
   describe('when an email has already gone out', () => {
     it('stays permanently cancelled', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       await queueEmail(campaign.id, {status: EmailStatus.SENT, sentAt: new Date()});
       await queueEmail(campaign.id);
 
-      const {campaign: result, revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result, revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(result.status).toBe(CampaignStatus.CANCELLED);
       expect(revertPending).toBe(false);
     });
 
     it('keeps the sent email rather than deleting the record of what was received', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       const sent = await queueEmail(campaign.id, {status: EmailStatus.SENT, sentAt: new Date()});
       await queueEmail(campaign.id);
 
-      await CampaignService.cancel(projectId, campaign.id);
+      await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(await prisma.email.findUnique({where: {id: sent.id}})).not.toBeNull();
       // The pending sibling is left alone too: a terminal campaign is not cleaned up.
@@ -153,34 +153,34 @@ describe('CampaignService - cancel', () => {
     });
 
     it('treats an email mid-dispatch as gone', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       // SENDING means the worker is past its guard and inside the SES call. It has no
       // `sentAt` yet, but it cannot be called back.
       await queueEmail(campaign.id, {status: EmailStatus.SENDING});
 
-      const {campaign: result, revertPending} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result, revertPending} = await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(result.status).toBe(CampaignStatus.CANCELLED);
       expect(revertPending).toBe(false);
     });
 
     it('treats a FAILED email that SES had already accepted as gone', async () => {
-      const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
+      const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
       // The send path's catch marks an email FAILED without clearing `sentAt`, so an
       // email SES accepted before a later step threw is both FAILED and sent. Reading
       // status alone would delete the only record of a message someone received.
       await queueEmail(campaign.id, {status: EmailStatus.FAILED, sentAt: new Date()});
 
-      const {campaign: result} = await CampaignService.cancel(projectId, campaign.id);
+      const {campaign: result} = await CampaignService.cancel(workspaceId, campaign.id);
 
       expect(result.status).toBe(CampaignStatus.CANCELLED);
     });
   });
 
   it('rejects a campaign that is not scheduled or sending', async () => {
-    const campaign = await factories.createCampaign({projectId, status: CampaignStatus.SENT});
+    const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.SENT});
 
-    await expect(CampaignService.cancel(projectId, campaign.id)).rejects.toThrow(
+    await expect(CampaignService.cancel(workspaceId, campaign.id)).rejects.toThrow(
       'Can only cancel scheduled or sending campaigns',
     );
   });
@@ -194,21 +194,21 @@ describe('CampaignService - cancel', () => {
  */
 describe('deleteUnsentCampaignEmails', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let campaignId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    const campaign = await factories.createCampaign({projectId, status: CampaignStatus.CANCELLED});
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    const campaign = await factories.createCampaign({workspaceId, status: CampaignStatus.CANCELLED});
     campaignId = campaign.id;
   });
 
   async function makeEmail(overrides: {sentAt?: Date | null; createdAt?: Date} = {}) {
-    const contact = await factories.createContact({projectId, email: `c-${Date.now()}-${Math.random()}@plunk.test`});
+    const contact = await factories.createContact({workspaceId, email: `c-${Date.now()}-${Math.random()}@plunk.test`});
     return prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId,
         subject: 'Cleanup',
@@ -256,11 +256,11 @@ describe('deleteUnsentCampaignEmails', () => {
   });
 
   it('leaves other campaigns untouched', async () => {
-    const other = await factories.createCampaign({projectId, status: CampaignStatus.SENDING});
-    const contact = await factories.createContact({projectId, email: `other-${Date.now()}@plunk.test`});
+    const other = await factories.createCampaign({workspaceId, status: CampaignStatus.SENDING});
+    const contact = await factories.createContact({workspaceId, email: `other-${Date.now()}@plunk.test`});
     const otherEmail = await prisma.email.create({
       data: {
-        projectId,
+        workspaceId,
         contactId: contact.id,
         campaignId: other.id,
         subject: 'Other',
@@ -284,9 +284,9 @@ describe('deleteUnsentCampaignEmails', () => {
   it('loops until the campaign is drained, past a single batch', async () => {
     // The reason this job exists is volume, so the batching has to be exercised rather
     // than assumed: everything above fits in one statement and never takes the branch.
-    const contact = await factories.createContact({projectId, email: `bulk-${Date.now()}@plunk.test`});
+    const contact = await factories.createContact({workspaceId, email: `bulk-${Date.now()}@plunk.test`});
     const rows = Array.from({length: 1100}, () => ({
-      projectId,
+      workspaceId,
       contactId: contact.id,
       campaignId,
       subject: 'Bulk',

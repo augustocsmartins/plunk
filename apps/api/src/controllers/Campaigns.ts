@@ -49,9 +49,9 @@ export class Campaigns {
     assertValidTemplateSyntax({subject, body});
 
     // Verify domain ownership and verification
-    await DomainService.verifyEmailDomain(from, auth.projectId);
+    await DomainService.verifyEmailDomain(from, auth.workspaceId);
 
-    const campaign = await CampaignService.create(auth.projectId, {
+    const campaign = await CampaignService.create(auth.workspaceId, {
       name,
       description,
       subject,
@@ -73,7 +73,7 @@ export class Campaigns {
   }
 
   /**
-   * Get all campaigns for a project
+   * Get all campaigns for a workspace
    * GET /campaigns
    *
    * Query params:
@@ -92,7 +92,7 @@ export class Campaigns {
     const status = req.query.status as CampaignStatus | undefined;
     const search = typeof req.query.search === 'string' ? req.query.search.trim() || undefined : undefined;
     // Opt-in only: anything other than the literal 'true' lists active campaigns, so a
-    // malformed value can never accidentally hide a project's whole campaign list.
+    // malformed value can never accidentally hide a workspace's whole campaign list.
     const archived = req.query.archived === 'true';
     const page = parseInt(req.query.page as string) || 1;
     const pageSize = parseInt(req.query.pageSize as string) || 20;
@@ -103,7 +103,7 @@ export class Campaigns {
       throw new HttpException(400, 'Invalid status value');
     }
 
-    const result = await CampaignService.list(auth.projectId, {
+    const result = await CampaignService.list(auth.workspaceId, {
       status,
       search,
       archived,
@@ -141,7 +141,7 @@ export class Campaigns {
     // schema-validated endpoints in this controller.
     const data = CampaignSchemas.bulkUpdate.parse(req.body);
 
-    const result = await CampaignService.bulkUpdate(auth.projectId, data);
+    const result = await CampaignService.bulkUpdate(auth.workspaceId, data);
 
     return res.status(200).json(result);
   }
@@ -157,7 +157,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const campaign = await CampaignService.get(auth.projectId, id!);
+    const campaign = await CampaignService.get(auth.workspaceId, id!);
 
     return res.json({
       success: true,
@@ -192,11 +192,11 @@ export class Campaigns {
 
     // Verify domain ownership and verification if 'from' is being updated
     if (from) {
-      await DomainService.verifyEmailDomain(from, auth.projectId);
+      await DomainService.verifyEmailDomain(from, auth.workspaceId);
     }
     assertValidReplyTo(replyTo);
 
-    const campaign = await CampaignService.update(auth.projectId, id!, {
+    const campaign = await CampaignService.update(auth.workspaceId, id!, {
       name,
       description,
       subject,
@@ -228,7 +228,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    await CampaignService.delete(auth.projectId, id!);
+    await CampaignService.delete(auth.workspaceId, id!);
 
     return res.json({
       success: true,
@@ -247,7 +247,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const campaign = await CampaignService.duplicate(auth.projectId, id!);
+    const campaign = await CampaignService.duplicate(auth.workspaceId, id!);
 
     return res.status(201).json({
       success: true,
@@ -271,7 +271,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const campaign = await CampaignService.setArchived(auth.projectId, id!, true);
+    const campaign = await CampaignService.setArchived(auth.workspaceId, id!, true);
 
     return res.json({
       success: true,
@@ -291,7 +291,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const campaign = await CampaignService.setArchived(auth.projectId, id!, false);
+    const campaign = await CampaignService.setArchived(auth.workspaceId, id!, false);
 
     return res.json({
       success: true,
@@ -322,7 +322,7 @@ export class Campaigns {
       }
     }
 
-    const campaign = await CampaignService.send(auth.projectId, id!, scheduledDate);
+    const campaign = await CampaignService.send(auth.workspaceId, id!, scheduledDate);
 
     return res.json({
       success: true,
@@ -348,7 +348,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const {campaign, revertPending} = await CampaignService.cancel(auth.projectId, id!);
+    const {campaign, revertPending} = await CampaignService.cancel(auth.workspaceId, id!);
 
     return res.json({
       success: true,
@@ -373,7 +373,7 @@ export class Campaigns {
     const auth = res.locals.auth;
     const {id} = UtilitySchemas.id.parse(req.params);
 
-    const stats = await CampaignService.getStats(auth.projectId, id!);
+    const stats = await CampaignService.getStats(auth.workspaceId, id!);
 
     return res.json({
       success: true,
@@ -405,7 +405,7 @@ export class Campaigns {
     const limit = Math.min(Number.parseInt(req.query.limit as string, 10) || 50, 100);
     const cursor = req.query.cursor as string | undefined;
 
-    const result = await CampaignService.listRecipients(auth.projectId, id!, type, {limit, cursor});
+    const result = await CampaignService.listRecipients(auth.workspaceId, id!, type, {limit, cursor});
 
     return res.json({success: true, ...result});
   }
@@ -423,7 +423,7 @@ export class Campaigns {
     const {email} = CampaignSchemas.sendTest.parse(req.body);
     const {subject, body, from, fromName, replyTo} = req.body;
 
-    await CampaignService.sendTest(auth.projectId, id!, email, {subject, body, from, fromName, replyTo});
+    await CampaignService.sendTest(auth.workspaceId, id!, email, {subject, body, from, fromName, replyTo});
 
     return res.json({
       success: true,

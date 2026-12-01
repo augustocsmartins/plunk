@@ -10,7 +10,7 @@ Plunk's pricing is based on the number of emails sent each month. Marketing emai
 
 ### Free tier
 
-Free tier projects can send up to 1,000 emails per month at no cost. Free-tier projects include a Plunk-branded footer in marketing emails. Inbound emails count toward the 1,000-email allowance.
+Free tier workspaces can send up to 1,000 emails per month at no cost. Free-tier workspaces include a Plunk-branded footer in marketing emails. Inbound emails count toward the 1,000-email allowance.
 
 ### Pay-as-you-go
 
@@ -28,7 +28,7 @@ The charge confirms your card accepts automatic monthly billing. Your monthly in
 
 The same verification runs whenever you change your card, so the card your invoices will actually be charged to is always one that passed. Adding back a card that already passed doesn't charge it again. Prepaid cards aren't supported.
 
-If the verification charge is declined, nothing is collected and sending is paused. You'll be emailed when this happens. Update your card under **Settings → Billing** and the new card is verified straight away; sending resumes as soon as it passes. If a project stays paused for 30 days, its subscription is cancelled.
+If the verification charge is declined, nothing is collected and sending is paused. You'll be emailed when this happens. Update your card under **Settings → Billing** and the new card is verified straight away; sending resumes as soon as it passes. If a workspace stays paused for 30 days, its subscription is cancelled.
 
 ### Failed payments
 
@@ -66,7 +66,7 @@ Configure caps in **Settings → Billing → Limits**. Each category cap is inde
 When you exceed a per-category cap or your overall plan allowance:
 
 - **Outbound API calls** (`/v1/send`, campaign sends, workflow sends) return `402 Payment Required` with error code `BILLING_LIMIT_EXCEEDED`. Your application should handle this gracefully — typically by queuing the work or surfacing an error to the user.
-- **Inbound emails** are dropped silently for the affected project until the cap resets. They aren't queued or replayed.
+- **Inbound emails** are dropped silently for the affected workspace until the cap resets. They aren't queued or replayed.
 - Limits reset at the start of each billing period.
 
 You'll also receive a notification (email and/or in-app) when a cap is approached or hit.
@@ -76,19 +76,19 @@ You'll also receive a notification (email and/or in-app) when a cap is approache
 Stripe handles billing. From the **Settings → Billing** page you can:
 
 - Open the **Stripe billing portal** to update payment methods, addresses, and tax IDs.
-- View and download every invoice for the project.
+- View and download every invoice for the workspace.
 - See current period consumption with a breakdown by category.
 
-If a payment fails, Stripe retries on its standard schedule. Repeated failures eventually pause the project's ability to send — keep your payment method up to date to avoid disruption.
+If a payment fails, Stripe retries on its standard schedule. Repeated failures eventually pause the workspace's ability to send — keep your payment method up to date to avoid disruption.
 
 ## API reference
 
-- `GET /users/@me/projects/:id/billing-consumption` — current period usage by category.
-- `GET /users/@me/projects/:id/billing-limits` — read per-category caps.
-- `PUT /users/@me/projects/:id/billing-limits` — update per-category caps.
-- `GET /users/@me/projects/:id/billing-invoices` — list invoices.
-- `POST /users/@me/projects/:id/billing-portal` — generate a Stripe billing portal URL.
-- `POST /users/@me/projects/:id/checkout` — start a Stripe Checkout session for upgrades.
+- `GET /users/@me/workspaces/:id/billing-consumption` — current period usage by category.
+- `GET /users/@me/workspaces/:id/billing-limits` — read per-category caps.
+- `PUT /users/@me/workspaces/:id/billing-limits` — update per-category caps.
+- `GET /users/@me/workspaces/:id/billing-invoices` — list invoices.
+- `POST /users/@me/workspaces/:id/billing-portal` — generate a Stripe billing portal URL.
+- `POST /users/@me/workspaces/:id/checkout` — start a Stripe Checkout session for upgrades.
 
 ## What's next
 

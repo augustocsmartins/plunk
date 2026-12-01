@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 
 import {EmailStatus} from '@plunk/db';
-import {ProjectDisabledEmail, sendPlatformEmail} from '@plunk/email';
+import {WorkspaceDisabledEmail, sendPlatformEmail} from '@plunk/email';
 import React from 'react';
 import signale from 'signale';
 
@@ -14,7 +14,7 @@ import {NtfyService} from './NtfyService.js';
 import {QueueService} from './QueueService.js';
 import {getAwsAccountId} from './SESService.js';
 import {
-  AUTO_PROJECT_DISABLE,
+  AUTO_WORKSPACE_DISABLE,
   DASHBOARD_URI,
   LANDING_URI,
   OPENROUTER_API_KEY,
@@ -53,26 +53,26 @@ const SECURITY_THRESHOLDS = {
   MIN_COMPLAINTS_FOR_CRITICAL: 5,
   MIN_COMPLAINTS_FOR_WARNING: 3,
 
-  // === Absolute count ceilings (new projects only) ===
+  // === Absolute count ceilings (new workspaces only) ===
   // These trigger regardless of rate — catches new accounts blasting emails
-  // before their bounce rate has caught up. Established projects rely on
+  // before their bounce rate has caught up. Established workspaces rely on
   // rate-based checks only, since high absolute counts at high volume
   // (e.g. 100 bounces out of 10K) don't indicate abuse.
   //
   // Legitimate senders ramp up gradually; spammers blast immediately.
-  NEW_PROJECT_AGE_DAYS: 30,
-  NEW_PROJECT_BOUNCE_24H_CEILING_WARNING: 10,
-  NEW_PROJECT_BOUNCE_24H_CEILING_CRITICAL: 25,
-  NEW_PROJECT_BOUNCE_7DAY_CEILING_WARNING: 25,
-  NEW_PROJECT_BOUNCE_7DAY_CEILING_CRITICAL: 50,
-  NEW_PROJECT_COMPLAINT_24H_CEILING_WARNING: 3,
-  NEW_PROJECT_COMPLAINT_24H_CEILING_CRITICAL: 7,
-  NEW_PROJECT_COMPLAINT_7DAY_CEILING_WARNING: 10,
-  NEW_PROJECT_COMPLAINT_7DAY_CEILING_CRITICAL: 20,
+  NEW_WORKSPACE_AGE_DAYS: 30,
+  NEW_WORKSPACE_BOUNCE_24H_CEILING_WARNING: 10,
+  NEW_WORKSPACE_BOUNCE_24H_CEILING_CRITICAL: 25,
+  NEW_WORKSPACE_BOUNCE_7DAY_CEILING_WARNING: 25,
+  NEW_WORKSPACE_BOUNCE_7DAY_CEILING_CRITICAL: 50,
+  NEW_WORKSPACE_COMPLAINT_24H_CEILING_WARNING: 3,
+  NEW_WORKSPACE_COMPLAINT_24H_CEILING_CRITICAL: 7,
+  NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_WARNING: 10,
+  NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_CRITICAL: 20,
 } as const;
 
 /**
- * Redis-based tracking for phishing detections per project
+ * Redis-based tracking for phishing detections per workspace
  * Tracks timestamp and confidence of recent phishing detections
  * Uses sorted sets for efficient time-based filtering
  */
@@ -92,9 +92,9 @@ interface PhishingDetection {
 /**
  * Track a phishing detection for cumulative analysis using Redis
  */
-async function trackPhishingDetection(projectId: string, confidence: number, subject: string): Promise<void> {
+async function trackPhishingDetection(workspaceId: string, confidence: number, subject: string): Promise<void> {
   const now = Date.now();
-  const key = `phishing:detections:${projectId}`;
+  const key = `phishing:detections:${workspaceId}`;
 
   // Store detection as sorted set member (score = timestamp)
   // Value is JSON with confidence and subject
@@ -110,12 +110,12 @@ async function trackPhishingDetection(projectId: string, confidence: number, sub
 }
 
 /**
- * Get count of recent phishing detections for a project from Redis
+ * Get count of recent phishing detections for a workspace from Redis
  */
-async function getRecentPhishingCount(projectId: string): Promise<number> {
+async function getRecentPhishingCount(workspaceId: string): Promise<number> {
   const now = Date.now();
   const cutoff = now - PHISHING_CUMULATIVE_WINDOW_MS;
-  const key = `phishing:detections:${projectId}`;
+  const key = `phishing:detections:${workspaceId}`;
 
   // Count detections within the time window
   const count = await redis.zcount(key, cutoff, '+inf');
@@ -123,10 +123,10 @@ async function getRecentPhishingCount(projectId: string): Promise<number> {
 }
 
 /**
- * Clear phishing detection history for a project (e.g., after disable)
+ * Clear phishing detection history for a workspace (e.g., after disable)
  */
-async function clearPhishingHistory(projectId: string): Promise<void> {
-  const key = `phishing:detections:${projectId}`;
+async function clearPhishingHistory(workspaceId: string): Promise<void> {
+  const key = `phishing:detections:${workspaceId}`;
   await redis.del(key);
 }
 
@@ -150,13 +150,13 @@ interface CounterTotals {
 }
 
 interface SecurityStatus {
-  projectId: string;
+  workspaceId: string;
   isHealthy: boolean;
   shouldDisable: boolean;
   twentyFourHour: RateData;
   sevenDay: RateData;
   allTime: RateData;
-  isNewProject: boolean;
+  isNewWorkspace: boolean;
   violations: string[];
   warnings: string[];
   // Which metrics have at least one critical violation. Internal: enforcement uses it to
@@ -269,12 +269,12 @@ export class SecurityService {
   }
 
   /**
-   * Get security status for a project (with caching)
+   * Get security status for a workspace (with caching)
    */
-  public static async getSecurityStatus(projectId: string): Promise<SecurityStatus> {
+  public static async getSecurityStatus(workspaceId: string): Promise<SecurityStatus> {
     try {
       // Try to get from cache first
-      const cacheKey = Keys.Security.rates(projectId);
+      const cacheKey = Keys.Security.rates(workspaceId);
       const cached = await redis.get(cacheKey);
 
       if (cached) {
@@ -282,7 +282,7 @@ export class SecurityService {
       }
 
       // Calculate fresh data
-      const status = await this.calculateSecurityStatus(projectId);
+      const status = await this.calculateSecurityStatus(workspaceId);
 
       // Cache the result
       await redis.setex(cacheKey, this.CACHE_TTL, JSON.stringify(status));
@@ -292,7 +292,7 @@ export class SecurityService {
       signale.error('[SECURITY] Failed to get security status:', error);
       // Return safe defaults on error
       return {
-        projectId,
+        workspaceId,
         isHealthy: true,
         shouldDisable: false,
         twentyFourHour: {
@@ -316,7 +316,7 @@ export class SecurityService {
           bounceRate: 0,
           complaintRate: 0,
         },
-        isNewProject: false,
+        isNewWorkspace: false,
         violations: [],
         warnings: [],
         criticalByMetric: {bounce: false, complaint: false},
@@ -325,37 +325,37 @@ export class SecurityService {
   }
 
   /**
-   * Check security status after a new bounce or complaint, and auto-disable the project if
+   * Check security status after a new bounce or complaint, and auto-disable the workspace if
    * that event pushed its own metric past a critical threshold.
    *
    * Only violations of the `trigger` metric can disable. The complaint rate is complaints
    * over total sent, so a bounce cannot raise it (and every send only lowers it); the same
    * holds the other way round. A critical violation of the other metric was therefore
    * already there when its own last event arrived, and was judged then. Acting on it again
-   * here is what re-disabled projects on their next bounce after a manual re-enable.
+   * here is what re-disabled workspaces on their next bounce after a manual re-enable.
    */
-  public static async checkAndEnforceSecurityLimits(projectId: string, trigger: SecurityMetric): Promise<void> {
+  public static async checkAndEnforceSecurityLimits(workspaceId: string, trigger: SecurityMetric): Promise<void> {
     try {
       // Invalidate cache to get fresh data
-      await this.invalidateCache(projectId);
+      await this.invalidateCache(workspaceId);
 
       // Get current security status
-      const status = await this.getSecurityStatus(projectId);
+      const status = await this.getSecurityStatus(workspaceId);
       const shouldDisable = status.criticalByMetric[trigger];
 
-      // If project should be disabled, disable it (only if auto-disable is enabled)
-      if (shouldDisable && AUTO_PROJECT_DISABLE) {
-        await this.disableProject(projectId, status);
-      } else if (shouldDisable && !AUTO_PROJECT_DISABLE) {
+      // If workspace should be disabled, disable it (only if auto-disable is enabled)
+      if (shouldDisable && AUTO_WORKSPACE_DISABLE) {
+        await this.disableWorkspace(workspaceId, status);
+      } else if (shouldDisable && !AUTO_WORKSPACE_DISABLE) {
         // Log critical violations but don't auto-disable (self-hosted mode)
-        const project = await prisma.project.findUnique({
-          where: {id: projectId},
+        const workspace = await prisma.workspace.findUnique({
+          where: {id: workspaceId},
           select: {name: true},
         });
 
-        if (project) {
+        if (workspace) {
           signale.error(
-            `[SECURITY] Project ${projectId} (${project.name}) has CRITICAL security violations but auto-disable is turned off:`,
+            `[SECURITY] Workspace ${workspaceId} (${workspace.name}) has CRITICAL security violations but auto-disable is turned off:`,
             status.violations,
           );
           signale.info(
@@ -367,83 +367,83 @@ export class SecurityService {
           signale.info(
             `[SECURITY] All-time stats: ${status.allTime.bounces} bounces, ${status.allTime.complaints} complaints out of ${status.allTime.total} emails`,
           );
-          if (status.isNewProject) {
+          if (status.isNewWorkspace) {
             signale.info(
-              `[SECURITY] Project is under ${SECURITY_THRESHOLDS.NEW_PROJECT_AGE_DAYS} days old — stricter ceilings apply`,
+              `[SECURITY] Workspace is under ${SECURITY_THRESHOLDS.NEW_WORKSPACE_AGE_DAYS} days old — stricter ceilings apply`,
             );
           }
 
           // Send notification about critical security violations
-          await NtfyService.notifySecurityWarning(project.name, projectId, status.violations);
+          await NtfyService.notifySecurityWarning(workspace.name, workspaceId, status.violations);
         }
       } else if (status.shouldDisable) {
         // Critical, but only on the metric this event did not move: already judged, not re-enforced.
         signale.warn(
-          `[SECURITY] Project ${projectId} has critical violations unrelated to this ${trigger}; not enforcing:`,
+          `[SECURITY] Workspace ${workspaceId} has critical violations unrelated to this ${trigger}; not enforcing:`,
           status.violations,
         );
       } else if (status.warnings.length > 0) {
         // Log warnings for monitoring
-        signale.warn(`[SECURITY] Project ${projectId} has security warnings:`, status.warnings);
+        signale.warn(`[SECURITY] Workspace ${workspaceId} has security warnings:`, status.warnings);
 
-        // Get project name for notification
-        const project = await prisma.project.findUnique({
-          where: {id: projectId},
+        // Get workspace name for notification
+        const workspace = await prisma.workspace.findUnique({
+          where: {id: workspaceId},
           select: {name: true},
         });
 
-        if (project) {
+        if (workspace) {
           // Send notification about security warning
-          await NtfyService.notifySecurityWarning(project.name, projectId, status.warnings);
+          await NtfyService.notifySecurityWarning(workspace.name, workspaceId, status.warnings);
         }
       }
     } catch (error) {
       // Log error but don't throw - we don't want security checks to break the webhook
-      signale.error(`[SECURITY] Failed to check security limits for project ${projectId}:`, error);
+      signale.error(`[SECURITY] Failed to check security limits for workspace ${workspaceId}:`, error);
     }
   }
 
   /**
-   * Invalidate cached security data for a project
+   * Invalidate cached security data for a workspace
    * Should be called after bounce/complaint events
    */
-  public static async invalidateCache(projectId: string): Promise<void> {
+  public static async invalidateCache(workspaceId: string): Promise<void> {
     try {
-      const cacheKey = Keys.Security.rates(projectId);
+      const cacheKey = Keys.Security.rates(workspaceId);
       await redis.del(cacheKey);
     } catch (error) {
-      signale.error(`[SECURITY] Failed to invalidate cache for project ${projectId}:`, error);
+      signale.error(`[SECURITY] Failed to invalidate cache for workspace ${workspaceId}:`, error);
     }
   }
 
   /**
-   * Check if a user is a member of any disabled project
-   * Users with disabled projects cannot create new projects
+   * Check if a user is a member of any disabled workspace
+   * Users with disabled workspaces cannot create new workspaces
    */
-  public static async userHasDisabledProject(userId: string): Promise<{
-    hasDisabledProject: boolean;
-    disabledProjectNames: string[];
+  public static async userHasDisabledWorkspace(userId: string): Promise<{
+    hasDisabledWorkspace: boolean;
+    disabledWorkspaceNames: string[];
   }> {
-    return MembershipService.userHasDisabledProject(userId);
+    return MembershipService.userHasDisabledWorkspace(userId);
   }
 
   /**
-   * Check if a specific project is disabled
+   * Check if a specific workspace is disabled
    */
-  public static async isProjectDisabled(projectId: string): Promise<boolean> {
-    const project = await prisma.project.findUnique({
-      where: {id: projectId},
+  public static async isWorkspaceDisabled(workspaceId: string): Promise<boolean> {
+    const workspace = await prisma.workspace.findUnique({
+      where: {id: workspaceId},
       select: {disabled: true},
     });
 
-    return project?.disabled ?? false;
+    return workspace?.disabled ?? false;
   }
 
   /**
-   * Get a project's security metrics (for dashboard display)
+   * Get a workspace's security metrics (for dashboard display)
    * Does NOT expose internal thresholds — only computed health levels
    */
-  public static async getProjectSecurityMetrics(projectId: string): Promise<{
+  public static async getWorkspaceSecurityMetrics(workspaceId: string): Promise<{
     status: Omit<SecurityStatus, 'criticalByMetric'>;
     levels: {
       bounce7Day: 'healthy' | 'warning' | 'critical';
@@ -453,23 +453,23 @@ export class SecurityService {
     };
     isDisabled: boolean;
   }> {
-    const [status, project] = await Promise.all([
-      this.getSecurityStatus(projectId),
-      prisma.project.findUnique({
-        where: {id: projectId},
+    const [status, workspace] = await Promise.all([
+      this.getSecurityStatus(workspaceId),
+      prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {disabled: true},
       }),
     ]);
 
     // Strip internal details from the client-facing response:
     // - Replace detailed violation/warning messages (they contain exact thresholds)
-    // - Remove 24-hour data and new project flag (reveals enforcement windows)
+    // - Remove 24-hour data and new workspace flag (reveals enforcement windows)
     // - Drop the internal per-metric enforcement flags
     const {criticalByMetric: _criticalByMetric, ...publicStatus} = status;
     const sanitizedStatus: Omit<SecurityStatus, 'criticalByMetric'> = {
       ...publicStatus,
       twentyFourHour: {total: 0, bounces: 0, complaints: 0, bounceRate: 0, complaintRate: 0},
-      isNewProject: false,
+      isNewWorkspace: false,
       violations: status.violations.map(() => 'Security threshold exceeded'),
       warnings: status.warnings.map(() => 'Approaching security threshold'),
     };
@@ -498,7 +498,7 @@ export class SecurityService {
           SECURITY_THRESHOLDS.COMPLAINT_ALLTIME_CRITICAL,
         ),
       },
-      isDisabled: project?.disabled ?? false,
+      isDisabled: workspace?.disabled ?? false,
     };
   }
 
@@ -513,28 +513,28 @@ export class SecurityService {
   }
 
   /**
-   * Count a sent email towards the project's deletion-proof counters.
+   * Count a sent email towards the workspace's deletion-proof counters.
    *
    * Never throws: the message is already with SES, and failing here would retry the job
    * and send it again. A lost increment only means the rows decide, as they did before.
    */
-  public static async recordSent(projectId: string): Promise<void> {
+  public static async recordSent(workspaceId: string): Promise<void> {
     try {
-      await this.incrementCounter(projectId, 'sent');
+      await this.incrementCounter(workspaceId, 'sent');
     } catch (error) {
-      signale.warn(`[SECURITY] Failed to record send for project ${projectId}:`, error);
+      signale.warn(`[SECURITY] Failed to record send for workspace ${workspaceId}:`, error);
     }
   }
 
   /**
-   * Count a bounce or complaint towards the project's deletion-proof counters, once per SES
+   * Count a bounce or complaint towards the workspace's deletion-proof counters, once per SES
    * message: SNS redelivers notifications, and the email row that would normally dedupe
    * them may already be deleted.
    *
    * Returns whether this call counted it. On a Redis failure it answers true, so the caller
    * still runs enforcement rather than skipping it.
    */
-  public static async recordSuppression(projectId: string, metric: SecurityMetric, messageId: string): Promise<boolean> {
+  public static async recordSuppression(workspaceId: string, metric: SecurityMetric, messageId: string): Promise<boolean> {
     try {
       const claimed = await redis.set(
         Keys.Security.suppressionCounted(messageId, metric),
@@ -548,10 +548,10 @@ export class SecurityService {
         return false;
       }
 
-      await this.incrementCounter(projectId, metric === 'bounce' ? 'bounces' : 'complaints');
+      await this.incrementCounter(workspaceId, metric === 'bounce' ? 'bounces' : 'complaints');
       return true;
     } catch (error) {
-      signale.warn(`[SECURITY] Failed to record ${metric} for project ${projectId}:`, error);
+      signale.warn(`[SECURITY] Failed to record ${metric} for workspace ${workspaceId}:`, error);
       return true;
     }
   }
@@ -561,10 +561,10 @@ export class SecurityService {
   private static readonly COUNTER_FIELDS = ['sent', 'bounces', 'complaints'] as const;
 
   private static async incrementCounter(
-    projectId: string,
+    workspaceId: string,
     field: (typeof SecurityService.COUNTER_FIELDS)[number],
   ): Promise<void> {
-    const key = Keys.Security.counters(projectId, Math.floor(Date.now() / 3_600_000));
+    const key = Keys.Security.counters(workspaceId, Math.floor(Date.now() / 3_600_000));
     await redis.multi().hincrby(key, field, 1).expire(key, this.COUNTER_TTL_SECONDS).exec();
   }
 
@@ -574,7 +574,7 @@ export class SecurityService {
    *
    * Answers zeros on a Redis failure, which leaves the row counts in charge.
    */
-  private static async readCounters(projectId: string): Promise<{last24h: CounterTotals; last7d: CounterTotals}> {
+  private static async readCounters(workspaceId: string): Promise<{last24h: CounterTotals; last7d: CounterTotals}> {
     const last24h: CounterTotals = {sent: 0, bounces: 0, complaints: 0};
     const last7d: CounterTotals = {sent: 0, bounces: 0, complaints: 0};
 
@@ -582,7 +582,7 @@ export class SecurityService {
       const currentHour = Math.floor(Date.now() / 3_600_000);
       const pipeline = redis.pipeline();
       for (let i = 0; i < 7 * 24; i++) {
-        pipeline.hmget(Keys.Security.counters(projectId, currentHour - i), ...this.COUNTER_FIELDS);
+        pipeline.hmget(Keys.Security.counters(workspaceId, currentHour - i), ...this.COUNTER_FIELDS);
       }
       const results = (await pipeline.exec()) ?? [];
 
@@ -601,7 +601,7 @@ export class SecurityService {
         }
       });
     } catch (error) {
-      signale.warn(`[SECURITY] Failed to read counters for project ${projectId}:`, error);
+      signale.warn(`[SECURITY] Failed to read counters for workspace ${workspaceId}:`, error);
       return {last24h: {sent: 0, bounces: 0, complaints: 0}, last7d: {sent: 0, bounces: 0, complaints: 0}};
     }
 
@@ -628,16 +628,16 @@ export class SecurityService {
   }
 
   /**
-   * Calculate bounce and complaint rates for a project
+   * Calculate bounce and complaint rates for a workspace
    */
-  private static async calculateRates(projectId: string, startDate?: Date): Promise<RateData> {
+  private static async calculateRates(workspaceId: string, startDate?: Date): Promise<RateData> {
     const where = {
-      projectId,
+      workspaceId,
       // Mail to the SES mailbox simulator is excluded from both sides of every rate: it
       // never leaves AWS, and AWS itself keeps it out of bounce rates, complaint rates,
       // sending quotas and reputation metrics. Counting a deliberate
       // `bounce@simulator.amazonses.com` test here would let a sender rehearsing their
-      // bounce handling warn or auto-disable their own project. Excluding it from the
+      // bounce handling warn or auto-disable their own workspace. Excluding it from the
       // denominator as well as the numerator is the part that is easy to miss: dropping
       // only the bounces would leave the test sends inflating the denominator and quietly
       // understating the real bounce rate.
@@ -687,26 +687,26 @@ export class SecurityService {
   /**
    * Calculate security status without caching
    */
-  private static async calculateSecurityStatus(projectId: string): Promise<SecurityStatus> {
+  private static async calculateSecurityStatus(workspaceId: string): Promise<SecurityStatus> {
     const now = new Date();
     const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    // Get project age to determine if stricter new-project thresholds apply
-    const project = await prisma.project.findUnique({
-      where: {id: projectId},
+    // Get workspace age to determine if stricter new-workspace thresholds apply
+    const workspace = await prisma.workspace.findUnique({
+      where: {id: workspaceId},
       select: {createdAt: true},
     });
 
-    const projectAgeDays = project ? (now.getTime() - project.createdAt.getTime()) / (1000 * 60 * 60 * 24) : Infinity;
-    const isNewProject = projectAgeDays < SECURITY_THRESHOLDS.NEW_PROJECT_AGE_DAYS;
+    const workspaceAgeDays = workspace ? (now.getTime() - workspace.createdAt.getTime()) / (1000 * 60 * 60 * 24) : Infinity;
+    const isNewWorkspace = workspaceAgeDays < SECURITY_THRESHOLDS.NEW_WORKSPACE_AGE_DAYS;
 
     // Get 24-hour, 7-day and all-time rates in parallel
     const [rows24h, rows7d, rowsAllTime, counters] = await Promise.all([
-      this.calculateRates(projectId, oneDayAgo),
-      this.calculateRates(projectId, sevenDaysAgo),
-      this.calculateRates(projectId),
-      this.readCounters(projectId),
+      this.calculateRates(workspaceId, oneDayAgo),
+      this.calculateRates(workspaceId, sevenDaysAgo),
+      this.calculateRates(workspaceId),
+      this.readCounters(workspaceId),
     ]);
 
     // The rows undercount whenever emails were deleted after sending, which is how a
@@ -720,56 +720,56 @@ export class SecurityService {
     const warnings: string[] = [];
     const criticalByMetric: Record<SecurityMetric, boolean> = {bounce: false, complaint: false};
 
-    // === Absolute count ceiling checks (new projects only, rate-independent) ===
+    // === Absolute count ceiling checks (new workspaces only, rate-independent) ===
     // Catches new accounts blasting emails before their bounce rate catches up.
-    // Established projects skip these — high absolute counts at high volume
+    // Established workspaces skip these — high absolute counts at high volume
     // (e.g. 100 bounces out of 10K) don't indicate abuse; rate checks handle them.
-    if (isNewProject) {
+    if (isNewWorkspace) {
       // 24-hour bounce ceilings
-      if (twentyFourHour.bounces >= SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_24H_CEILING_CRITICAL) {
+      if (twentyFourHour.bounces >= SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_24H_CEILING_CRITICAL) {
         violations.push(
-          `24-hour bounce count (new project) (${twentyFourHour.bounces} bounces) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_24H_CEILING_CRITICAL})`,
+          `24-hour bounce count (new workspace) (${twentyFourHour.bounces} bounces) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_24H_CEILING_CRITICAL})`,
         );
         criticalByMetric.bounce = true;
-      } else if (twentyFourHour.bounces >= SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_24H_CEILING_WARNING) {
+      } else if (twentyFourHour.bounces >= SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_24H_CEILING_WARNING) {
         warnings.push(
-          `24-hour bounce count (new project) (${twentyFourHour.bounces} bounces) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_24H_CEILING_WARNING})`,
+          `24-hour bounce count (new workspace) (${twentyFourHour.bounces} bounces) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_24H_CEILING_WARNING})`,
         );
       }
 
       // 7-day bounce ceilings
-      if (sevenDay.bounces >= SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_7DAY_CEILING_CRITICAL) {
+      if (sevenDay.bounces >= SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_7DAY_CEILING_CRITICAL) {
         violations.push(
-          `7-day bounce count (new project) (${sevenDay.bounces} bounces) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_7DAY_CEILING_CRITICAL})`,
+          `7-day bounce count (new workspace) (${sevenDay.bounces} bounces) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_7DAY_CEILING_CRITICAL})`,
         );
         criticalByMetric.bounce = true;
-      } else if (sevenDay.bounces >= SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_7DAY_CEILING_WARNING) {
+      } else if (sevenDay.bounces >= SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_7DAY_CEILING_WARNING) {
         warnings.push(
-          `7-day bounce count (new project) (${sevenDay.bounces} bounces) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_BOUNCE_7DAY_CEILING_WARNING})`,
+          `7-day bounce count (new workspace) (${sevenDay.bounces} bounces) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_BOUNCE_7DAY_CEILING_WARNING})`,
         );
       }
 
       // 24-hour complaint ceilings
-      if (twentyFourHour.complaints >= SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_24H_CEILING_CRITICAL) {
+      if (twentyFourHour.complaints >= SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_24H_CEILING_CRITICAL) {
         violations.push(
-          `24-hour complaint count (new project) (${twentyFourHour.complaints} complaints) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_24H_CEILING_CRITICAL})`,
+          `24-hour complaint count (new workspace) (${twentyFourHour.complaints} complaints) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_24H_CEILING_CRITICAL})`,
         );
         criticalByMetric.complaint = true;
-      } else if (twentyFourHour.complaints >= SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_24H_CEILING_WARNING) {
+      } else if (twentyFourHour.complaints >= SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_24H_CEILING_WARNING) {
         warnings.push(
-          `24-hour complaint count (new project) (${twentyFourHour.complaints} complaints) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_24H_CEILING_WARNING})`,
+          `24-hour complaint count (new workspace) (${twentyFourHour.complaints} complaints) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_24H_CEILING_WARNING})`,
         );
       }
 
       // 7-day complaint ceilings
-      if (sevenDay.complaints >= SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_7DAY_CEILING_CRITICAL) {
+      if (sevenDay.complaints >= SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_CRITICAL) {
         violations.push(
-          `7-day complaint count (new project) (${sevenDay.complaints} complaints) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_7DAY_CEILING_CRITICAL})`,
+          `7-day complaint count (new workspace) (${sevenDay.complaints} complaints) exceeds critical ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_CRITICAL})`,
         );
         criticalByMetric.complaint = true;
-      } else if (sevenDay.complaints >= SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_7DAY_CEILING_WARNING) {
+      } else if (sevenDay.complaints >= SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_WARNING) {
         warnings.push(
-          `7-day complaint count (new project) (${sevenDay.complaints} complaints) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_PROJECT_COMPLAINT_7DAY_CEILING_WARNING})`,
+          `7-day complaint count (new workspace) (${sevenDay.complaints} complaints) exceeds warning ceiling (${SECURITY_THRESHOLDS.NEW_WORKSPACE_COMPLAINT_7DAY_CEILING_WARNING})`,
         );
       }
     }
@@ -857,13 +857,13 @@ export class SecurityService {
     }
 
     return {
-      projectId,
+      workspaceId,
       isHealthy: violations.length === 0,
       shouldDisable: violations.length > 0,
       twentyFourHour,
       sevenDay,
       allTime,
-      isNewProject,
+      isNewWorkspace,
       violations,
       warnings,
       criticalByMetric,
@@ -871,39 +871,39 @@ export class SecurityService {
   }
 
   /**
-   * Disable a project due to security violations
+   * Disable a workspace due to security violations
    */
-  private static async disableProject(projectId: string, status: SecurityStatus): Promise<void> {
+  private static async disableWorkspace(workspaceId: string, status: SecurityStatus): Promise<void> {
     try {
       // Check if already disabled to avoid duplicate logs
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {id: true, disabled: true, name: true},
       });
 
-      if (!project) {
-        signale.error(`[SECURITY] Project ${projectId} not found`);
+      if (!workspace) {
+        signale.error(`[SECURITY] Workspace ${workspaceId} not found`);
         return;
       }
 
-      if (project.disabled) {
+      if (workspace.disabled) {
         // Already disabled, just log the current violations
         signale.warn(
-          `[SECURITY] Project ${projectId} (${project.name}) already disabled. Current violations:`,
+          `[SECURITY] Workspace ${workspaceId} (${workspace.name}) already disabled. Current violations:`,
           status.violations,
         );
         return;
       }
 
-      // Disable the project
-      await prisma.project.update({
-        where: {id: projectId},
+      // Disable the workspace
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {disabled: true, disabledReason: 'EMAIL_REPUTATION'},
       });
 
       // Log critical security event
       signale.error(
-        `[SECURITY] Project ${projectId} (${project.name}) has been automatically disabled due to security violations:`,
+        `[SECURITY] Workspace ${workspaceId} (${workspace.name}) has been automatically disabled due to security violations:`,
         status.violations,
       );
       signale.info(
@@ -913,30 +913,30 @@ export class SecurityService {
         `[SECURITY] All-time stats: ${status.allTime.bounces} bounces, ${status.allTime.complaints} complaints out of ${status.allTime.total} emails`,
       );
 
-      // Cancel all pending jobs for this project
+      // Cancel all pending jobs for this workspace
       try {
-        await QueueService.cancelAllProjectJobs(projectId);
-        signale.info(`[SECURITY] Cancelled all pending jobs for project ${projectId}`);
+        await QueueService.cancelAllWorkspaceJobs(workspaceId);
+        signale.info(`[SECURITY] Cancelled all pending jobs for workspace ${workspaceId}`);
       } catch (error) {
-        signale.error(`[SECURITY] Failed to cancel pending jobs for project ${projectId}:`, error);
+        signale.error(`[SECURITY] Failed to cancel pending jobs for workspace ${workspaceId}:`, error);
       }
 
-      // Send urgent notification about project suspension
-      await NtfyService.notifyProjectDisabledForSecurity(project.name, projectId, status.violations);
+      // Send urgent notification about workspace suspension
+      await NtfyService.notifyWorkspaceDisabledForSecurity(workspace.name, workspaceId, status.violations);
 
-      // Send email notification to project members
+      // Send email notification to workspace members
       try {
-        const members = await MembershipService.getMembers(projectId);
+        const members = await MembershipService.getMembers(workspaceId);
         const emails = members.map(m => m.email);
         if (emails.length > 0) {
           const metrics = (Object.keys(status.criticalByMetric) as SecurityMetric[]).filter(
             m => status.criticalByMetric[m],
           );
           // Bounce/complaint rates are visible in the dashboard, so the email names them.
-          // Thresholds and the new-project 24h window stay internal.
-          const template = React.createElement(ProjectDisabledEmail, {
-            projectName: project.name,
-            projectId,
+          // Thresholds and the new-workspace 24h window stay internal.
+          const template = React.createElement(WorkspaceDisabledEmail, {
+            workspaceName: workspace.name,
+            workspaceId,
             reason: 'reputation',
             metrics: metrics.length > 0 ? metrics : ['bounce', 'complaint'],
             sevenDay: status.sevenDay,
@@ -945,14 +945,14 @@ export class SecurityService {
             landingUrl: LANDING_URI,
           });
           await Promise.all(
-            emails.map(email => sendPlatformEmail(email, 'Project Disabled', template)),
+            emails.map(email => sendPlatformEmail(email, 'Workspace Disabled', template)),
           );
         }
       } catch (emailError) {
-        signale.error(`[SECURITY] Failed to send project disabled email:`, emailError);
+        signale.error(`[SECURITY] Failed to send workspace disabled email:`, emailError);
       }
     } catch (error) {
-      signale.error(`[SECURITY] Failed to disable project ${projectId}:`, error);
+      signale.error(`[SECURITY] Failed to disable workspace ${workspaceId}:`, error);
     }
   }
 
@@ -962,8 +962,8 @@ export class SecurityService {
    * @returns { isPhishing: boolean, confidence: number, shouldDisable: boolean }
    */
   public static async checkPhishingContent(
-    projectId: string,
-    projectName: string,
+    workspaceId: string,
+    workspaceName: string,
     fromEmail: string,
     subject: string,
     body: string,
@@ -982,7 +982,7 @@ export class SecurityService {
         return safeResponse;
       }
 
-      signale.info(`[PHISHING] Checking email for project ${projectId} (sampled)`);
+      signale.info(`[PHISHING] Checking email for workspace ${workspaceId} (sampled)`);
 
       // Reduce the HTML to what the recipient actually reads. Layout, CSS and hidden
       // elements say nothing about phishing, and leaving them in let the editor's
@@ -997,11 +997,11 @@ export class SecurityService {
       // Extract sender domain for context
       const senderDomain = (fromEmail.split('@')[1] ?? fromEmail).toLowerCase();
 
-      // Check whether this domain is verified by the project. A verified
+      // Check whether this domain is verified by the workspace. A verified
       // domain means the sender proved DNS/DKIM control — strong evidence of
       // legitimacy, especially for institutional TLDs like .gov, .edu, .mil.
       const verifiedDomain = await prisma.domain.findFirst({
-        where: {projectId, domain: senderDomain, verified: true},
+        where: {workspaceId, domain: senderDomain, verified: true},
         select: {domain: true},
       });
       const isDomainVerified = verifiedDomain !== null;
@@ -1015,13 +1015,13 @@ export class SecurityService {
 
       // Skip the LLM check entirely when the sender is a verified institutional
       // domain (e.g. a .gov customer). These TLDs are gated by registries that
-      // verify the real-world entity, and DKIM verification proves the project
+      // verify the real-world entity, and DKIM verification proves the workspace
       // controls the domain — together they make phishing effectively
       // impossible from this sender. Avoids paying for an LLM call that
       // sometimes false-positives on official government communications.
       if (isDomainVerified && isInstitutionalDomain) {
         signale.info(
-          `[PHISHING] Skipping check for project ${projectId} — verified institutional domain (${senderDomain})`,
+          `[PHISHING] Skipping check for workspace ${workspaceId} — verified institutional domain (${senderDomain})`,
         );
         return safeResponse;
       }
@@ -1058,15 +1058,15 @@ Criteria for phishing/dangerous content:
 - Requests for sensitive personal information
 - Large amounts of hidden text (reported separately), a known technique for evading content filters
 
-IMPORTANT - Use sender and project context when evaluating:
-- The sender project name and domain are provided, along with whether the domain has been verified (DKIM/DNS) by this project.
+IMPORTANT - Use sender and workspace context when evaluating:
+- The sender workspace name and domain are provided, along with whether the domain has been verified (DKIM/DNS) by this workspace.
 - A VERIFIED sender domain only proves the sender controls that domain. It does NOT prove who the sender is: anyone can register and verify a lookalike domain (e.g. "mybank-secure.com", "paypal-support.net"). Verification never outweighs scam content.
-- The project name is chosen freely by the sender, and the unsubscribe footer is added by the sending platform to every email. Neither is evidence of legitimacy, and a project name that matches a lookalike domain is not either.
+- The workspace name is chosen freely by the sender, and the unsubscribe footer is added by the sending platform to every email. Neither is evidence of legitimacy, and a workspace name that matches a lookalike domain is not either.
 - A domain that resembles a known company, insurer, bank, government agency or service (brand name plus extra words, hyphens, country codes or typos) without being its official domain IS impersonation, even when verified.
 - If the verified sender domain is an institutional domain (e.g. .gov, .gov.uk, .gouv.fr, .gc.ca, .mil, .edu, .ac.*), treat the email as legitimate institutional communication. Government, military, and accredited education domains cannot be obtained by phishers — do NOT flag these as impersonation of government/banks/etc. just because the content mentions official topics, taxes, benefits, court notices, etc.
 - Impersonation rules only apply when the sender domain does NOT match the brand being referenced. A verified bank domain sending a banking email is not impersonating itself.
 - Links to the sender's own domain(s) are expected and NOT suspicious.
-- URLs that match or are clearly related to the project name or sender domain add credibility.
+- URLs that match or are clearly related to the workspace name or sender domain add credibility.
 - Only flag a URL as suspicious if it is unrelated to or impersonates a different known brand.
 - Lack of recognizable brand does NOT make an email phishing — many legitimate businesses are not famous.
 
@@ -1076,9 +1076,9 @@ Set confidence to 100 only if you are absolutely certain it's phishing.`,
             },
             {
               role: 'user',
-              content: `Sender project name: ${projectName}
+              content: `Sender workspace name: ${workspaceName}
 Sender domain: ${senderDomain}
-Sender domain verified (DKIM/DNS confirmed by project): ${isDomainVerified ? 'yes' : 'no'}
+Sender domain verified (DKIM/DNS confirmed by workspace): ${isDomainVerified ? 'yes' : 'no'}
 Sender domain is an institutional TLD (gov/mil/edu/ac/etc.): ${isInstitutionalDomain ? 'yes' : 'no'}
 ${uniqueUrls.length > 0 ? `URLs found in email: ${uniqueUrls.join(', ')}` : ''}
 ${hiddenTextLength > 0 ? `Hidden text removed (invisible to the recipient): ${hiddenTextLength} characters` : ''}
@@ -1122,44 +1122,44 @@ ${analysedBody || '(no visible text)'}`,
 
       if (isPhishing) {
         signale.warn(
-          `[PHISHING] Detected phishing content for project ${projectId} - Confidence: ${confidence}% - Reason: ${result.reason}`,
+          `[PHISHING] Detected phishing content for workspace ${workspaceId} - Confidence: ${confidence}% - Reason: ${result.reason}`,
         );
 
         // Track this detection for cumulative analysis
-        await trackPhishingDetection(projectId, confidence, subject);
+        await trackPhishingDetection(workspaceId, confidence, subject);
 
         // Get count of recent detections
-        const recentCount = await getRecentPhishingCount(projectId);
+        const recentCount = await getRecentPhishingCount(workspaceId);
         signale.info(
-          `[PHISHING] Project ${projectId} has ${recentCount} phishing detection(s) in the last ${PHISHING_CUMULATIVE_WINDOW_MS / 1000 / 60} minutes`,
+          `[PHISHING] Workspace ${workspaceId} has ${recentCount} phishing detection(s) in the last ${PHISHING_CUMULATIVE_WINDOW_MS / 1000 / 60} minutes`,
         );
       } else {
-        signale.success(`[PHISHING] Passed phishing check for project: ${projectId}`);
+        signale.success(`[PHISHING] Passed phishing check for workspace: ${workspaceId}`);
       }
 
-      // Determine if project should be disabled
+      // Determine if workspace should be disabled
       // Disable if EITHER:
       // 1. Single detection with high confidence (>= threshold)
       // 2. Multiple detections within time window (>= cumulative threshold)
       const meetsConfidenceThreshold = isPhishing && confidence >= PHISHING_CONFIDENCE_THRESHOLD;
-      const recentCount = await getRecentPhishingCount(projectId);
+      const recentCount = await getRecentPhishingCount(workspaceId);
       const meetsCumulativeThreshold = isPhishing && recentCount >= PHISHING_CUMULATIVE_THRESHOLD;
       const shouldDisable = meetsConfidenceThreshold || meetsCumulativeThreshold;
 
       if (shouldDisable) {
         if (meetsConfidenceThreshold) {
           signale.error(
-            `[PHISHING] High confidence phishing detected (${confidence}% >= ${PHISHING_CONFIDENCE_THRESHOLD}%) - will disable project ${projectId}`,
+            `[PHISHING] High confidence phishing detected (${confidence}% >= ${PHISHING_CONFIDENCE_THRESHOLD}%) - will disable workspace ${workspaceId}`,
           );
         }
         if (meetsCumulativeThreshold) {
           signale.error(
-            `[PHISHING] Cumulative threshold reached (${recentCount} >= ${PHISHING_CUMULATIVE_THRESHOLD} detections) - will disable project ${projectId}`,
+            `[PHISHING] Cumulative threshold reached (${recentCount} >= ${PHISHING_CUMULATIVE_THRESHOLD} detections) - will disable workspace ${workspaceId}`,
           );
         }
 
         // Clear history after disabling
-        await clearPhishingHistory(projectId);
+        await clearPhishingHistory(workspaceId);
       }
 
       return {
@@ -1170,40 +1170,40 @@ ${analysedBody || '(no visible text)'}`,
     } catch (error) {
       // Log error but don't throw - we don't want phishing checks to break email sending
       // Better to let a phishing email through than to break legitimate emails
-      signale.error(`[PHISHING] Failed to check content for project ${projectId}:`, error);
+      signale.error(`[PHISHING] Failed to check content for workspace ${workspaceId}:`, error);
       return safeResponse;
     }
   }
 
   /**
-   * Disable a project due to phishing detection
+   * Disable a workspace due to phishing detection
    */
-  public static async disableProjectForPhishing(
-    projectId: string,
+  public static async disableWorkspaceForPhishing(
+    workspaceId: string,
     subject: string,
     confidence: number,
     reason?: string,
   ): Promise<void> {
     try {
       // Check if already disabled to avoid duplicate logs
-      const project = await prisma.project.findUnique({
-        where: {id: projectId},
+      const workspace = await prisma.workspace.findUnique({
+        where: {id: workspaceId},
         select: {id: true, disabled: true, name: true},
       });
 
-      if (!project) {
-        signale.error(`[PHISHING] Project ${projectId} not found`);
+      if (!workspace) {
+        signale.error(`[PHISHING] Workspace ${workspaceId} not found`);
         return;
       }
 
-      if (project.disabled) {
-        signale.warn(`[PHISHING] Project ${projectId} (${project.name}) already disabled`);
+      if (workspace.disabled) {
+        signale.warn(`[PHISHING] Workspace ${workspaceId} (${workspace.name}) already disabled`);
         return;
       }
 
-      // Disable the project
-      await prisma.project.update({
-        where: {id: projectId},
+      // Disable the workspace
+      await prisma.workspace.update({
+        where: {id: workspaceId},
         data: {disabled: true, disabledReason: 'PHISHING_DETECTED'},
       });
 
@@ -1211,43 +1211,43 @@ ${analysedBody || '(no visible text)'}`,
 
       // Log critical security event
       signale.error(
-        `[PHISHING] Project ${projectId} (${project.name}) has been automatically disabled due to phishing detection:`,
+        `[PHISHING] Workspace ${workspaceId} (${workspace.name}) has been automatically disabled due to phishing detection:`,
         violation,
       );
 
-      // Cancel all pending jobs for this project
+      // Cancel all pending jobs for this workspace
       try {
-        await QueueService.cancelAllProjectJobs(projectId);
-        signale.info(`[PHISHING] Cancelled all pending jobs for project ${projectId}`);
+        await QueueService.cancelAllWorkspaceJobs(workspaceId);
+        signale.info(`[PHISHING] Cancelled all pending jobs for workspace ${workspaceId}`);
       } catch (error) {
-        signale.error(`[PHISHING] Failed to cancel pending jobs for project ${projectId}:`, error);
+        signale.error(`[PHISHING] Failed to cancel pending jobs for workspace ${workspaceId}:`, error);
       }
 
-      // Send urgent notification about project suspension
-      await NtfyService.notifyProjectDisabledForSecurity(project.name, projectId, [violation]);
+      // Send urgent notification about workspace suspension
+      await NtfyService.notifyWorkspaceDisabledForSecurity(workspace.name, workspaceId, [violation]);
 
-      // Send email notification to project members
+      // Send email notification to workspace members
       try {
-        const members = await MembershipService.getMembers(projectId);
+        const members = await MembershipService.getMembers(workspaceId);
         const emails = members.map(m => m.email);
         if (emails.length > 0) {
           // Deliberately vague: never tell the sender their content was flagged as phishing
-          const template = React.createElement(ProjectDisabledEmail, {
-            projectName: project.name,
-            projectId,
+          const template = React.createElement(WorkspaceDisabledEmail, {
+            workspaceName: workspace.name,
+            workspaceId,
             reason: 'policy',
             dashboardUrl: DASHBOARD_URI,
             landingUrl: LANDING_URI,
           });
           await Promise.all(
-            emails.map(email => sendPlatformEmail(email, 'Project Disabled', template)),
+            emails.map(email => sendPlatformEmail(email, 'Workspace Disabled', template)),
           );
         }
       } catch (emailError) {
-        signale.error(`[PHISHING] Failed to send project disabled email:`, emailError);
+        signale.error(`[PHISHING] Failed to send workspace disabled email:`, emailError);
       }
     } catch (error) {
-      signale.error(`[PHISHING] Failed to disable project ${projectId}:`, error);
+      signale.error(`[PHISHING] Failed to disable workspace ${workspaceId}:`, error);
     }
   }
 }

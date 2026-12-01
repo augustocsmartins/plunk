@@ -2,26 +2,26 @@
   "pages": {
     "unsubscribe": {
       "title": "Avsluta prenumeration",
-      "description": "Vill du sluta få e-post från {projectName} till {email}?",
+      "description": "Vill du sluta få e-post från {workspaceName} till {email}?",
       "button": "Avsluta prenumerationen",
       "buttonLoading": "Avslutar prenumerationen...",
       "managePreferences": "Hantera inställningar istället",
       "successTitle": "Din prenumeration är avslutad",
-      "successDescription": "{email} får inte längre e-post från {projectName}.",
+      "successDescription": "{email} får inte längre e-post från {workspaceName}.",
       "changedMind": "Ångrat dig?",
       "subscribeAgain": "Prenumerera igen"
     },
     "subscribe": {
       "title": "Prenumerera på uppdateringar",
-      "description": "Vill du få e-post från {projectName} till {email}?",
+      "description": "Vill du få e-post från {workspaceName} till {email}?",
       "button": "Prenumerera",
       "buttonLoading": "Prenumererar...",
       "successTitle": "Du prenumererar nu!",
-      "successDescription": "{email} får nu e-post från {projectName}."
+      "successDescription": "{email} får nu e-post från {workspaceName}."
     },
     "manage": {
       "title": "Hantera inställningar",
-      "description": "Hantera e-posten som {projectName} skickar till {email}.",
+      "description": "Hantera e-posten som {workspaceName} skickar till {email}.",
       "subscriptionLabel": "E-postprenumeration",
       "subscribedStatus": "Du prenumererar för närvarande på e-post",
       "unsubscribedStatus": "Du prenumererar för närvarande inte på e-post",
@@ -41,7 +41,7 @@
       "buttonLoading": "Pausar...",
       "cancel": "Avbryt",
       "successTitle": "Din e-post är pausad",
-      "successDescription": "{email} får ingen e-post från {projectName} förrän {date}. Därefter återupptas utskicken automatiskt.",
+      "successDescription": "{email} får ingen e-post från {workspaceName} förrän {date}. Därefter återupptas utskicken automatiskt.",
       "status": "Pausat till {date}",
       "resume": "Återuppta nu"
     },
@@ -55,7 +55,7 @@
   },
   "email": {
     "footer": {
-      "unsubscribeText": "Du fick det här e-postmeddelandet eftersom du anmält dig till att ta emot e-post från {projectName}. Om du inte längre vill ha den här typen av e-post kan du",
+      "unsubscribeText": "Du fick det här e-postmeddelandet eftersom du anmält dig till att ta emot e-post från {workspaceName}. Om du inte längre vill ha den här typen av e-post kan du",
       "updatePreferences": "uppdatera dina inställningar"
     }
   }

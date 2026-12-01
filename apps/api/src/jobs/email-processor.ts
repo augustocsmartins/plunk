@@ -119,7 +119,7 @@ export async function processEmailJob(emailId: string): Promise<void> {
     where: {id: emailId},
     include: {
       contact: true,
-      project: true,
+      workspace: true,
       template: {select: {type: true, tracking: true}},
       campaign: {select: {type: true, status: true, tracking: true}},
     },
@@ -191,14 +191,14 @@ export async function processEmailJob(emailId: string): Promise<void> {
     return;
   }
 
-  // Check if project is disabled
-  if (email.project.disabled) {
-    signale.warn(`[EMAIL-PROCESSOR] Project ${email.projectId} is disabled, cancelling email ${emailId}`);
+  // Check if workspace is disabled
+  if (email.workspace.disabled) {
+    signale.warn(`[EMAIL-PROCESSOR] Workspace ${email.workspaceId} is disabled, cancelling email ${emailId}`);
     await prisma.email.update({
       where: {id: emailId},
       data: {
         status: EmailStatus.FAILED,
-        error: 'Project is disabled',
+        error: 'Workspace is disabled',
       },
     });
     await ThrottleService.releaseForEmail(emailId);
@@ -244,14 +244,14 @@ export async function processEmailJob(emailId: string): Promise<void> {
     const compiledHtml = EmailService.compile({
       content: formattedEmail.body,
       contact: email.contact,
-      project: email.project,
+      workspace: email.workspace,
       includeUnsubscribe: emailClass === 'marketing',
       sourceEmailId: emailId,
     });
 
-    // Use fromName from database if available, otherwise fall back to project name
+    // Use fromName from database if available, otherwise fall back to workspace name
     // The 'from' field in the database is just the email address
-    const fromName = email.fromName || email.project.name;
+    const fromName = email.fromName || email.workspace.name;
     const fromEmail = email.from;
 
     // Parse custom headers from JSON
@@ -287,9 +287,9 @@ export async function processEmailJob(emailId: string): Promise<void> {
       : recipientEmail;
 
     // Determine tracking: the send's own override, then the campaign's or template's
-    // setting, then the project's tracking mode for this email type
+    // setting, then the workspace's tracking mode for this email type
     const shouldTrack = EmailService.resolveTracking({
-      trackingMode: email.project.tracking,
+      trackingMode: email.workspace.tracking,
       sourceType: email.sourceType,
       emailOverride: email.trackingOverride,
       campaignTracking: email.campaign?.tracking,
@@ -298,17 +298,17 @@ export async function processEmailJob(emailId: string): Promise<void> {
 
     // Check for phishing/dangerous content before sending
     const phishingCheck = await SecurityService.checkPhishingContent(
-      email.projectId,
-      email.project.name,
+      email.workspaceId,
+      email.workspace.name,
       email.from,
       formattedEmail.subject,
       compiledHtml,
     );
 
     if (phishingCheck.shouldDisable) {
-      // Disable project immediately
-      await SecurityService.disableProjectForPhishing(
-        email.projectId,
+      // Disable workspace immediately
+      await SecurityService.disableWorkspaceForPhishing(
+        email.workspaceId,
         formattedEmail.subject,
         phishingCheck.confidence,
         'Phishing content detected',
@@ -319,12 +319,12 @@ export async function processEmailJob(emailId: string): Promise<void> {
         where: {id: emailId},
         data: {
           status: EmailStatus.FAILED,
-          error: 'This email could not be sent. The project has been disabled. Please contact support.',
+          error: 'This email could not be sent. The workspace has been disabled. Please contact support.',
         },
       });
       await ThrottleService.releaseForEmail(emailId);
 
-      throw new Error(`Project ${email.projectId} has been disabled due to a policy violation`);
+      throw new Error(`Workspace ${email.workspaceId} has been disabled due to a policy violation`);
     }
 
     // Send via AWS SES
@@ -342,7 +342,7 @@ export async function processEmailJob(emailId: string): Promise<void> {
       headers: outboundHeaders,
       tracking: shouldTrack,
       attachments: email.attachments as {filename: string; content: string; contentType: string}[] | null,
-      projectId: email.projectId,
+      workspaceId: email.workspaceId,
     });
 
     // Mark as sent with SES message ID.
@@ -390,22 +390,22 @@ export async function processEmailJob(emailId: string): Promise<void> {
 
     // Deletion-proof counts for quota and abuse checks: both are otherwise counted from
     // Email rows, which deleting the contacts just mailed removes. Neither call throws.
-    await BillingLimitService.recordSent(email.projectId, email.sourceType);
+    await BillingLimitService.recordSent(email.workspaceId, email.sourceType);
     if (!isMailboxSimulatorAddress(recipientEmail)) {
-      await SecurityService.recordSent(email.projectId);
+      await SecurityService.recordSent(email.workspaceId);
     }
 
     // Record usage for billing (pay-per-email)
     // Uses email ID as idempotency key to prevent double-charging on retries
     // Charge 2 emails if attachments are present
-    if (email.project.customer) {
+    if (email.workspace.customer) {
       const hasAttachments = email.attachments && Array.isArray(email.attachments) && email.attachments.length > 0;
       const emailCount = hasAttachments ? 2 : 1;
-      await MeterService.recordEmailSent(email.project.customer, emailCount, `email_${emailId}`);
+      await MeterService.recordEmailSent(email.workspace.customer, emailCount, `email_${emailId}`);
     }
 
     // Track event (this will trigger workflows)
-    await EventService.trackEvent(email.projectId, 'email.sent', email.contactId, email.id, {
+    await EventService.trackEvent(email.workspaceId, 'email.sent', email.contactId, email.id, {
       subject: formattedEmail.subject,
       from: email.from,
       fromName: email.fromName,

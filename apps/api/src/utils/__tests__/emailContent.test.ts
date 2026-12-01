@@ -1,4 +1,4 @@
-import type {Contact, Project} from '@plunk/db';
+import type {Contact, Workspace} from '@plunk/db';
 import {describe, expect, it} from 'vitest';
 
 import {EmailService} from '../../services/EmailService.js';
@@ -15,7 +15,7 @@ describe('extractVisibleEmailText', () => {
     const html = EmailService.compile({
       content: `<p>Guten Tag,</p><p>${PHISHING_MESSAGE}</p>`,
       contact: {id: 'contact-id', data: {}} as unknown as Contact,
-      project: {name: 'Test', language: 'de', subscription: {}} as unknown as Project,
+      workspace: {name: 'Test', language: 'de', subscription: {}} as unknown as Workspace,
       includeUnsubscribe: false,
     });
     expect(html).toContain('<style>');

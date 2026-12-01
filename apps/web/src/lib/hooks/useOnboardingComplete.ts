@@ -1,6 +1,6 @@
 import {useCallback, useSyncExternalStore} from 'react';
 
-const storageKey = (projectId: string) => `plunk-onboarded-${projectId}`;
+const storageKey = (workspaceId: string) => `plunk-onboarded-${workspaceId}`;
 
 function subscribe(callback: () => void) {
   if (typeof window === 'undefined') return () => undefined;
@@ -13,23 +13,23 @@ function subscribe(callback: () => void) {
 }
 
 /**
- * Per-project onboarding completion flag backed by localStorage.
+ * Per-workspace onboarding completion flag backed by localStorage.
  * `isComplete` is `null` on the server and during the first client render,
  * then resolves to `true`/`false` after hydration.
  */
-export function useOnboardingComplete(projectId: string | undefined) {
+export function useOnboardingComplete(workspaceId: string | undefined) {
   const getSnapshot = useCallback(() => {
-    if (!projectId || typeof window === 'undefined') return null;
-    return localStorage.getItem(storageKey(projectId)) === 'true';
-  }, [projectId]);
+    if (!workspaceId || typeof window === 'undefined') return null;
+    return localStorage.getItem(storageKey(workspaceId)) === 'true';
+  }, [workspaceId]);
 
   const isComplete = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   const markComplete = useCallback(() => {
-    if (!projectId || typeof window === 'undefined') return;
-    localStorage.setItem(storageKey(projectId), 'true');
+    if (!workspaceId || typeof window === 'undefined') return;
+    localStorage.setItem(storageKey(workspaceId), 'true');
     window.dispatchEvent(new Event('plunk:onboarding-changed'));
-  }, [projectId]);
+  }, [workspaceId]);
 
   return {isComplete, markComplete};
 }

@@ -510,7 +510,7 @@ export default function Index() {
               <SectionHeader
                 title={'Your agent can'}
                 titleAccent={'run your email.'}
-                subtitle={'Connect Claude, Cursor, or any Model Context Protocol client to your project.'}
+                subtitle={'Connect Claude, Cursor, or any Model Context Protocol client to your workspace.'}
               />
 
               {/* `items-center`, and no `lg:pt-6` nudging the text down.

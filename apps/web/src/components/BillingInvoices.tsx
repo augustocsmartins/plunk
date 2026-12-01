@@ -4,7 +4,7 @@ import {useBillingInvoices} from '../lib/hooks/useBillingInvoices';
 import {getIntlLocale, t} from '../lib/i18n';
 
 interface BillingInvoicesProps {
-  projectId: string;
+  workspaceId: string;
   hasSubscription: boolean;
   onManageBilling?: () => void;
 }
@@ -21,8 +21,8 @@ function InvoicesCard({children}: {children: React.ReactNode}) {
   );
 }
 
-export function BillingInvoices({projectId, hasSubscription, onManageBilling}: BillingInvoicesProps) {
-  const {invoicesData, isLoading, error} = useBillingInvoices(projectId, hasSubscription);
+export function BillingInvoices({workspaceId, hasSubscription, onManageBilling}: BillingInvoicesProps) {
+  const {invoicesData, isLoading, error} = useBillingInvoices(workspaceId, hasSubscription);
 
   if (!hasSubscription) {
     return (

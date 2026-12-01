@@ -9,7 +9,7 @@ import type {
   GlobalAnalyticsAlert,
   GlobalAnalyticsAlertSeverity,
   GlobalAnalyticsOverview,
-  GlobalAnalyticsProjectRow,
+  GlobalAnalyticsWorkspaceRow,
   GlobalAnalyticsTimeseries,
   GlobalDeliveryCounts,
   GlobalMetrics,
@@ -32,40 +32,40 @@ import {
 import {Keys} from './keys.js';
 
 /**
- * The filter for the cross-project dashboard: the per-project filter, with the project
- * replaced by the user whose memberships define the scope. `projectIds` narrows that scope
+ * The filter for the cross-workspace dashboard: the per-workspace filter, with the workspace
+ * replaced by the user whose memberships define the scope. `workspaceIds` narrows that scope
  * further; ids the user is not a member of are ignored, never trusted.
  */
 export interface GlobalAnalyticsQuery {
   userId: string;
-  projectIds?: string[];
+  workspaceIds?: string[];
   from: Date;
   to: Date;
   tz: string;
   stream: AnalyticsStream;
 }
 
-interface ScopedProject {
+interface ScopedWorkspace {
   id: string;
   name: string;
   disabled: boolean;
 }
 
-/** A query bound to the projects it may read */
+/** A query bound to the workspaces it may read */
 interface Scope {
-  projectIds: string[];
+  workspaceIds: string[];
   from: Date;
   to: Date;
   tz: string;
   stream: AnalyticsStream;
 }
 
-type ProjectCounts = EmailMetricCounts & GlobalDeliveryCounts;
+type WorkspaceCounts = EmailMetricCounts & GlobalDeliveryCounts;
 
 /**
  * Alert thresholds. The rate levels are the ones the dashboard already colours rates with
  * (Plunk's own 7-day enforcement levels), so every screen agrees on what "too high" means,
- * and are only judged once a project sent enough mail for a rate to mean something.
+ * and are only judged once a workspace sent enough mail for a rate to mean something.
  */
 export const GLOBAL_ALERT_THRESHOLDS = {
   MIN_SENT_FOR_RATES: 100,
@@ -96,20 +96,20 @@ const SEVERITY_ORDER: Record<GlobalAnalyticsAlertSeverity, number> = {critical: 
 /**
  * Global Analytics Service
  *
- * The analytics overview and timeseries across every project the user is a member of. It
- * reads the same columns as AnalyticsService through the same ("projectId", "createdAt")
- * covering index, with one index range per project: cost scales with the period's volume
- * and the number of projects.
+ * The analytics overview and timeseries across every workspace the user is a member of. It
+ * reads the same columns as AnalyticsService through the same ("workspaceId", "createdAt")
+ * covering index, with one index range per workspace: cost scales with the period's volume
+ * and the number of workspaces.
  *
- * Every project the user is a member of is included, however many. Projects are queried in
+ * Every workspace the user is a member of is included, however many. Workspaces are queried in
  * batches, one batch at a time, so a large account never sends one huge id array or holds
  * more than a handful of pooled connections, and the batches are merged in memory.
  */
 export class GlobalAnalyticsService {
-  /** Most project ids the `projects` filter accepts: they travel in the URL */
-  public static readonly MAX_REQUESTED_PROJECTS = 200;
-  /** Projects per query. Small enough for a short id array, large enough to keep round trips few. */
-  public static readonly PROJECT_BATCH_SIZE = 100;
+  /** Most workspace ids the `workspaces` filter accepts: they travel in the URL */
+  public static readonly MAX_REQUESTED_WORKSPACES = 200;
+  /** Workspaces per query. Small enough for a short id array, large enough to keep round trips few. */
+  public static readonly WORKSPACE_BATCH_SIZE = 100;
 
   private static readonly CACHE_TTL = 300;
   private static readonly CACHE_TTL_HOURLY = 60;
@@ -125,37 +125,37 @@ export class GlobalAnalyticsService {
   // ===========================================================================
 
   public static async getOverview(query: GlobalAnalyticsQuery): Promise<GlobalAnalyticsOverview> {
-    const projects = await this.projectsFor(query);
-    const empty = {current: toGlobalMetrics(emptyProjectCounts()), previous: toGlobalMetrics(emptyProjectCounts())};
-    if (projects.length === 0) {
-      return {...empty, projects: [], alerts: []};
+    const workspaces = await this.workspacesFor(query);
+    const empty = {current: toGlobalMetrics(emptyWorkspaceCounts()), previous: toGlobalMetrics(emptyWorkspaceCounts())};
+    if (workspaces.length === 0) {
+      return {...empty, workspaces: [], alerts: []};
     }
 
-    const scope = this.scopeOf(query, projects);
+    const scope = this.scopeOf(query, workspaces);
     // Only the counts are cached. Names and the disabled flag come from the membership read
-    // above, so a project disabled a minute ago is flagged now, not when the cache expires.
+    // above, so a workspace disabled a minute ago is flagged now, not when the cache expires.
     const counts = await this.cached('overview', query.userId, scope, async () => {
       // One period after the other: each batch already runs four queries side by side
-      const current = await this.countsByProject(scope);
-      const previous = await this.countsByProject(AnalyticsService.previousPeriod(scope));
+      const current = await this.countsByWorkspace(scope);
+      const previous = await this.countsByWorkspace(AnalyticsService.previousPeriod(scope));
       return {current: Object.fromEntries(current), previous: Object.fromEntries(previous)};
     });
 
-    const rows: GlobalAnalyticsProjectRow[] = projects.map(project => ({
-      id: project.id,
-      name: project.name,
-      disabled: project.disabled,
-      current: toGlobalMetrics(counts.current[project.id] ?? emptyProjectCounts()),
-      previous: toGlobalMetrics(counts.previous[project.id] ?? emptyProjectCounts()),
+    const rows: GlobalAnalyticsWorkspaceRow[] = workspaces.map(workspace => ({
+      id: workspace.id,
+      name: workspace.name,
+      disabled: workspace.disabled,
+      current: toGlobalMetrics(counts.current[workspace.id] ?? emptyWorkspaceCounts()),
+      previous: toGlobalMetrics(counts.previous[workspace.id] ?? emptyWorkspaceCounts()),
     }));
 
-    const sum = (byProject: Record<string, ProjectCounts>) =>
-      toGlobalMetrics(Object.values(byProject).reduce(addProjectCounts, emptyProjectCounts()));
+    const sum = (byWorkspace: Record<string, WorkspaceCounts>) =>
+      toGlobalMetrics(Object.values(byWorkspace).reduce(addWorkspaceCounts, emptyWorkspaceCounts()));
 
     return {
       current: sum(counts.current),
       previous: sum(counts.previous),
-      projects: rows,
+      workspaces: rows,
       alerts: buildAlerts(rows, {compareVolume: this.isComparable(scope)}),
     };
   }
@@ -163,34 +163,34 @@ export class GlobalAnalyticsService {
   /**
    * Whether enough of the period has passed for its volume to be compared with the previous
    * one. Shortly after midnight "today" holds a few minutes of mail, too little to call a
-   * project silent or spiking.
+   * workspace silent or spiking.
    */
   private static isComparable(scope: Scope, now = Date.now()): boolean {
     return Math.min(scope.to.getTime(), now) - scope.from.getTime() >= this.MIN_COMPARABLE_MS;
   }
 
-  private static async countsByProject(scope: Scope): Promise<Map<string, ProjectCounts>> {
-    const byProject = new Map<string, ProjectCounts>();
-    for (const batch of batches(scope, this.PROJECT_BATCH_SIZE)) {
-      for (const [projectId, counts] of await this.countsForBatch(batch)) {
-        byProject.set(projectId, counts);
+  private static async countsByWorkspace(scope: Scope): Promise<Map<string, WorkspaceCounts>> {
+    const byWorkspace = new Map<string, WorkspaceCounts>();
+    for (const batch of batches(scope, this.WORKSPACE_BATCH_SIZE)) {
+      for (const [workspaceId, counts] of await this.countsForBatch(batch)) {
+        byWorkspace.set(workspaceId, counts);
       }
     }
-    return byProject;
+    return byWorkspace;
   }
 
-  private static async countsForBatch(scope: Scope): Promise<Map<string, ProjectCounts>> {
+  private static async countsForBatch(scope: Scope): Promise<Map<string, WorkspaceCounts>> {
     const [counts, failed, softBounces, unsubscribes] = await Promise.all([
-      prisma.$queryRaw<(CountRow & {projectId: string})[]>`
-        SELECT e."projectId" AS "projectId", ${COUNT_COLUMNS}
+      prisma.$queryRaw<(CountRow & {workspaceId: string})[]>`
+        SELECT e."workspaceId" AS "workspaceId", ${COUNT_COLUMNS}
         FROM "emails" e
         WHERE ${emailScope(scope)}
         GROUP BY 1
       `,
       // status is not in the covering index, so failures are counted on their own rather than
       // making the main count fetch every row of the period from the heap
-      prisma.$queryRaw<{projectId: string; count: bigint}[]>`
-        SELECT e."projectId" AS "projectId", COUNT(*) AS count
+      prisma.$queryRaw<{workspaceId: string; count: bigint}[]>`
+        SELECT e."workspaceId" AS "workspaceId", COUNT(*) AS count
         FROM "emails" e
         WHERE ${emailScope(scope)} AND e."status" = 'FAILED'
         GROUP BY 1
@@ -198,22 +198,22 @@ export class GlobalAnalyticsService {
       // Transient bounces never touch the email row, so they only exist as events. Joined to
       // their email so they belong to the same cohort as every other count. A bounce always
       // follows its email, so the event's lower bound narrows the events index first.
-      prisma.$queryRaw<{projectId: string; count: bigint}[]>`
-        SELECT ev."projectId" AS "projectId", COUNT(DISTINCT ev."emailId") AS count
+      prisma.$queryRaw<{workspaceId: string; count: bigint}[]>`
+        SELECT ev."workspaceId" AS "workspaceId", COUNT(DISTINCT ev."emailId") AS count
         FROM "events" ev
         JOIN "emails" e ON e."id" = ev."emailId"
-        WHERE ev."projectId" = ANY(${scope.projectIds}::text[])
+        WHERE ev."workspaceId" = ANY(${scope.workspaceIds}::text[])
           AND ev."name" = 'email.bounce'
           AND ev."createdAt" >= ${utc(scope.from)}
           AND ev."data"->>'transientBounce' = 'true'
           AND ${emailScope(scope)}
         GROUP BY 1
       `,
-      prisma.$queryRaw<{projectId: string; count: bigint}[]>`
-        SELECT ev."projectId" AS "projectId", COUNT(DISTINCT ev."contactId") AS count
+      prisma.$queryRaw<{workspaceId: string; count: bigint}[]>`
+        SELECT ev."workspaceId" AS "workspaceId", COUNT(DISTINCT ev."contactId") AS count
         FROM "events" ev
         JOIN "emails" e ON e."id" = ev."emailId"
-        WHERE ev."projectId" = ANY(${scope.projectIds}::text[])
+        WHERE ev."workspaceId" = ANY(${scope.workspaceIds}::text[])
           AND ev."name" = 'contact.unsubscribed'
           AND ev."createdAt" >= ${utc(scope.from)}
           AND ${emailScope(scope)}
@@ -221,15 +221,15 @@ export class GlobalAnalyticsService {
       `,
     ]);
 
-    const byProject = new Map<string, ProjectCounts>();
-    const merge = (projectId: string, patch: Partial<ProjectCounts>) =>
-      byProject.set(projectId, {...(byProject.get(projectId) ?? emptyProjectCounts()), ...patch});
+    const byWorkspace = new Map<string, WorkspaceCounts>();
+    const merge = (workspaceId: string, patch: Partial<WorkspaceCounts>) =>
+      byWorkspace.set(workspaceId, {...(byWorkspace.get(workspaceId) ?? emptyWorkspaceCounts()), ...patch});
 
-    for (const row of counts) merge(row.projectId, toCounts(row));
-    for (const row of failed) merge(row.projectId, {failed: Number(row.count)});
-    for (const row of softBounces) merge(row.projectId, {softBounces: Number(row.count)});
-    for (const row of unsubscribes) merge(row.projectId, {unsubscribed: Number(row.count)});
-    return byProject;
+    for (const row of counts) merge(row.workspaceId, toCounts(row));
+    for (const row of failed) merge(row.workspaceId, {failed: Number(row.count)});
+    for (const row of softBounces) merge(row.workspaceId, {softBounces: Number(row.count)});
+    for (const row of unsubscribes) merge(row.workspaceId, {unsubscribed: Number(row.count)});
+    return byWorkspace;
   }
 
   // ===========================================================================
@@ -238,8 +238,8 @@ export class GlobalAnalyticsService {
 
   public static async getTimeseries(query: GlobalAnalyticsQuery): Promise<GlobalAnalyticsTimeseries> {
     const granularity = AnalyticsService.granularityFor(query.from, query.to);
-    const projects = await this.projectsFor(query);
-    const scope = this.scopeOf(query, projects);
+    const workspaces = await this.workspacesFor(query);
+    const scope = this.scopeOf(query, workspaces);
 
     return this.cached('timeseries', query.userId, scope, async () => {
       const [current, previous] = await Promise.all([
@@ -256,7 +256,7 @@ export class GlobalAnalyticsService {
     granularity: AnalyticsGranularity,
   ): Promise<AnalyticsTimeseriesPoint[]> {
     let total: AnalyticsTimeseriesPoint[] | undefined;
-    for (const batch of batches(scope, this.PROJECT_BATCH_SIZE)) {
+    for (const batch of batches(scope, this.WORKSPACE_BATCH_SIZE)) {
       const series = await this.seriesForBatch(batch, granularity);
       total = total ? total.map((point, i) => ({...point, ...addCounts(point, series[i] ?? point)})) : series;
     }
@@ -286,7 +286,7 @@ export class GlobalAnalyticsService {
     `;
 
     // Unsubscribes are left out of the global series: the volume chart does not draw them,
-    // and counting them per bucket would add a join across every project's events
+    // and counting them per bucket would add a join across every workspace's events
     return rows.map(row => ({bucket: row.bucket, ...toCounts(row), unsubscribed: 0}));
   }
 
@@ -295,23 +295,23 @@ export class GlobalAnalyticsService {
   // ===========================================================================
 
   /**
-   * The projects the user is a member of, narrowed to the requested ids when there are any.
+   * The workspaces the user is a member of, narrowed to the requested ids when there are any.
    * Membership is read on every request, outside the cache, so a removed member loses
    * access immediately.
    */
-  private static async projectsFor(query: GlobalAnalyticsQuery): Promise<ScopedProject[]> {
-    const requested = query.projectIds?.length ? query.projectIds : undefined;
+  private static async workspacesFor(query: GlobalAnalyticsQuery): Promise<ScopedWorkspace[]> {
+    const requested = query.workspaceIds?.length ? query.workspaceIds : undefined;
     const memberships = await prisma.membership.findMany({
-      where: {userId: query.userId, ...(requested ? {projectId: {in: requested}} : {})},
-      select: {project: {select: {id: true, name: true, disabled: true}}},
+      where: {userId: query.userId, ...(requested ? {workspaceId: {in: requested}} : {})},
+      select: {workspace: {select: {id: true, name: true, disabled: true}}},
       orderBy: {createdAt: 'asc'},
     });
-    return memberships.map(m => m.project);
+    return memberships.map(m => m.workspace);
   }
 
-  private static scopeOf(query: GlobalAnalyticsQuery, projects: ScopedProject[]): Scope {
+  private static scopeOf(query: GlobalAnalyticsQuery, workspaces: ScopedWorkspace[]): Scope {
     return {
-      projectIds: projects.map(p => p.id).sort(),
+      workspaceIds: workspaces.map(p => p.id).sort(),
       from: query.from,
       to: query.to,
       tz: query.tz,
@@ -320,12 +320,12 @@ export class GlobalAnalyticsService {
   }
 
   private static async cached<T>(kind: string, userId: string, scope: Scope, compute: () => Promise<T>): Promise<T> {
-    // The project set is hashed so the key stays short however many projects are in scope
-    const projects = createHash('sha256').update(scope.projectIds.join(',')).digest('hex').slice(0, 16);
+    // The workspace set is hashed so the key stays short however many workspaces are in scope
+    const workspaces = createHash('sha256').update(scope.workspaceIds.join(',')).digest('hex').slice(0, 16);
     const key = Keys.Analytics.global(
       userId,
       kind,
-      `${scope.from.toISOString()}:${scope.to.toISOString()}:${scope.tz}:${scope.stream}:${projects}`,
+      `${scope.from.toISOString()}:${scope.to.toISOString()}:${scope.tz}:${scope.stream}:${workspaces}`,
     );
 
     const hit = await redis.get(key);
@@ -342,7 +342,7 @@ export class GlobalAnalyticsService {
     const deadline = Date.now() + this.LOCK_WAIT_MS;
     while ((await redis.set(lock, token, 'PX', this.LOCK_TTL_MS, 'NX')) !== 'OK') {
       if (Date.now() >= deadline) {
-        throw new RateLimitError('Analytics for your projects are still being computed. Please try again shortly.', 5);
+        throw new RateLimitError('Analytics for your workspaces are still being computed. Please try again shortly.', 5);
       }
       await new Promise(resolve => setTimeout(resolve, this.LOCK_POLL_MS));
       const computed = await redis.get(key);
@@ -370,11 +370,11 @@ export class GlobalAnalyticsService {
 // =============================================================================
 
 /**
- * Problems worth a look, most severe first. Derived from the per-project rows alone, so it
+ * Problems worth a look, most severe first. Derived from the per-workspace rows alone, so it
  * costs no extra query and always agrees with the table.
  */
 export function buildAlerts(
-  rows: GlobalAnalyticsProjectRow[],
+  rows: GlobalAnalyticsWorkspaceRow[],
   {compareVolume = true}: {compareVolume?: boolean} = {},
 ): GlobalAnalyticsAlert[] {
   const t = GLOBAL_ALERT_THRESHOLDS;
@@ -383,10 +383,10 @@ export function buildAlerts(
   for (const row of rows) {
     const {current, previous} = row;
     const add = (kind: GlobalAnalyticsAlert['kind'], severity: GlobalAnalyticsAlertSeverity, value: number) =>
-      alerts.push({kind, severity, projectId: row.id, projectName: row.name, value});
+      alerts.push({kind, severity, workspaceId: row.id, workspaceName: row.name, value});
 
     if (row.disabled) {
-      add('project_disabled', 'critical', 0);
+      add('workspace_disabled', 'critical', 0);
     }
 
     if (current.sent >= t.MIN_SENT_FOR_RATES) {
@@ -413,14 +413,14 @@ export function buildAlerts(
       add('volume_spike', 'warning', Math.round((current.sent / previous.sent) * 10) / 10);
     }
 
-    // A disabled project is already flagged, and its silence is expected
+    // A disabled workspace is already flagged, and its silence is expected
     if (!row.disabled && previous.sent > 0 && current.sent === 0 && current.failed === 0) {
       add('no_activity', 'info', previous.sent);
     }
   }
 
   return alerts.sort(
-    (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.projectName.localeCompare(b.projectName),
+    (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.workspaceName.localeCompare(b.workspaceName),
   );
 }
 
@@ -428,7 +428,7 @@ export function buildAlerts(
 // HELPERS
 // =============================================================================
 
-/** Outbound, non-simulated emails of the projects in scope created in the period */
+/** Outbound, non-simulated emails of the workspaces in scope created in the period */
 function emailScope(scope: Scope): Prisma.Sql {
   const streamFilter =
     scope.stream === 'ALL'
@@ -436,7 +436,7 @@ function emailScope(scope: Scope): Prisma.Sql {
       : Prisma.sql`e."sourceType" = CAST(${scope.stream} AS "EmailSourceType")`;
 
   return Prisma.sql`
-    e."projectId" = ANY(${scope.projectIds}::text[])
+    e."workspaceId" = ANY(${scope.workspaceIds}::text[])
     AND e."createdAt" >= ${utc(scope.from)} AND e."createdAt" < ${utc(scope.to)}
     AND ${streamFilter}
     AND e."simulated" = false
@@ -456,26 +456,26 @@ export function snapToQuarterHour(date: Date, direction: 'up' | 'down'): Date {
 }
 
 /**
- * The scope split into consecutive slices of its projects. A scope with no project still
+ * The scope split into consecutive slices of its workspaces. A scope with no workspace still
  * yields one empty slice, so a timeseries keeps its buckets and draws zeros.
  */
 function batches(scope: Scope, size: number): Scope[] {
-  if (scope.projectIds.length === 0) return [scope];
+  if (scope.workspaceIds.length === 0) return [scope];
   const slices: Scope[] = [];
-  for (let i = 0; i < scope.projectIds.length; i += size) {
-    slices.push({...scope, projectIds: scope.projectIds.slice(i, i + size)});
+  for (let i = 0; i < scope.workspaceIds.length; i += size) {
+    slices.push({...scope, workspaceIds: scope.workspaceIds.slice(i, i + size)});
   }
   return slices;
 }
 
-function emptyProjectCounts(): ProjectCounts {
+function emptyWorkspaceCounts(): WorkspaceCounts {
   return {...emptyCounts(), failed: 0, softBounces: 0};
 }
 
-function addProjectCounts(a: ProjectCounts, b: ProjectCounts): ProjectCounts {
+function addWorkspaceCounts(a: WorkspaceCounts, b: WorkspaceCounts): WorkspaceCounts {
   return {...addCounts(a, b), failed: a.failed + b.failed, softBounces: a.softBounces + b.softBounces};
 }
 
-export function toGlobalMetrics(counts: ProjectCounts): GlobalMetrics {
+export function toGlobalMetrics(counts: WorkspaceCounts): GlobalMetrics {
   return {...AnalyticsService.toMetrics(counts), failed: counts.failed, softBounces: counts.softBounces};
 }

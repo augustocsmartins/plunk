@@ -33,9 +33,9 @@ export async function checkDomainVerifications() {
         select: {
           id: true,
           domain: true,
-          projectId: true,
+          workspaceId: true,
           verified: true,
-          project: {
+          workspace: {
             select: {name: true},
           },
         },
@@ -129,12 +129,12 @@ export async function checkDomainVerifications() {
             // SETNX returns 1 if key was set (didn't exist), 0 if key already existed
             const wasSet = await redis.set(cacheKey, '1', 'EX', ttl, 'NX');
             if (wasSet) {
-              const members = await MembershipService.getMembers(dbDomain.projectId);
+              const members = await MembershipService.getMembers(dbDomain.workspaceId);
               const emails = members.map(m => m.email);
               if (emails.length > 0) {
                 const template = React.createElement(DomainVerifiedEmail, {
-                  projectName: dbDomain.project.name,
-                  projectId: dbDomain.projectId,
+                  workspaceName: dbDomain.workspace.name,
+                  workspaceId: dbDomain.workspaceId,
                   domain: sesIdentity.domain,
                   dashboardUrl: DASHBOARD_URI,
                   landingUrl: LANDING_URI,
@@ -150,7 +150,7 @@ export async function checkDomainVerifications() {
 
           // Invalidate cache
           await redis.del(Keys.Domain.id(dbDomain.id));
-          await redis.del(Keys.Domain.project(dbDomain.projectId));
+          await redis.del(Keys.Domain.workspace(dbDomain.workspaceId));
         }
 
         // If domain was unverified, invalidate cache
@@ -170,12 +170,12 @@ export async function checkDomainVerifications() {
             // SETNX returns 1 if key was set (didn't exist), 0 if key already existed
             const wasSet = await redis.set(cacheKey, '1', 'EX', ttl, 'NX');
             if (wasSet) {
-              const members = await MembershipService.getMembers(dbDomain.projectId);
+              const members = await MembershipService.getMembers(dbDomain.workspaceId);
               const emails = members.map(m => m.email);
               if (emails.length > 0) {
                 const template = React.createElement(DomainUnverifiedEmail, {
-                  projectName: dbDomain.project.name,
-                  projectId: dbDomain.projectId,
+                  workspaceName: dbDomain.workspace.name,
+                  workspaceId: dbDomain.workspaceId,
                   domain: sesIdentity.domain,
                   dashboardUrl: DASHBOARD_URI,
                   landingUrl: LANDING_URI,
@@ -190,7 +190,7 @@ export async function checkDomainVerifications() {
           }
 
           await redis.del(Keys.Domain.id(dbDomain.id));
-          await redis.del(Keys.Domain.project(dbDomain.projectId));
+          await redis.del(Keys.Domain.workspace(dbDomain.workspaceId));
         }
       }
     }

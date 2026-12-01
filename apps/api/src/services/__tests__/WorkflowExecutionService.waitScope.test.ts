@@ -20,19 +20,19 @@ vi.mock('../QueueService', () => ({
  */
 describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
   let contactId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   /** TRIGGER → SEND_EMAIL → WAIT_FOR_EVENT → EXIT, run until it waits. */
   async function runUntilWaiting(waitConfig: Record<string, unknown>, sendConfig: Record<string, unknown> = {}) {
-    const template = await factories.createTemplate({projectId});
-    const workflow = await factories.createWorkflow({projectId});
+    const template = await factories.createTemplate({workspaceId});
+    const workflow = await factories.createWorkflow({workspaceId});
     const trigger = await prisma.workflowStep.findFirstOrThrow({
       where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
     });
@@ -72,7 +72,7 @@ describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
 
   const newsletter = () =>
     factories.createEmail({
-      projectId,
+      workspaceId,
       contactId,
       sourceType: EmailSourceType.CAMPAIGN,
       status: EmailStatus.SENT,
@@ -80,7 +80,7 @@ describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
     });
 
   /** The call the SES webhook makes for an open (Webhooks.receiveSNSWebhook). */
-  const open = (emailId: string) => EventService.trackEvent(projectId, 'email.open', contactId, emailId, {emailId});
+  const open = (emailId: string) => EventService.trackEvent(workspaceId, 'email.open', contactId, emailId, {emailId});
 
   it('without a scope, resumes on an open of any email of the contact, and looks no email up', async () => {
     const run = await runUntilWaiting({eventName: 'email.open'});
@@ -118,7 +118,7 @@ describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
   it('with scope execution, ignores an email event that names no email', async () => {
     const run = await runUntilWaiting({eventName: 'email.open', scope: 'execution'});
 
-    await EventService.trackEvent(projectId, 'email.open', contactId);
+    await EventService.trackEvent(workspaceId, 'email.open', contactId);
 
     expect(await run.waitStatus()).toBe(StepExecutionStatus.WAITING);
   });
@@ -127,7 +127,7 @@ describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
     const first = await runUntilWaiting({eventName: 'email.click', scope: 'execution'});
     const second = await runUntilWaiting({eventName: 'email.click', scope: 'execution'});
 
-    await EventService.trackEvent(projectId, 'email.click', contactId, second.sent.id, {emailId: second.sent.id});
+    await EventService.trackEvent(workspaceId, 'email.click', contactId, second.sent.id, {emailId: second.sent.id});
 
     expect(await first.waitStatus()).toBe(StepExecutionStatus.WAITING);
     expect(await second.waitStatus()).toBe(StepExecutionStatus.COMPLETED);
@@ -136,7 +136,7 @@ describe('WorkflowExecutionService - WAIT_FOR_EVENT scope', () => {
   it('applies no scope to events an execution cannot have produced', async () => {
     const run = await runUntilWaiting({eventName: 'order.shipped', scope: 'execution'});
 
-    await EventService.trackEvent(projectId, 'order.shipped', contactId);
+    await EventService.trackEvent(workspaceId, 'order.shipped', contactId);
 
     expect(await run.waitStatus()).toBe(StepExecutionStatus.COMPLETED);
   });

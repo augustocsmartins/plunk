@@ -13,11 +13,11 @@ import {factories, getPrismaClient} from '../../../../../test/helpers';
  */
 describe('SegmentService - segment membership filters', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   const membershipCondition = (segmentId: string, operator: 'memberOfSegment' | 'notMemberOfSegment') =>
@@ -25,11 +25,11 @@ describe('SegmentService - segment membership filters', () => {
 
   /** The ids of the contacts a dynamic segment filtering on `segmentId` matches, sorted */
   async function matches(segmentId: string, operator: 'memberOfSegment' | 'notMemberOfSegment') {
-    const segment = await SegmentService.create(projectId, {
+    const segment = await SegmentService.create(workspaceId, {
       name: `Filter ${operator}`,
       condition: membershipCondition(segmentId, operator),
     });
-    const {data, total} = await SegmentService.getContacts(projectId, segment.id);
+    const {data, total} = await SegmentService.getContacts(workspaceId, segment.id);
     expect(total).toBe(data.length);
     expect(segment.memberCount).toBe(total);
     return data.map(contact => contact.id).sort();
@@ -38,7 +38,7 @@ describe('SegmentService - segment membership filters', () => {
   /** Three contacts: one in the segment, one who left it, one never in it */
   async function seedMembership(segmentId: string) {
     const [inside, left, never] = await Promise.all(
-      [0, 1, 2].map(() => factories.createContact({projectId, subscribed: true})),
+      [0, 1, 2].map(() => factories.createContact({workspaceId, subscribed: true})),
     );
     await prisma.segmentMembership.createMany({
       data: [
@@ -59,7 +59,7 @@ describe('SegmentService - segment membership filters', () => {
     beforeEach(async () => {
       const segment = await prisma.segment.create({
         data: {
-          projectId,
+          workspaceId,
           name: 'Referenced',
           ...kind,
           // A tracked dynamic segment is read from its memberships, never from its filter
@@ -85,7 +85,7 @@ describe('SegmentService - segment membership filters', () => {
       'builds a %s filter that does not grow with the segment',
       async operator => {
         const built = JSON.stringify(
-          await SegmentService.buildConditionClause(projectId, membershipCondition(segmentId, operator)),
+          await SegmentService.buildConditionClause(workspaceId, membershipCondition(segmentId, operator)),
         );
 
         for (const contactId of Object.values(contacts)) {
@@ -101,7 +101,7 @@ describe('SegmentService - segment membership filters', () => {
     /** Contacts with and without `plan` and `company`, including both ways of having no data at all */
     async function seedPlans() {
       const contact = (data?: Prisma.InputJsonValue | typeof Prisma.JsonNull) =>
-        prisma.contact.create({data: {projectId, email: `contact-${randomUUID()}@test.com`, data}});
+        prisma.contact.create({data: {workspaceId, email: `contact-${randomUUID()}@test.com`, data}});
       const [pro, free, acme, empty, keyNull, jsonNull, dbNull] = await Promise.all([
         contact({plan: 'pro'}),
         contact({plan: 'free'}),
@@ -125,7 +125,7 @@ describe('SegmentService - segment membership filters', () => {
 
     const all = () => Object.values(contacts).sort();
     const allBut = (...ids: string[]) => all().filter(id => !ids.includes(id));
-    const referenced = (filters: SegmentFilter[]) => factories.createSegment(projectId, {filters});
+    const referenced = (filters: SegmentFilter[]) => factories.createSegment(workspaceId, {filters});
 
     beforeEach(async () => {
       contacts = await seedPlans();
@@ -163,7 +163,7 @@ describe('SegmentService - segment membership filters', () => {
       // Prisma's NOT on a typed JSON filter also requires the type: a number neither contains
       // nor does not contain a text. Known gap, left on purpose (see the comment in SegmentService).
       const numeric = await prisma.contact.create({
-        data: {projectId, email: `contact-${randomUUID()}@test.com`, data: {company: 5}},
+        data: {workspaceId, email: `contact-${randomUUID()}@test.com`, data: {company: 5}},
       });
       const segment = await referenced([{field: 'data.company', operator: 'contains', value: 'Acme'}]);
 
@@ -180,9 +180,9 @@ describe('SegmentService - segment membership filters', () => {
         // The dashboard button's shape: the filter ORed with its field having no value, nested in its group.
         // An unsubscribed contact without a plan shows the OR stays inside the group, ANDed with the rest.
         const unsubscribed = await prisma.contact.create({
-          data: {projectId, email: `contact-${randomUUID()}@test.com`, subscribed: false},
+          data: {workspaceId, email: `contact-${randomUUID()}@test.com`, subscribed: false},
         });
-        const segment = await SegmentService.create(projectId, {
+        const segment = await SegmentService.create(workspaceId, {
           name: 'Not pro, or no plan',
           condition: {
             logic: 'AND',
@@ -201,7 +201,7 @@ describe('SegmentService - segment membership filters', () => {
           },
         });
 
-        const {data} = await SegmentService.getContacts(projectId, segment.id);
+        const {data} = await SegmentService.getContacts(workspaceId, segment.id);
         const expected = [...allBut(contacts.pro), ...(letsInUnsubscribed ? [unsubscribed.id] : [])].sort();
         expect(data.map(contact => contact.id).sort()).toEqual(expected);
       },
@@ -210,26 +210,26 @@ describe('SegmentService - segment membership filters', () => {
 
   describe('a data field set to null', () => {
     it('does not match notEquals, like a workflow condition', async () => {
-      const free = await factories.createContact({projectId, data: {plan: 'free'}});
-      await factories.createContact({projectId, data: {plan: null}});
-      const segment = await SegmentService.create(projectId, {
+      const free = await factories.createContact({workspaceId, data: {plan: 'free'}});
+      await factories.createContact({workspaceId, data: {plan: null}});
+      const segment = await SegmentService.create(workspaceId, {
         name: 'Not pro',
         condition: {logic: 'AND', groups: [{filters: [{field: 'data.plan', operator: 'notEquals', value: 'pro'}]}]},
       });
 
-      const {data} = await SegmentService.getContacts(projectId, segment.id);
+      const {data} = await SegmentService.getContacts(workspaceId, segment.id);
       expect(data.map(contact => contact.id)).toEqual([free.id]);
     });
 
     it('still matches equals null, like a workflow condition', async () => {
-      await factories.createContact({projectId, data: {plan: 'free'}});
-      const keyNull = await factories.createContact({projectId, data: {plan: null}});
-      const segment = await SegmentService.create(projectId, {
+      await factories.createContact({workspaceId, data: {plan: 'free'}});
+      const keyNull = await factories.createContact({workspaceId, data: {plan: null}});
+      const segment = await SegmentService.create(workspaceId, {
         name: 'Plan is null',
         condition: {logic: 'AND', groups: [{filters: [{field: 'data.plan', operator: 'equals', value: null}]}]},
       });
 
-      const {data} = await SegmentService.getContacts(projectId, segment.id);
+      const {data} = await SegmentService.getContacts(workspaceId, segment.id);
       expect(data.map(contact => contact.id)).toEqual([keyNull.id]);
     });
   });
@@ -241,32 +241,32 @@ describe('SegmentService - segment membership filters', () => {
     const ids = await Promise.all(
       [Prisma.JsonNull, Prisma.DbNull].map(
         async data =>
-          (await prisma.contact.create({data: {projectId, email: `contact-${randomUUID()}@test.com`, data}})).id,
+          (await prisma.contact.create({data: {workspaceId, email: `contact-${randomUUID()}@test.com`, data}})).id,
       ),
     );
-    const segment = await SegmentService.create(projectId, {
+    const segment = await SegmentService.create(workspaceId, {
       name: `Plan ${operator}`,
       condition: {logic: 'AND', groups: [{filters: [{field: 'data.plan', operator}]}]},
     });
 
-    const {data} = await SegmentService.getContacts(projectId, segment.id);
+    const {data} = await SegmentService.getContacts(workspaceId, segment.id);
     expect(data.map(contact => contact.id).sort()).toEqual(matched ? ids.sort() : []);
   });
 
-  it('rejects a segment of another project', async () => {
-    const {project: other} = await factories.createUserWithProject();
-    const foreign = await prisma.segment.create({data: {projectId: other.id, name: 'Foreign', type: 'STATIC'}});
+  it('rejects a segment of another workspace', async () => {
+    const {workspace: other} = await factories.createUserWithWorkspace();
+    const foreign = await prisma.segment.create({data: {workspaceId: other.id, name: 'Foreign', type: 'STATIC'}});
 
     await expect(
-      SegmentService.create(projectId, {name: 'Filter', condition: membershipCondition(foreign.id, 'memberOfSegment')}),
+      SegmentService.create(workspaceId, {name: 'Filter', condition: membershipCondition(foreign.id, 'memberOfSegment')}),
     ).rejects.toThrow(`Referenced segment not found: ${foreign.id}`);
   });
 
   it('counts the recipients of a filtered campaign', async () => {
-    const segment = await prisma.segment.create({data: {projectId, name: 'Referenced', type: 'STATIC'}});
+    const segment = await prisma.segment.create({data: {workspaceId, name: 'Referenced', type: 'STATIC'}});
     await seedMembership(segment.id);
 
-    const campaign = await CampaignService.create(projectId, {
+    const campaign = await CampaignService.create(workspaceId, {
       name: 'Members only',
       subject: 'Hello',
       body: '<p>Hello</p>',

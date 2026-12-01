@@ -21,10 +21,10 @@ describe('EmailService.compile — aligned images from the visual editor', () =>
       '<p style="text-align: right;"><img src="https://example.com/logo.png" width="300" height="200" class="email-image" style="display: block; margin-left: auto; margin-right: 0px;"></p>',
     ],
   ])('sends a %s image inside the styled wrapper, unchanged', async (_label, image) => {
-    const {project} = await factories.createUserWithProject();
-    const contact = await factories.createContact({projectId: project.id});
+    const {workspace} = await factories.createUserWithWorkspace();
+    const contact = await factories.createContact({workspaceId: workspace.id});
 
-    const html = EmailService.compile({content: `<p>Hello</p>${image}`, contact, project, includeUnsubscribe: false});
+    const html = EmailService.compile({content: `<p>Hello</p>${image}`, contact, workspace, includeUnsubscribe: false});
 
     expect(html).toContain('<div class="prose prose-sm max-w-none">');
     expect(html).toContain(image);

@@ -16,7 +16,7 @@ export function registerSegmentTools(ctx: ToolContext, client: PlunkClient): voi
         '',
         '**NOT for:** Listing the contacts inside a segment — this returns the segments themselves.',
         '',
-        '**Returns:** Every segment in the project, with IDs, names, types, conditions and cached member',
+        '**Returns:** Every segment in the workspace, with IDs, names, types, conditions and cached member',
         'counts (`memberCount`).',
         '',
         '**When to use:** Before creating a `SEGMENT`-audience campaign, to find the segment ID and',

@@ -52,7 +52,7 @@ const claims: Claim[] = [
 const extras: ChecklistItem[] = [
   {title: 'Per organisation', description: 'Add a key so each organisation gets its own warning.'},
   {title: 'Once per billing period', description: 'Put the period in the key and drop the window.'},
-  {title: 'Team-wide alerts', description: 'Hold an alert once for the whole project.'},
+  {title: 'Team-wide alerts', description: 'Hold an alert once for the whole workspace.'},
   {title: 'Safe under load', description: 'Concurrent sends of one notification send it once.'},
   {title: 'In workflows too', description: 'Let a workflow start at most once a day per contact.'},
   {title: 'From your agent', description: 'The MCP server can schedule, move and cancel too.'},
@@ -125,7 +125,7 @@ const recipes: {need: string; value: string}[] = [
   {need: 'Once a day, per organisation', value: `throttle: {window: '24h', key: org.id}`},
   {need: 'Once per billing period', value: `throttle: {key: \`\${org.id}:\${period}\`}`},
   {need: 'A one-time email', value: 'throttle: {}'},
-  {need: 'A team alert, at most hourly', value: `throttle: {window: '1h', scope: 'project'}`},
+  {need: 'A team alert, at most hourly', value: `throttle: {window: '1h', scope: 'workspace'}`},
   {need: 'A reminder in three days', value: `at: '2026-11-01T09:00:00Z'`},
 ];
 

@@ -15,8 +15,8 @@ import {RateLimitError} from '../exceptions/index.js';
 import {Keys} from '../services/keys.js';
 
 /**
- * A named request budget. Each bucket is tracked separately per project, so a
- * project saturating its contact-sync budget can still send transactional email.
+ * A named request budget. Each bucket is tracked separately per workspace, so a
+ * workspace saturating its contact-sync budget can still send transactional email.
  */
 export interface RateLimitBucket {
   /** Identifies the bucket in Redis. Two routes sharing a name share a budget. */
@@ -32,7 +32,7 @@ export interface RateLimitBucket {
 }
 
 /**
- * Token bucket, evaluated atomically so concurrent requests from the same project
+ * Token bucket, evaluated atomically so concurrent requests from the same workspace
  * can't each read a stale token count and collectively overspend the budget.
  *
  * The clock comes from `TIME` rather than the caller, because every API instance
@@ -77,7 +77,7 @@ end
 redis.call('HSET', key, 'tokens', tokens, 'ts', now)
 
 -- Expire once a bucket could only have refilled to full anyway: recreating it from
--- scratch then yields the same answer, so idle projects cost no memory.
+-- scratch then yields the same answer, so idle workspaces cost no memory.
 redis.call('EXPIRE', key, math.ceil(capacity / refill) + 60)
 
 return {allowed, math.floor(tokens), retryAfterMs}
@@ -92,13 +92,13 @@ redis.defineCommand('rateLimitTokenBucket', {numberOfKeys: 1, lua: TOKEN_BUCKET_
 const client = redis as unknown as TokenBucketCommand;
 
 /**
- * Rejects a project's requests to this route once it outruns `bucket`.
+ * Rejects a workspace's requests to this route once it outruns `bucket`.
  *
  * Must run *after* an auth middleware: the budget is keyed on
- * `res.locals.auth.projectId` so limits follow the customer rather than an IP.
+ * `res.locals.auth.workspaceId` so limits follow the customer rather than an IP.
  * Sync integrations all arrive from one address, and browser traffic to
  * `/v1/track` arrives from thousands that are shared by NAT — in both cases the
- * IP is the wrong unit. A request with no resolved project is passed through,
+ * IP is the wrong unit. A request with no resolved workspace is passed through,
  * since auth has already refused anything that shouldn't reach the handler.
  *
  * If Redis is unreachable the request is allowed. A limiter that converts a Redis
@@ -110,9 +110,9 @@ export const rateLimit = (bucket: RateLimitBucket) => {
       return next();
     }
 
-    const projectId = (res.locals.auth as {projectId?: string} | undefined)?.projectId;
+    const workspaceId = (res.locals.auth as {workspaceId?: string} | undefined)?.workspaceId;
 
-    if (!projectId) {
+    if (!workspaceId) {
       return next();
     }
 
@@ -120,7 +120,7 @@ export const rateLimit = (bucket: RateLimitBucket) => {
 
     try {
       const [allowed, remaining, retryAfterMs] = await client.rateLimitTokenBucket(
-        Keys.RateLimit.bucket(bucket.name, projectId),
+        Keys.RateLimit.bucket(bucket.name, workspaceId),
         String(bucket.burst),
         String(bucket.refillPerSecond),
       );

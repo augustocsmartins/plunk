@@ -70,6 +70,19 @@ location / {
 EOF
 fi
 
+# Meta's OAuth callback and webhook challenge carry credentials in the query.
+# Nginx error messages may include the full request and referer.
+cat > "${NGINX_CONFIG_DIR}/plunk-meta.inc" << 'EOF'
+    access_log /var/log/nginx/access.log meta;
+    error_log /dev/null;
+    proxy_pass http://plunk_api;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+EOF
+
 # Generate nginx configuration from template
 echo "📝 Generating nginx configuration..."
 
@@ -100,6 +113,8 @@ http {
     log_format main '$remote_addr - $remote_user [$time_local] "$request" '
                     '$status $body_bytes_sent "$http_referer" '
                     '"$http_user_agent" "$http_x_forwarded_for"';
+    log_format meta '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" '
+                    '$status $body_bytes_sent';
 
     access_log /var/log/nginx/access.log main;
 

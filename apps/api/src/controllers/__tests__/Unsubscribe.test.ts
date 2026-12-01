@@ -62,11 +62,11 @@ describe('Unsubscribe controller', () => {
   const controller = new Unsubscribe();
   const next = vi.fn();
 
-  let projectId: string;
+  let workspaceId: string;
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   /** Invoke the one-click handler and wait for the response to be sent. */
@@ -82,7 +82,7 @@ describe('Unsubscribe controller', () => {
 
   describe('POST /unsubscribe/:id (RFC 8058 one-click)', () => {
     it('unsubscribes a subscribed contact on a bare POST', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
 
       const captured = await postOneClick(contact.id);
 
@@ -92,7 +92,7 @@ describe('Unsubscribe controller', () => {
     });
 
     it('is idempotent — a provider retry still succeeds and fires no second event', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
 
       await postOneClick(contact.id);
       const captured = await postOneClick(contact.id);
@@ -101,7 +101,7 @@ describe('Unsubscribe controller', () => {
       const updated = await prisma.contact.findUnique({where: {id: contact.id}});
       expect(updated?.subscribed).toBe(false);
 
-      const events = await prisma.event.findMany({where: {name: 'contact.unsubscribed', projectId}});
+      const events = await prisma.event.findMany({where: {name: 'contact.unsubscribed', workspaceId}});
       expect(events).toHaveLength(1);
     });
 
@@ -124,7 +124,7 @@ describe('Unsubscribe controller', () => {
      * real emitted header rather than a hardcoded URL, so the two can't drift.
      */
     it('is reachable at the URL the List-Unsubscribe header advertises', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
 
       const headers = buildEmailHeaders({emailClass: 'marketing', unsubscribeId: contact.id});
       const advertised = headers['List-Unsubscribe'];
@@ -148,7 +148,7 @@ describe('Unsubscribe controller', () => {
 
   describe('GET /unsubscribe/:id (human click-through)', () => {
     it('redirects to the dashboard confirmation page without unsubscribing', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       const {res, captured} = mockResponse();
 
       controller.redirect(mockRequest(contact.id), res, next);
@@ -170,7 +170,7 @@ describe('Unsubscribe controller', () => {
     });
 
     it('carries the source email through to the dashboard page', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       const {res, captured} = mockResponse();
 
       controller.redirect(mockRequest(contact.id, {e: 'email-123'}), res, next);
@@ -184,7 +184,7 @@ describe('Unsubscribe controller', () => {
     async function createEmailFor(contactId: string) {
       return prisma.email.create({
         data: {
-          projectId,
+          workspaceId,
           contactId,
           subject: 'Product update',
           body: '<p>hi</p>',
@@ -195,21 +195,21 @@ describe('Unsubscribe controller', () => {
     }
 
     it('records the originating email on the unsubscribe event', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
       const email = await createEmailFor(contact.id);
 
       await postOneClick(contact.id, {e: email.id});
 
-      const event = await prisma.event.findFirst({where: {projectId, name: 'contact.unsubscribed'}});
+      const event = await prisma.event.findFirst({where: {workspaceId, name: 'contact.unsubscribed'}});
       expect(event?.emailId).toBe(email.id);
     });
 
     it('records no source when the link carries none', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
 
       await postOneClick(contact.id);
 
-      const event = await prisma.event.findFirst({where: {projectId, name: 'contact.unsubscribed'}});
+      const event = await prisma.event.findFirst({where: {workspaceId, name: 'contact.unsubscribed'}});
       expect(event?.emailId).toBeNull();
     });
 
@@ -218,13 +218,13 @@ describe('Unsubscribe controller', () => {
      * email must not be believed — but must also not block the opt-out.
      */
     it('ignores a source email belonging to another contact but still unsubscribes', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
-      const other = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
+      const other = await factories.createContact({workspaceId, subscribed: true});
       const otherEmail = await createEmailFor(other.id);
 
       await postOneClick(contact.id, {e: otherEmail.id});
 
-      const event = await prisma.event.findFirst({where: {projectId, name: 'contact.unsubscribed'}});
+      const event = await prisma.event.findFirst({where: {workspaceId, name: 'contact.unsubscribed'}});
       expect(event?.emailId).toBeNull();
 
       const updated = await prisma.contact.findUnique({where: {id: contact.id}});
@@ -232,11 +232,11 @@ describe('Unsubscribe controller', () => {
     });
 
     it('ignores a source email that does not exist but still unsubscribes', async () => {
-      const contact = await factories.createContact({projectId, subscribed: true});
+      const contact = await factories.createContact({workspaceId, subscribed: true});
 
       await postOneClick(contact.id, {e: '11111111-1111-4111-8111-111111111111'});
 
-      const event = await prisma.event.findFirst({where: {projectId, name: 'contact.unsubscribed'}});
+      const event = await prisma.event.findFirst({where: {workspaceId, name: 'contact.unsubscribed'}});
       expect(event?.emailId).toBeNull();
 
       const updated = await prisma.contact.findUnique({where: {id: contact.id}});

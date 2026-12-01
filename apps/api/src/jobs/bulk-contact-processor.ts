@@ -20,27 +20,27 @@ interface BulkActionResult {
   successCount: number;
   /** Subscribe/unsubscribe only: contacts already in the target state. */
   unchangedCount: number;
-  /** Contacts that errored or weren't found (e.g. wrong project). */
+  /** Contacts that errored or weren't found (e.g. wrong workspace). */
   failureCount: number;
   errors: {contactId: string; email: string; error: string}[];
 }
 
 async function applyBatch(
-  projectId: string,
+  workspaceId: string,
   operation: BulkActionResult['operation'],
   ids: string[],
 ): Promise<{changed: number; unchanged: number}> {
   switch (operation) {
     case 'subscribe': {
-      const r = await ContactService.bulkSubscribe(projectId, ids);
+      const r = await ContactService.bulkSubscribe(workspaceId, ids);
       return {changed: r.updated, unchanged: r.unchanged};
     }
     case 'unsubscribe': {
-      const r = await ContactService.bulkUnsubscribe(projectId, ids);
+      const r = await ContactService.bulkUnsubscribe(workspaceId, ids);
       return {changed: r.updated, unchanged: r.unchanged};
     }
     case 'delete': {
-      const r = await ContactService.bulkDelete(projectId, ids);
+      const r = await ContactService.bulkDelete(workspaceId, ids);
       return {changed: r.deleted, unchanged: 0};
     }
   }
@@ -50,7 +50,7 @@ export function createBulkContactWorker() {
   const worker = new Worker<BulkContactActionJobData>(
     bulkContactQueue.name,
     async (job: Job<BulkContactActionJobData>) => {
-      const {projectId, operation, selector} = job.data;
+      const {workspaceId, operation, selector} = job.data;
 
       const result: BulkActionResult = {
         operation,
@@ -66,13 +66,13 @@ export function createBulkContactWorker() {
         result.totalRequested = contactIds.length;
 
         signale.info(
-          `[BULK-CONTACT-PROCESSOR] Processing ${operation} for ${contactIds.length} contacts (ids mode) in project ${projectId}`,
+          `[BULK-CONTACT-PROCESSOR] Processing ${operation} for ${contactIds.length} contacts (ids mode) in workspace ${workspaceId}`,
         );
 
         for (let i = 0; i < contactIds.length; i += BATCH_SIZE) {
           const batchIds = contactIds.slice(i, i + BATCH_SIZE);
           try {
-            const {changed, unchanged} = await applyBatch(projectId, operation, batchIds);
+            const {changed, unchanged} = await applyBatch(workspaceId, operation, batchIds);
             result.successCount += changed;
             result.unchangedCount += unchanged;
             const failed = batchIds.length - changed - unchanged;
@@ -89,12 +89,12 @@ export function createBulkContactWorker() {
           await job.updateProgress(Math.round(((i + batchIds.length) / contactIds.length) * 100));
         }
       } else {
-        const where = ContactService.buildQueryWhere(projectId, selector);
+        const where = ContactService.buildQueryWhere(workspaceId, selector);
         const total = await prisma.contact.count({where});
         result.totalRequested = total;
 
         signale.info(
-          `[BULK-CONTACT-PROCESSOR] Processing ${operation} for ${total} contacts (query mode) in project ${projectId}`,
+          `[BULK-CONTACT-PROCESSOR] Processing ${operation} for ${total} contacts (query mode) in workspace ${workspaceId}`,
         );
 
         if (total === 0) {
@@ -128,7 +128,7 @@ export function createBulkContactWorker() {
           lastId = batchIds[batchIds.length - 1];
 
           try {
-            const {changed, unchanged} = await applyBatch(projectId, operation, batchIds);
+            const {changed, unchanged} = await applyBatch(workspaceId, operation, batchIds);
             result.successCount += changed;
             result.unchangedCount += unchanged;
             const failed = batchIds.length - changed - unchanged;

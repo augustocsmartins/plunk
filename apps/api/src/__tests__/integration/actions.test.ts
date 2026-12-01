@@ -19,12 +19,12 @@ import {EmailService} from '../../services/EmailService.js';
  * Tests error handling, validation, and business logic for public API
  */
 describe('Actions API Integration Tests', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   // ========================================
@@ -357,18 +357,18 @@ describe('Actions API Integration Tests', () => {
   describe('Business Logic Error Scenarios', () => {
     it('should reject marketing template sent to unsubscribed contact', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         subscribed: false,
       });
 
       const marketingTemplate = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: 'MARKETING',
       });
 
       await expect(
         EmailService.sendTransactionalEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           templateId: marketingTemplate.id,
           subject: 'Marketing',
@@ -382,7 +382,7 @@ describe('Actions API Integration Tests', () => {
       const nonExistentId = '00000000-0000-0000-0000-000000000000';
 
       const template = await prisma.template.findUnique({
-        where: {id: nonExistentId, projectId},
+        where: {id: nonExistentId, workspaceId},
       });
 
       expect(template).toBeNull();
@@ -415,8 +415,8 @@ describe('Actions API Integration Tests', () => {
         'MISSING_AUTH',
         'INVALID_API_KEY',
         'FORBIDDEN',
-        'PROJECT_ACCESS_DENIED',
-        'PROJECT_DISABLED',
+        'WORKSPACE_ACCESS_DENIED',
+        'WORKSPACE_DISABLED',
 
         // Resources (404, 409)
         'RESOURCE_NOT_FOUND',
@@ -742,7 +742,7 @@ describe('Actions API Integration Tests', () => {
       it('should NOT change subscription status when sending to subscribed contact without subscribed field', async () => {
         // Create a subscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           email: 'subscribed@example.com',
         });
@@ -752,7 +752,7 @@ describe('Actions API Integration Tests', () => {
 
         // Send transactional email without specifying subscribed field
         await EmailService.sendTransactionalEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           subject: 'Test',
           body: 'Test',
@@ -770,7 +770,7 @@ describe('Actions API Integration Tests', () => {
       it('should NOT change subscription status when sending to unsubscribed contact without subscribed field', async () => {
         // Create an unsubscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           email: 'unsubscribed@example.com',
         });
@@ -780,7 +780,7 @@ describe('Actions API Integration Tests', () => {
 
         // Send transactional email without specifying subscribed field
         await EmailService.sendTransactionalEmail({
-          projectId,
+          workspaceId,
           contactId: contact.id,
           subject: 'Test',
           body: 'Test',
@@ -798,7 +798,7 @@ describe('Actions API Integration Tests', () => {
       it('should allow explicit subscription when subscribed=true is provided', async () => {
         // Create an unsubscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           email: 'resubscribe@example.com',
         });
@@ -856,7 +856,7 @@ describe('Actions API Integration Tests', () => {
 
         // Send email to new contact without specifying subscribed
         const {ContactService} = await import('../../services/ContactService.js');
-        const contact = await ContactService.upsert(projectId, newEmail, {name: 'Test'}, false);
+        const contact = await ContactService.upsert(workspaceId, newEmail, {name: 'Test'}, false);
 
         // Transactional emails should create contacts as unsubscribed by default
         expect(contact.subscribed).toBe(false);
@@ -867,7 +867,7 @@ describe('Actions API Integration Tests', () => {
       it('should NOT change subscription status when tracking event for subscribed contact', async () => {
         // Create a subscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           email: 'track-subscribed@example.com',
         });
@@ -878,7 +878,7 @@ describe('Actions API Integration Tests', () => {
         // Track event without specifying subscribed field
         // This would be done via ContactService.upsert in the track endpoint
         const {ContactService} = await import('../../services/ContactService.js');
-        await ContactService.upsert(projectId, contact.email, {event: 'test'}, undefined);
+        await ContactService.upsert(workspaceId, contact.email, {event: 'test'}, undefined);
 
         // Verify subscription status unchanged
         const updatedContact = await prisma.contact.findUnique({
@@ -891,7 +891,7 @@ describe('Actions API Integration Tests', () => {
       it('should NOT re-subscribe unsubscribed contact when tracking event', async () => {
         // Create an unsubscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           email: 'track-unsubscribed@example.com',
         });
@@ -901,7 +901,7 @@ describe('Actions API Integration Tests', () => {
 
         // Track event without specifying subscribed field
         const {ContactService} = await import('../../services/ContactService.js');
-        await ContactService.upsert(projectId, contact.email, {event: 'test'}, undefined);
+        await ContactService.upsert(workspaceId, contact.email, {event: 'test'}, undefined);
 
         // Verify subscription status unchanged (should still be false, NOT re-subscribed)
         const updatedContact = await prisma.contact.findUnique({
@@ -916,7 +916,7 @@ describe('Actions API Integration Tests', () => {
 
         // Track event for new contact without specifying subscribed
         const {ContactService} = await import('../../services/ContactService.js');
-        const contact = await ContactService.upsert(projectId, newEmail, {event: 'test'}, true);
+        const contact = await ContactService.upsert(workspaceId, newEmail, {event: 'test'}, true);
 
         // Event tracking should create contacts as subscribed by default
         expect(contact.subscribed).toBe(true);
@@ -966,7 +966,7 @@ describe('Actions API Integration Tests', () => {
       it('should preserve subscription status when undefined is passed for existing contact', async () => {
         // Create a subscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           email: 'upsert-test@example.com',
         });
@@ -974,7 +974,7 @@ describe('Actions API Integration Tests', () => {
         const {ContactService} = await import('../../services/ContactService.js');
 
         // Update with undefined subscribed
-        await ContactService.upsert(projectId, contact.email, {firstName: 'John'}, undefined);
+        await ContactService.upsert(workspaceId, contact.email, {firstName: 'John'}, undefined);
 
         const updated = await prisma.contact.findUnique({
           where: {id: contact.id},
@@ -986,7 +986,7 @@ describe('Actions API Integration Tests', () => {
       it('should preserve unsubscribed status when undefined is passed', async () => {
         // Create an unsubscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           email: 'upsert-unsub@example.com',
         });
@@ -994,7 +994,7 @@ describe('Actions API Integration Tests', () => {
         const {ContactService} = await import('../../services/ContactService.js');
 
         // Update with undefined subscribed
-        await ContactService.upsert(projectId, contact.email, {firstName: 'Jane'}, undefined);
+        await ContactService.upsert(workspaceId, contact.email, {firstName: 'Jane'}, undefined);
 
         const updated = await prisma.contact.findUnique({
           where: {id: contact.id},
@@ -1006,7 +1006,7 @@ describe('Actions API Integration Tests', () => {
       it('should allow explicit subscription change to true', async () => {
         // Create an unsubscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: false,
           email: 'explicit-sub@example.com',
         });
@@ -1014,7 +1014,7 @@ describe('Actions API Integration Tests', () => {
         const {ContactService} = await import('../../services/ContactService.js');
 
         // Explicitly subscribe
-        await ContactService.upsert(projectId, contact.email, {}, true);
+        await ContactService.upsert(workspaceId, contact.email, {}, true);
 
         const updated = await prisma.contact.findUnique({
           where: {id: contact.id},
@@ -1026,7 +1026,7 @@ describe('Actions API Integration Tests', () => {
       it('should allow explicit subscription change to false', async () => {
         // Create a subscribed contact
         const contact = await factories.createContact({
-          projectId,
+          workspaceId,
           subscribed: true,
           email: 'explicit-unsub@example.com',
         });
@@ -1034,7 +1034,7 @@ describe('Actions API Integration Tests', () => {
         const {ContactService} = await import('../../services/ContactService.js');
 
         // Explicitly unsubscribe
-        await ContactService.upsert(projectId, contact.email, {}, false);
+        await ContactService.upsert(workspaceId, contact.email, {}, false);
 
         const updated = await prisma.contact.findUnique({
           where: {id: contact.id},

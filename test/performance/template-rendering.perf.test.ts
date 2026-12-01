@@ -259,7 +259,7 @@ describe('Performance: Template Rendering at Scale', () => {
   // ========================================
   describe('Memory', () => {
     it('keeps the parse cache bounded across many distinct templates', () => {
-      // A worker sees templates from every project it serves. The cache is capped, so
+      // A worker sees templates from every workspace it serves. The cache is capped, so
       // cycling through far more templates than it holds must not accumulate ASTs.
       //
       // The count is what gives this assertion its teeth: retaining all 3000 ASTs costs
@@ -268,7 +268,7 @@ describe('Performance: Template Rendering at Scale', () => {
       const TEMPLATE_COUNT = 3_000;
       const templates = Array.from(
         {length: TEMPLATE_COUNT},
-        (_, i) => `${CAMPAIGN_TEMPLATE}<!-- project ${i} -->{{firstName ?? there}}`,
+        (_, i) => `${CAMPAIGN_TEMPLATE}<!-- workspace ${i} -->{{firstName ?? there}}`,
       );
 
       const initialMemory = retainedHeapMB();

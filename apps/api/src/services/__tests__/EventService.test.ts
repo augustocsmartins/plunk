@@ -50,12 +50,12 @@ vi.mock('../../database/redis', () => {
 });
 
 describe('EventService', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   afterEach(async () => {
@@ -71,34 +71,34 @@ describe('EventService', () => {
   // ========================================
   describe('trackEvent', () => {
     it('should create an event record', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      const event = await EventService.trackEvent(projectId, 'user.signup', contact.id, undefined, {
+      const event = await EventService.trackEvent(workspaceId, 'user.signup', contact.id, undefined, {
         source: 'web',
         plan: 'free',
       });
 
-      expect(event.projectId).toBe(projectId);
+      expect(event.workspaceId).toBe(workspaceId);
       expect(event.contactId).toBe(contact.id);
       expect(event.name).toBe('user.signup');
       expect(event.data).toEqual({source: 'web', plan: 'free'});
     });
 
-    it('should track event without contact (project-level event)', async () => {
-      const event = await EventService.trackEvent(projectId, 'project.created', undefined, undefined, {
+    it('should track event without contact (workspace-level event)', async () => {
+      const event = await EventService.trackEvent(workspaceId, 'workspace.created', undefined, undefined, {
         plan: 'pro',
       });
 
-      expect(event.projectId).toBe(projectId);
+      expect(event.workspaceId).toBe(workspaceId);
       expect(event.contactId).toBeNull();
-      expect(event.name).toBe('project.created');
+      expect(event.name).toBe('workspace.created');
     });
 
     it('should track event with email reference', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id);
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id);
 
-      const event = await EventService.trackEvent(projectId, 'email.opened', contact.id, email.id, {
+      const event = await EventService.trackEvent(workspaceId, 'email.opened', contact.id, email.id, {
         userAgent: 'Mozilla/5.0',
       });
 
@@ -107,11 +107,11 @@ describe('EventService', () => {
     });
 
     it('should trigger workflows listening for the event', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create workflow triggered by 'purchase.completed' event
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'purchase.completed'},
@@ -141,7 +141,7 @@ describe('EventService', () => {
       });
 
       // Track the event
-      await EventService.trackEvent(projectId, 'purchase.completed', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'purchase.completed', contact.id, undefined, {
         amount: 99.99,
         product: 'Premium Plan',
       });
@@ -160,19 +160,19 @@ describe('EventService', () => {
       expect([WorkflowExecutionStatus.WAITING, WorkflowExecutionStatus.COMPLETED]).toContain(executions[0].status);
     });
 
-    it('should NOT start a workflow for a contact from another project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const foreignContact = await factories.createContact({projectId: otherProject.id});
+    it('should NOT start a workflow for a contact from another workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const foreignContact = await factories.createContact({workspaceId: otherWorkspace.id});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'cross.tenant'},
       });
 
-      // Event tracked in this project, but pointing at another tenant's contact
-      await EventService.trackEvent(projectId, 'cross.tenant', foreignContact.id);
+      // Event tracked in this workspace, but pointing at another tenant's contact
+      await EventService.trackEvent(workspaceId, 'cross.tenant', foreignContact.id);
 
       const executions = await prisma.workflowExecution.findMany({
         where: {workflowId: workflow.id},
@@ -182,17 +182,17 @@ describe('EventService', () => {
     });
 
     it('should NOT trigger disabled workflows', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create disabled workflow
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: false, // Disabled
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'test.event'},
       });
 
-      await EventService.trackEvent(projectId, 'test.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'test.event', contact.id);
 
       // No execution should be created
       const executions = await prisma.workflowExecution.findMany({
@@ -203,17 +203,17 @@ describe('EventService', () => {
     });
 
     it('should NOT trigger workflows for different event names', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'user.signup'},
       });
 
       // Track different event
-      await EventService.trackEvent(projectId, 'user.login', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.login', contact.id);
 
       // No execution should be created
       const executions = await prisma.workflowExecution.findMany({
@@ -224,10 +224,10 @@ describe('EventService', () => {
     });
 
     it('should respect workflow re-entry settings', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: false, // Do not allow re-entry
         triggerType: WorkflowTriggerType.EVENT,
@@ -235,7 +235,7 @@ describe('EventService', () => {
       });
 
       // First event - should create execution
-      await EventService.trackEvent(projectId, 'repeat.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'repeat.event', contact.id);
 
       let executions = await prisma.workflowExecution.findMany({
         where: {workflowId: workflow.id, contactId: contact.id},
@@ -244,7 +244,7 @@ describe('EventService', () => {
       expect(executions).toHaveLength(1);
 
       // Second event - should NOT create execution (re-entry not allowed)
-      await EventService.trackEvent(projectId, 'repeat.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'repeat.event', contact.id);
 
       executions = await prisma.workflowExecution.findMany({
         where: {workflowId: workflow.id, contactId: contact.id},
@@ -254,10 +254,10 @@ describe('EventService', () => {
     });
 
     it('should allow re-entry when enabled', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         allowReentry: true, // Allow re-entry
         triggerType: WorkflowTriggerType.EVENT,
@@ -265,7 +265,7 @@ describe('EventService', () => {
       });
 
       // First event
-      await EventService.trackEvent(projectId, 'repeat.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'repeat.event', contact.id);
 
       // Complete first execution
       const firstExecution = await prisma.workflowExecution.findFirst({
@@ -278,7 +278,7 @@ describe('EventService', () => {
       });
 
       // Second event - should create new execution
-      await EventService.trackEvent(projectId, 'repeat.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'repeat.event', contact.id);
 
       const executions = await prisma.workflowExecution.findMany({
         where: {workflowId: workflow.id, contactId: contact.id},
@@ -288,23 +288,23 @@ describe('EventService', () => {
     });
 
     it('should trigger multiple workflows listening for same event', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow1 = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'shared.event'},
       });
 
       const workflow2 = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'shared.event'},
       });
 
-      await EventService.trackEvent(projectId, 'shared.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'shared.event', contact.id);
 
       const execution1 = await prisma.workflowExecution.findFirst({
         where: {workflowId: workflow1.id},
@@ -324,29 +324,29 @@ describe('EventService', () => {
   // ========================================
   describe('getContactEvents', () => {
     it('should get events for a specific contact', async () => {
-      const contact1 = await factories.createContact({projectId});
-      const contact2 = await factories.createContact({projectId});
+      const contact1 = await factories.createContact({workspaceId});
+      const contact2 = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'event.1', contact1.id);
-      await EventService.trackEvent(projectId, 'event.2', contact1.id);
-      await EventService.trackEvent(projectId, 'event.3', contact2.id);
+      await EventService.trackEvent(workspaceId, 'event.1', contact1.id);
+      await EventService.trackEvent(workspaceId, 'event.2', contact1.id);
+      await EventService.trackEvent(workspaceId, 'event.3', contact2.id);
 
-      const events = await EventService.getContactEvents(projectId, contact1.id);
+      const events = await EventService.getContactEvents(workspaceId, contact1.id);
 
       expect(events).toHaveLength(2);
       expect(events.every(e => e.contactId === contact1.id)).toBe(true);
     });
 
     it('should return events in reverse chronological order (newest first)', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'first', contact.id);
+      await EventService.trackEvent(workspaceId, 'first', contact.id);
       await new Promise(resolve => setTimeout(resolve, 10));
-      await EventService.trackEvent(projectId, 'second', contact.id);
+      await EventService.trackEvent(workspaceId, 'second', contact.id);
       await new Promise(resolve => setTimeout(resolve, 10));
-      await EventService.trackEvent(projectId, 'third', contact.id);
+      await EventService.trackEvent(workspaceId, 'third', contact.id);
 
-      const events = await EventService.getContactEvents(projectId, contact.id);
+      const events = await EventService.getContactEvents(workspaceId, contact.id);
 
       expect(events[0].name).toBe('third'); // Newest
       expect(events[1].name).toBe('second');
@@ -354,55 +354,55 @@ describe('EventService', () => {
     });
 
     it('should respect limit parameter', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create 100 events
       for (let i = 0; i < 100; i++) {
-        await EventService.trackEvent(projectId, `event.${i}`, contact.id);
+        await EventService.trackEvent(workspaceId, `event.${i}`, contact.id);
       }
 
-      const events = await EventService.getContactEvents(projectId, contact.id, 25);
+      const events = await EventService.getContactEvents(workspaceId, contact.id, 25);
 
       expect(events).toHaveLength(25);
     });
 
     it('should default to 50 events limit', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create 60 events
       for (let i = 0; i < 60; i++) {
-        await EventService.trackEvent(projectId, `event.${i}`, contact.id);
+        await EventService.trackEvent(workspaceId, `event.${i}`, contact.id);
       }
 
-      const events = await EventService.getContactEvents(projectId, contact.id);
+      const events = await EventService.getContactEvents(workspaceId, contact.id);
 
       expect(events).toHaveLength(50); // Default limit
     });
   });
 
-  describe('getProjectEvents', () => {
-    it('should get all events for a project', async () => {
-      const contact1 = await factories.createContact({projectId});
-      const contact2 = await factories.createContact({projectId});
+  describe('getWorkspaceEvents', () => {
+    it('should get all events for a workspace', async () => {
+      const contact1 = await factories.createContact({workspaceId});
+      const contact2 = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'event.1', contact1.id);
-      await EventService.trackEvent(projectId, 'event.2', contact2.id);
-      await EventService.trackEvent(projectId, 'event.3');
+      await EventService.trackEvent(workspaceId, 'event.1', contact1.id);
+      await EventService.trackEvent(workspaceId, 'event.2', contact2.id);
+      await EventService.trackEvent(workspaceId, 'event.3');
 
-      const events = await EventService.getProjectEvents(projectId);
+      const events = await EventService.getWorkspaceEvents(workspaceId);
 
       expect(events).toHaveLength(3);
-      expect(events.every(e => e.projectId === projectId)).toBe(true);
+      expect(events.every(e => e.workspaceId === workspaceId)).toBe(true);
     });
 
     it('should filter by event name', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'user.signup', contact.id);
-      await EventService.trackEvent(projectId, 'user.login', contact.id);
-      await EventService.trackEvent(projectId, 'user.signup', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.signup', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.login', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.signup', contact.id);
 
-      const events = await EventService.getProjectEvents(projectId, 'user.signup');
+      const events = await EventService.getWorkspaceEvents(workspaceId, 'user.signup');
 
       expect(events).toHaveLength(2);
       expect(events.every(e => e.name === 'user.signup')).toBe(true);
@@ -410,25 +410,25 @@ describe('EventService', () => {
 
     it('should include contact email in results', async () => {
       const contact = await factories.createContact({
-        projectId,
+        workspaceId,
         email: 'test@example.com',
       });
 
-      await EventService.trackEvent(projectId, 'test.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'test.event', contact.id);
 
-      const events = await EventService.getProjectEvents(projectId);
+      const events = await EventService.getWorkspaceEvents(workspaceId);
 
       expect(events[0].contact?.email).toBe('test@example.com');
     });
 
     it('should respect limit parameter', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       for (let i = 0; i < 150; i++) {
-        await EventService.trackEvent(projectId, `event.${i}`, contact.id);
+        await EventService.trackEvent(workspaceId, `event.${i}`, contact.id);
       }
 
-      const events = await EventService.getProjectEvents(projectId, undefined, 50);
+      const events = await EventService.getWorkspaceEvents(workspaceId, undefined, 50);
 
       expect(events).toHaveLength(50);
     });
@@ -439,16 +439,16 @@ describe('EventService', () => {
   // ========================================
   describe('getEventStats', () => {
     it('should return event counts grouped by type', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'user.signup', contact.id);
-      await EventService.trackEvent(projectId, 'user.signup', contact.id);
-      await EventService.trackEvent(projectId, 'user.login', contact.id);
-      await EventService.trackEvent(projectId, 'purchase.completed', contact.id);
-      await EventService.trackEvent(projectId, 'purchase.completed', contact.id);
-      await EventService.trackEvent(projectId, 'purchase.completed', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.signup', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.signup', contact.id);
+      await EventService.trackEvent(workspaceId, 'user.login', contact.id);
+      await EventService.trackEvent(workspaceId, 'purchase.completed', contact.id);
+      await EventService.trackEvent(workspaceId, 'purchase.completed', contact.id);
+      await EventService.trackEvent(workspaceId, 'purchase.completed', contact.id);
 
-      const stats = await EventService.getEventStats(projectId);
+      const stats = await EventService.getEventStats(workspaceId);
 
       expect(stats).toHaveLength(3);
 
@@ -462,14 +462,14 @@ describe('EventService', () => {
     });
 
     it('should filter by date range', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const oldDate = new Date('2024-01-01');
 
       // Create old event directly
       await prisma.event.create({
         data: {
-          projectId,
+          workspaceId,
           contactId: contact.id,
           name: 'old.event',
           createdAt: oldDate,
@@ -477,17 +477,17 @@ describe('EventService', () => {
       });
 
       // Create recent events
-      await EventService.trackEvent(projectId, 'recent.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'recent.event', contact.id);
 
       const startDate = new Date('2024-05-01');
-      const stats = await EventService.getEventStats(projectId, startDate);
+      const stats = await EventService.getEventStats(workspaceId, startDate);
 
       expect(stats).toHaveLength(1);
       expect(stats[0].name).toBe('recent.event');
     });
 
     it('should handle empty result', async () => {
-      const stats = await EventService.getEventStats(projectId);
+      const stats = await EventService.getEventStats(workspaceId);
 
       expect(stats).toHaveLength(0);
     });
@@ -495,16 +495,16 @@ describe('EventService', () => {
 
   describe('getUniqueEventNames', () => {
     it('should return unique event names ordered by frequency', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'event.a', contact.id);
-      await EventService.trackEvent(projectId, 'event.b', contact.id);
-      await EventService.trackEvent(projectId, 'event.b', contact.id);
-      await EventService.trackEvent(projectId, 'event.c', contact.id);
-      await EventService.trackEvent(projectId, 'event.c', contact.id);
-      await EventService.trackEvent(projectId, 'event.c', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.a', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.b', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.b', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.c', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.c', contact.id);
+      await EventService.trackEvent(workspaceId, 'event.c', contact.id);
 
-      const names = await EventService.getUniqueEventNames(projectId);
+      const names = await EventService.getUniqueEventNames(workspaceId);
 
       expect(names).toHaveLength(3);
       expect(names[0]).toBe('event.c'); // Most frequent
@@ -513,7 +513,7 @@ describe('EventService', () => {
     });
 
     it('should return empty array when no events exist', async () => {
-      const names = await EventService.getUniqueEventNames(projectId);
+      const names = await EventService.getUniqueEventNames(workspaceId);
 
       expect(names).toHaveLength(0);
     });
@@ -523,11 +523,11 @@ describe('EventService', () => {
   // WORKFLOW CACHE MANAGEMENT
   // ========================================
   describe('invalidateWorkflowCache', () => {
-    it('should invalidate workflow cache for project', async () => {
+    it('should invalidate workflow cache for workspace', async () => {
       const {redis} = await import('../../database/redis');
 
       // Set cache
-      const cacheKey = Keys.Workflow.enabled(projectId);
+      const cacheKey = Keys.Workflow.enabled(workspaceId);
       await redis.set(cacheKey, JSON.stringify([{id: 'test'}]));
 
       // Verify cache exists
@@ -535,7 +535,7 @@ describe('EventService', () => {
       expect(cached).toBeTruthy();
 
       // Invalidate
-      await EventService.invalidateWorkflowCache(projectId);
+      await EventService.invalidateWorkflowCache(workspaceId);
 
       // Verify cache deleted
       const afterInvalidation = await redis.get(cacheKey);
@@ -543,7 +543,7 @@ describe('EventService', () => {
     });
 
     it('should not throw error if cache does not exist', async () => {
-      await expect(EventService.invalidateWorkflowCache(projectId)).resolves.not.toThrow();
+      await expect(EventService.invalidateWorkflowCache(workspaceId)).resolves.not.toThrow();
     });
   });
 
@@ -552,7 +552,7 @@ describe('EventService', () => {
   // ========================================
   describe('edge cases', () => {
     it('should handle events with complex data structures', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const complexData = {
         user: {
@@ -572,7 +572,7 @@ describe('EventService', () => {
         ],
       };
 
-      const event = await EventService.trackEvent(projectId, 'complex.event', contact.id, undefined, complexData);
+      const event = await EventService.trackEvent(workspaceId, 'complex.event', contact.id, undefined, complexData);
 
       expect(event.data).toEqual(complexData);
 
@@ -585,37 +585,37 @@ describe('EventService', () => {
     });
 
     it('should handle events with null data', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      const event = await EventService.trackEvent(projectId, 'simple.event', contact.id);
+      const event = await EventService.trackEvent(workspaceId, 'simple.event', contact.id);
 
       expect(event.data).toBeNull();
     });
 
     it('should handle event names with special characters', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const eventName = 'user:action@domain.com/path-123';
 
-      const event = await EventService.trackEvent(projectId, eventName, contact.id);
+      const event = await EventService.trackEvent(workspaceId, eventName, contact.id);
 
       expect(event.name).toBe(eventName);
     });
 
     it('should not trigger workflows for events without contact when workflow expects contact', async () => {
       await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'test.event'},
       });
 
       // Track event without contact
-      await EventService.trackEvent(projectId, 'test.event');
+      await EventService.trackEvent(workspaceId, 'test.event');
 
       // No execution should be created (event is not contact-specific)
       const executions = await prisma.workflowExecution.findMany({
-        where: {workflow: {projectId}},
+        where: {workflow: {workspaceId}},
       });
 
       expect(executions).toHaveLength(0);
@@ -627,23 +627,23 @@ describe('EventService', () => {
   // ========================================
   describe('getAvailableEventFields', () => {
     it('should discover fields from event data', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create events with various fields
-      await EventService.trackEvent(projectId, 'email.opened', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.opened', contact.id, undefined, {
         subject: 'Welcome',
         from: 'hello@example.com',
         openedAt: new Date().toISOString(),
       });
 
-      await EventService.trackEvent(projectId, 'email.opened', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.opened', contact.id, undefined, {
         subject: 'Newsletter',
         from: 'news@example.com',
         isFirstOpen: true,
         opens: 1,
       });
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'email.opened');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'email.opened');
 
       expect(fields).toContain('event.subject');
       expect(fields).toContain('event.from');
@@ -654,23 +654,23 @@ describe('EventService', () => {
     });
 
     it('should filter fields by event name', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create email.opened events
-      await EventService.trackEvent(projectId, 'email.opened', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.opened', contact.id, undefined, {
         subject: 'Test',
         openedAt: new Date().toISOString(),
       });
 
       // Create email.clicked events
-      await EventService.trackEvent(projectId, 'email.clicked', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.clicked', contact.id, undefined, {
         subject: 'Test',
         link: 'https://example.com',
         clickedAt: new Date().toISOString(),
       });
 
       // Get fields for email.opened only
-      const openedFields = await EventService.getAvailableEventFields(projectId, 'email.opened');
+      const openedFields = await EventService.getAvailableEventFields(workspaceId, 'email.opened');
 
       expect(openedFields).toContain('event.subject');
       expect(openedFields).toContain('event.openedAt');
@@ -679,48 +679,48 @@ describe('EventService', () => {
     });
 
     it('should return all event fields when no event name specified', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'email.opened', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.opened', contact.id, undefined, {
         openedAt: new Date().toISOString(),
       });
 
-      await EventService.trackEvent(projectId, 'email.clicked', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'email.clicked', contact.id, undefined, {
         link: 'https://example.com',
       });
 
-      const allFields = await EventService.getAvailableEventFields(projectId);
+      const allFields = await EventService.getAvailableEventFields(workspaceId);
 
       expect(allFields).toContain('event.openedAt');
       expect(allFields).toContain('event.link');
     });
 
     it('should return empty array when no events exist', async () => {
-      const fields = await EventService.getAvailableEventFields(projectId, 'nonexistent.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'nonexistent.event');
 
       expect(fields).toHaveLength(0);
     });
 
     it('should ignore events with null data', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Event without data
-      await EventService.trackEvent(projectId, 'simple.event', contact.id);
+      await EventService.trackEvent(workspaceId, 'simple.event', contact.id);
 
       // Event with data
-      await EventService.trackEvent(projectId, 'simple.event', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'simple.event', contact.id, undefined, {
         field1: 'value1',
       });
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'simple.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'simple.event');
 
       expect(fields).toEqual(['event.field1']);
     });
 
     it('should handle nested field structures', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'complex.event', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'complex.event', contact.id, undefined, {
         user: {
           name: 'John',
           email: 'john@example.com',
@@ -730,7 +730,7 @@ describe('EventService', () => {
         },
       });
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'complex.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'complex.event');
 
       // Should return top-level keys
       expect(fields).toContain('event.user');
@@ -738,32 +738,32 @@ describe('EventService', () => {
     });
 
     it('should deduplicate fields across multiple events', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create 5 events with same fields
       for (let i = 0; i < 5; i++) {
-        await EventService.trackEvent(projectId, 'test.event', contact.id, undefined, {
+        await EventService.trackEvent(workspaceId, 'test.event', contact.id, undefined, {
           field1: `value${i}`,
           field2: `value${i}`,
         });
       }
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'test.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'test.event');
 
       expect(fields).toEqual(['event.field1', 'event.field2']);
     });
 
     it('should respect 100 event sample limit for performance', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       // Create 150 events with different fields
       for (let i = 0; i < 150; i++) {
-        await EventService.trackEvent(projectId, 'test.event', contact.id, undefined, {
+        await EventService.trackEvent(workspaceId, 'test.event', contact.id, undefined, {
           [`field${i}`]: `value${i}`,
         });
       }
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'test.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'test.event');
 
       // Should sample only last 100 events (most recent)
       // So we should see field50-field149 (100 fields)
@@ -771,25 +771,25 @@ describe('EventService', () => {
     });
 
     it('should return fields in alphabetical order', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
-      await EventService.trackEvent(projectId, 'test.event', contact.id, undefined, {
+      await EventService.trackEvent(workspaceId, 'test.event', contact.id, undefined, {
         zebra: 'last',
         apple: 'first',
         middle: 'middle',
       });
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'test.event');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'test.event');
 
       expect(fields).toEqual(['event.apple', 'event.middle', 'event.zebra']);
     });
 
     it('should handle email event data structure', async () => {
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail(projectId, contact.id);
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail(workspaceId, contact.id);
 
       // Simulate actual email.sent event data
-      await EventService.trackEvent(projectId, 'email.sent', contact.id, email.id, {
+      await EventService.trackEvent(workspaceId, 'email.sent', contact.id, email.id, {
         subject: 'Welcome Email',
         from: 'hello@example.com',
         fromName: 'Example Team',
@@ -800,7 +800,7 @@ describe('EventService', () => {
         sentAt: new Date().toISOString(),
       });
 
-      const fields = await EventService.getAvailableEventFields(projectId, 'email.sent');
+      const fields = await EventService.getAvailableEventFields(workspaceId, 'email.sent');
 
       expect(fields).toContain('event.subject');
       expect(fields).toContain('event.from');
@@ -815,7 +815,7 @@ describe('EventService', () => {
 
   describe('Event Data - Persistent vs Non-Persistent', () => {
     it('should store all event data (persistent + non-persistent) in event record', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const eventData = {
         totalSpent: 599.99, // Persistent
@@ -823,7 +823,7 @@ describe('EventService', () => {
         items: {value: [{name: 'Widget', qty: 2}], persistent: false}, // Non-persistent
       };
 
-      const event = await EventService.trackEvent(projectId, 'purchase', contact.id, undefined, eventData);
+      const event = await EventService.trackEvent(workspaceId, 'purchase', contact.id, undefined, eventData);
 
       // Event should store ALL data for workflow access
       expect(event.data).toMatchObject({
@@ -834,10 +834,10 @@ describe('EventService', () => {
     });
 
     it('should pass all event data to workflow execution context', async () => {
-      const contact = await factories.createContact({projectId});
+      const contact = await factories.createContact({workspaceId});
 
       const workflow = await factories.createWorkflow({
-        projectId,
+        workspaceId,
         enabled: true,
         triggerType: WorkflowTriggerType.EVENT,
         triggerConfig: {eventName: 'order_placed'},
@@ -856,7 +856,7 @@ describe('EventService', () => {
         confirmationCode: {value: 'CONF-456', persistent: false}, // Non-persistent
       };
 
-      await EventService.trackEvent(projectId, 'order_placed', contact.id, undefined, eventData);
+      await EventService.trackEvent(workspaceId, 'order_placed', contact.id, undefined, eventData);
 
       // Wait for async workflow creation
       await new Promise(resolve => setTimeout(resolve, 50));

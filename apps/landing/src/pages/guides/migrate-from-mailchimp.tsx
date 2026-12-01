@@ -28,7 +28,7 @@ const faqs: FAQ[] = [
   {
     question: 'I have several Mailchimp audiences. How does that work in Plunk?',
     answer:
-      'A Plunk project has one contact list. Import each audience with an extra column naming it, such as audience, and build a segment per audience on that field. A contact in two audiences becomes one contact, since the second import updates the first.',
+      'A Plunk workspace has one contact list. Import each audience with an extra column naming it, such as audience, and build a segment per audience on that field. A contact in two audiences becomes one contact, since the second import updates the first.',
   },
   {
     question: 'Can I move drag-and-drop templates?',

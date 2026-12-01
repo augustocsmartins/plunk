@@ -62,7 +62,7 @@ export const emailQueue = new Queue<SendEmailJobData>('email', {
 
 /**
  * WhatsApp messages (Evolution API). Delivery retries on network/API errors; the worker's
- * limiter (WHATSAPP_RATE_LIMIT_PER_MINUTE) paces sends across all projects.
+ * limiter (WHATSAPP_RATE_LIMIT_PER_MINUTE) paces sends across all workspaces.
  */
 export const whatsappQueue = new Queue<SendWhatsAppJobData>('whatsapp', {
   connection: redisConnection,
@@ -317,8 +317,8 @@ export const scheduledEmailSweepQueue = new Queue<ScheduledEmailSweepJobData>('s
 });
 
 /**
- * Measures coverage and type of a project's custom contact fields. One job per project at a
- * time: the job id is the project, so writes that discover new keys while a scan is queued
+ * Measures coverage and type of a workspace's custom contact fields. One job per workspace at a
+ * time: the job id is the workspace, so writes that discover new keys while a scan is queued
  * collapse onto it. Completed and failed jobs are removed so the id frees up for the next one.
  */
 export const contactFieldsQueue = new Queue<ContactFieldsJobData>('contact-fields', {
@@ -537,12 +537,12 @@ export class QueueService {
    */
   public static async queueCampaignCancelCleanup(
     campaignId: string,
-    projectId: string,
+    workspaceId: string,
     cancelledAt: Date,
   ): Promise<void> {
     await campaignCancelCleanupQueue.add(
       'cleanup',
-      {campaignId, projectId, cancelledAt: cancelledAt.toISOString()},
+      {campaignId, workspaceId, cancelledAt: cancelledAt.toISOString()},
       {jobId: `campaign-cancel-cleanup-${campaignId}`},
     );
   }
@@ -551,15 +551,15 @@ export class QueueService {
    * Queue contact import job
    */
   public static async queueImport(
-    projectId: string,
+    workspaceId: string,
     csvData: string,
     filename: string,
   ): Promise<Job<ContactImportJobData>> {
     return importQueue.add(
       'import-contacts',
-      {projectId, csvData, filename},
+      {workspaceId, csvData, filename},
       {
-        jobId: `import-${projectId}-${Date.now()}`,
+        jobId: `import-${workspaceId}-${Date.now()}`,
       },
     );
   }
@@ -567,18 +567,18 @@ export class QueueService {
   /**
    * Get import job status and progress
    * @param jobId - The job ID
-   * @param projectId - The project ID to verify authorization
+   * @param workspaceId - The workspace ID to verify authorization
    * @returns Job status or null if not found or unauthorized
    */
-  public static async getImportJobStatus(jobId: string, projectId: string) {
+  public static async getImportJobStatus(jobId: string, workspaceId: string) {
     const job = await importQueue.getJob(jobId);
 
     if (!job) {
       return null;
     }
 
-    // Security: Verify that the job belongs to the requesting project
-    if (job.data.projectId !== projectId) {
+    // Security: Verify that the job belongs to the requesting workspace
+    if (job.data.workspaceId !== workspaceId) {
       return null;
     }
 
@@ -633,15 +633,15 @@ export class QueueService {
    * Queue bulk contact action job
    */
   public static async queueBulkContactAction(
-    projectId: string,
+    workspaceId: string,
     selector: BulkContactActionSelector,
     operation: 'subscribe' | 'unsubscribe' | 'delete',
   ): Promise<Job<BulkContactActionJobData>> {
     return bulkContactQueue.add(
       'bulk-contact-action',
-      {projectId, operation, selector},
+      {workspaceId, operation, selector},
       {
-        jobId: `bulk-${operation}-${projectId}-${Date.now()}`,
+        jobId: `bulk-${operation}-${workspaceId}-${Date.now()}`,
       },
     );
   }
@@ -649,18 +649,18 @@ export class QueueService {
   /**
    * Get bulk action job status and progress
    * @param jobId - The job ID
-   * @param projectId - The project ID to verify authorization
+   * @param workspaceId - The workspace ID to verify authorization
    * @returns Job status or null if not found or unauthorized
    */
-  public static async getBulkActionJobStatus(jobId: string, projectId: string) {
+  public static async getBulkActionJobStatus(jobId: string, workspaceId: string) {
     const job = await bulkContactQueue.getJob(jobId);
 
     if (!job) {
       return null;
     }
 
-    // Security: Verify that the job belongs to the requesting project
-    if (job.data.projectId !== projectId) {
+    // Security: Verify that the job belongs to the requesting workspace
+    if (job.data.workspaceId !== workspaceId) {
       return null;
     }
 
@@ -682,12 +682,12 @@ export class QueueService {
   /**
    * Queue segment count update job
    */
-  public static async queueSegmentCountUpdate(projectId?: string): Promise<Job<SegmentCountJobData>> {
+  public static async queueSegmentCountUpdate(workspaceId?: string): Promise<Job<SegmentCountJobData>> {
     return segmentCountQueue.add(
       'update-segment-counts',
-      {projectId},
+      {workspaceId},
       {
-        jobId: projectId ? `segment-count-${projectId}-${Date.now()}` : `segment-count-all-${Date.now()}`,
+        jobId: workspaceId ? `segment-count-${workspaceId}-${Date.now()}` : `segment-count-all-${Date.now()}`,
       },
     );
   }
@@ -809,16 +809,16 @@ export class QueueService {
   }
 
   /**
-   * Cancel all pending jobs for a specific project
-   * This should be called when a project is disabled
+   * Cancel all pending jobs for a specific workspace
+   * This should be called when a workspace is disabled
    */
-  public static async cancelAllProjectJobs(projectId: string): Promise<void> {
-    signale.info(`[QUEUE] Cancelling all pending jobs for project ${projectId}`);
+  public static async cancelAllWorkspaceJobs(workspaceId: string): Promise<void> {
+    signale.info(`[QUEUE] Cancelling all pending jobs for workspace ${workspaceId}`);
 
-    // Cancel all scheduled campaigns for this project. A disable is final for what was planned:
-    // re-enabling the project must not send them, so the campaign itself is cancelled, not only its job
+    // Cancel all scheduled campaigns for this workspace. A disable is final for what was planned:
+    // re-enabling the workspace must not send them, so the campaign itself is cancelled, not only its job
     const scheduledCampaigns = await prisma.campaign.findMany({
-      where: {projectId, status: CampaignStatus.SCHEDULED},
+      where: {workspaceId, status: CampaignStatus.SCHEDULED},
       select: {id: true},
     });
 
@@ -832,13 +832,13 @@ export class QueueService {
         await this.cancelScheduledCampaign(campaign.id);
       }
 
-      signale.info(`[QUEUE] Cancelled ${scheduledCampaigns.length} scheduled campaigns for project ${projectId}`);
+      signale.info(`[QUEUE] Cancelled ${scheduledCampaigns.length} scheduled campaigns for workspace ${workspaceId}`);
     }
 
     // Cancel scheduled transactional emails (`delivery.at`) for the same reason, and release
     // the throttle claims they held. Their queued jobs find them CANCELLED and do nothing.
     const scheduledEmails = await prisma.email.findMany({
-      where: {projectId, status: EmailStatus.SCHEDULED},
+      where: {workspaceId, status: EmailStatus.SCHEDULED},
       select: {id: true},
     });
 
@@ -847,70 +847,70 @@ export class QueueService {
 
       await prisma.email.updateMany({
         where: {id: {in: ids}, status: EmailStatus.SCHEDULED},
-        data: {status: EmailStatus.CANCELLED, error: 'Project is disabled'},
+        data: {status: EmailStatus.CANCELLED, error: 'Workspace is disabled'},
       });
       await ThrottleService.releaseForEmails(ids);
 
-      signale.info(`[QUEUE] Cancelled ${ids.length} scheduled emails for project ${projectId}`);
+      signale.info(`[QUEUE] Cancelled ${ids.length} scheduled emails for workspace ${workspaceId}`);
     }
 
-    // Cancel all pending emails for this project
+    // Cancel all pending emails for this workspace
     const pendingEmails = await emailQueue.getJobs(['waiting', 'delayed']);
     for (const job of pendingEmails) {
       const email = await prisma.email.findUnique({
         where: {id: job.data.emailId},
-        select: {projectId: true},
+        select: {workspaceId: true},
       });
 
-      if (email?.projectId === projectId) {
+      if (email?.workspaceId === workspaceId) {
         await job.remove();
         signale.info(`[QUEUE] Removed email job ${job.id}`);
       }
     }
 
-    // Cancel all pending campaign batches for this project
+    // Cancel all pending campaign batches for this workspace
     const campaignBatches = await campaignQueue.getJobs(['waiting', 'delayed']);
     for (const job of campaignBatches) {
       const campaign = await prisma.campaign.findUnique({
         where: {id: job.data.campaignId},
-        select: {projectId: true},
+        select: {workspaceId: true},
       });
 
-      if (campaign?.projectId === projectId) {
+      if (campaign?.workspaceId === workspaceId) {
         await job.remove();
         signale.info(`[QUEUE] Removed campaign batch job ${job.id}`);
       }
     }
 
     // Cancel every workflow execution still in progress. Removing their queued jobs alone left them
-    // WAITING forever, and re-enabling the project must not resume them either. Jobs still queued for
+    // WAITING forever, and re-enabling the workspace must not resume them either. Jobs still queued for
     // them stay in Redis and do nothing when they fire, since the engine never moves a cancelled execution on.
     const cancelledExecutions = await prisma.workflowExecution.updateMany({
       where: {
-        workflow: {projectId},
+        workflow: {workspaceId},
         status: {in: [WorkflowExecutionStatus.RUNNING, WorkflowExecutionStatus.WAITING]},
       },
       data: {
         status: WorkflowExecutionStatus.CANCELLED,
         completedAt: new Date(),
-        exitReason: 'Project disabled',
+        exitReason: 'Workspace disabled',
       },
     });
 
     if (cancelledExecutions.count > 0) {
-      signale.info(`[QUEUE] Cancelled ${cancelledExecutions.count} workflow executions for project ${projectId}`);
+      signale.info(`[QUEUE] Cancelled ${cancelledExecutions.count} workflow executions for workspace ${workspaceId}`);
     }
 
-    // Mark every still-PENDING email for this project as FAILED. We just stripped
+    // Mark every still-PENDING email for this workspace as FAILED. We just stripped
     // their queue jobs, so without this they'd sit as PENDING forever and any
     // campaign waiting on them would stay stuck in SENDING.
     const failed = await prisma.email.updateMany({
-      where: {projectId, status: EmailStatus.PENDING},
-      data: {status: EmailStatus.FAILED, error: 'Project is disabled'},
+      where: {workspaceId, status: EmailStatus.PENDING},
+      data: {status: EmailStatus.FAILED, error: 'Workspace is disabled'},
     });
 
     if (failed.count > 0) {
-      signale.info(`[QUEUE] Marked ${failed.count} pending emails as failed for project ${projectId}`);
+      signale.info(`[QUEUE] Marked ${failed.count} pending emails as failed for workspace ${workspaceId}`);
     }
 
     // Finalize any in-flight campaigns. With the orphaned PENDING emails now FAILED
@@ -918,7 +918,7 @@ export class QueueService {
     // staying stuck in SENDING. Reconcile totalRecipients first since the batch
     // chain may have been cut short.
     const sendingCampaigns = await prisma.campaign.findMany({
-      where: {projectId, status: CampaignStatus.SENDING},
+      where: {workspaceId, status: CampaignStatus.SENDING},
       select: {id: true},
     });
 
@@ -934,7 +934,7 @@ export class QueueService {
       }
     }
 
-    signale.info(`[QUEUE] Finished cancelling jobs for project ${projectId}`);
+    signale.info(`[QUEUE] Finished cancelling jobs for workspace ${workspaceId}`);
   }
 
   /**

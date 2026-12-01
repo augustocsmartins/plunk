@@ -48,7 +48,7 @@ curl -X PATCH {{API_URL}}/contacts/cnt_abc123 \
 
 ## Type inference
 
-Plunk infers a type for each field the first time it sees a non-null value in your project:
+Plunk infers a type for each field the first time it sees a non-null value in your workspace:
 
 | Detected as | Examples                                                       |
 | ----------- | -------------------------------------------------------------- |
@@ -57,7 +57,7 @@ Plunk infers a type for each field the first time it sees a non-null value in yo
 | Date        | Strings matching `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS[.sss]Z`  |
 | String      | Anything else                                                  |
 
-The inferred type powers the segment filter UI (showing date pickers for date fields, number inputs for numeric ones, etc.) and is sticky once set per project. If you mix types for a key, the original inference wins for the UI but Plunk still stores whatever value you send.
+The inferred type powers the segment filter UI (showing date pickers for date fields, number inputs for numeric ones, etc.) and is sticky once set per workspace. If you mix types for a key, the original inference wins for the UI but Plunk still stores whatever value you send.
 
 To use date-aware operators (`within`, `olderThan`) on a custom field, store the value as a full ISO 8601 string — `"2026-05-06T12:00:00Z"` works, `"05/06/2026"` doesn't.
 
@@ -112,7 +112,7 @@ See the [Segments concept page](/concepts/segments) for the full filter taxonomy
 
 ## Inspecting your custom fields
 
-`GET /contacts/fields` returns every field — standard plus custom — that's been used in your project, with the inferred type and the share of contacts that have it set:
+`GET /contacts/fields` returns every field — standard plus custom — that's been used in your workspace, with the inferred type and the share of contacts that have it set:
 
 ```json
 {
@@ -133,7 +133,7 @@ For a single field, `GET /contacts/fields/:field/values` returns the distinct va
 Custom fields tend to accumulate. Two endpoints help:
 
 - `GET /contacts/fields/:field/usage` — lists every segment, campaign, and workflow that references the field. Run this before deleting to make sure you don't break anything.
-- `DELETE /contacts/fields/:field` — removes the field from every contact in the project.
+- `DELETE /contacts/fields/:field` — removes the field from every contact in the workspace.
 
 Deleting only affects contact data — segments and workflows that referenced the field continue to exist but their conditions on that field will stop matching anything. The usage endpoint helps you find and clean those up first.
 

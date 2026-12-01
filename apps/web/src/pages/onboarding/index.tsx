@@ -4,7 +4,7 @@ import {NextSeo} from 'next-seo';
 import {useRouter} from 'next/router';
 
 import {OnboardingLayout} from '../../components/onboarding/OnboardingLayout';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useOnboardingGate} from '../../lib/hooks/useOnboardingGate';
 import {type OnboardingPath, useOnboardingPath} from '../../lib/hooks/useOnboardingPath';
 import {t} from '../../lib/i18n';
@@ -44,8 +44,8 @@ const paths: PathOption[] = [
 export default function OnboardingWelcome() {
   const router = useRouter();
   const {state} = useOnboardingGate();
-  const {activeProject} = useActiveProject();
-  const {setPath} = useOnboardingPath(activeProject?.id);
+  const {activeWorkspace} = useActiveWorkspace();
+  const {setPath} = useOnboardingPath(activeWorkspace?.id);
 
   if (state !== 'show') return null;
 

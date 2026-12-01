@@ -30,7 +30,7 @@ import {Keys} from './keys.js';
  * controller has already validated the timezone and clamped the range.
  */
 export interface AnalyticsQuery {
-  projectId: string;
+  workspaceId: string;
   from: Date;
   to: Date;
   /** IANA timezone used to bucket by local hour and day */
@@ -47,13 +47,13 @@ const STREAMS: Exclude<AnalyticsStream, 'ALL'>[] = ['TRANSACTIONAL', 'CAMPAIGN',
  *
  * Everything is computed live from the emails and events tables and cached in Redis.
  * The queries lean on the indexes built by jobs/background-index-builder.ts:
- *   - emails ("projectId", "createdAt") INCLUDE (...every timestamp, sourceType, simulated)
+ *   - emails ("workspaceId", "createdAt") INCLUDE (...every timestamp, sourceType, simulated)
  *     answers the overview and timeseries counts from the index alone
- *   - events ("projectId", "name", "createdAt") serves links, heatmap, bounces and unsubscribes
- *   - contacts ("projectId", "createdAt", "id") serves audience growth
+ *   - events ("workspaceId", "name", "createdAt") serves links, heatmap, bounces and unsubscribes
+ *   - contacts ("workspaceId", "createdAt", "id") serves audience growth
  *
- * Every query is bounded by project and a createdAt range of at most MAX_RANGE_DAYS, and
- * every list is capped, so cost scales with the period's volume, never the project's size.
+ * Every query is bounded by workspace and a createdAt range of at most MAX_RANGE_DAYS, and
+ * every list is capped, so cost scales with the period's volume, never the workspace's size.
  *
  * Emails sent to the SES mailbox simulator are excluded throughout, as they are from the
  * security rates: they are integration tests, not mail anyone received.
@@ -235,7 +235,7 @@ export class AnalyticsService {
         prisma.$queryRaw<{count: bigint}[]>`
           SELECT COUNT(DISTINCT ev."emailId") AS count
           FROM "events" ev
-          WHERE ev."projectId" = ${query.projectId}
+          WHERE ev."workspaceId" = ${query.workspaceId}
             AND ev."name" = 'email.bounce'
             AND ev."createdAt" >= ${utc(query.from)} AND ev."createdAt" < ${utc(query.to)}
             AND ev."data"->>'transientBounce' = 'true'
@@ -298,7 +298,7 @@ export class AnalyticsService {
   private static async campaignLeaderboard(query: AnalyticsQuery): Promise<AnalyticsLeaderboardRow[]> {
     const rows = await prisma.campaign.findMany({
       where: {
-        projectId: query.projectId,
+        workspaceId: query.workspaceId,
         status: {in: ['SENDING', 'SENT']},
         sentAt: {gte: query.from, lt: query.to},
       },
@@ -445,7 +445,7 @@ export class AnalyticsService {
         FROM (
           SELECT ev."name", (ev."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${query.tz} AS local
           FROM "events" ev
-          WHERE ev."projectId" = ${query.projectId}
+          WHERE ev."workspaceId" = ${query.workspaceId}
             AND ev."name" IN ('email.open', 'email.click')
             AND ev."createdAt" >= ${utc(query.from)} AND ev."createdAt" < ${utc(query.to)}
             AND (ev."data"->>'isFirstOpen' = 'true' OR ev."data"->>'isFirstClick' = 'true')
@@ -478,7 +478,7 @@ export class AnalyticsService {
         prisma.$queryRaw<{total: bigint; subscribed: bigint}[]>`
           SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE "subscribed") AS subscribed
           FROM "contacts"
-          WHERE "projectId" = ${scoped.projectId}
+          WHERE "workspaceId" = ${scoped.workspaceId}
         `,
         this.audienceSeries(scoped, granularity),
         this.audienceSeries(this.previousPeriod(scoped), granularity),
@@ -506,7 +506,7 @@ export class AnalyticsService {
       created AS (
         SELECT ${localBucket(Prisma.sql`c."createdAt"`, query.tz, granularity)} AS bucket, COUNT(*) AS n
         FROM "contacts" c
-        WHERE c."projectId" = ${query.projectId}
+        WHERE c."workspaceId" = ${query.workspaceId}
           AND c."createdAt" >= ${utc(query.from)} AND c."createdAt" < ${utc(query.to)}
         GROUP BY 1
       ),
@@ -518,7 +518,7 @@ export class AnalyticsService {
               OR (ev."name" = 'email.bounce' AND ev."data"->>'transientBounce' IS NULL)
           ) AS suppressed
         FROM "events" ev
-        WHERE ev."projectId" = ${query.projectId}
+        WHERE ev."workspaceId" = ${query.workspaceId}
           AND ev."name" IN ('contact.unsubscribed', 'email.bounce', 'email.complaint')
           AND ev."createdAt" >= ${utc(query.from)} AND ev."createdAt" < ${utc(query.to)}
         GROUP BY 1
@@ -551,7 +551,7 @@ export class AnalyticsService {
       const previous = this.previousPeriod(scoped);
       // Plunk's own email.* and contact.* events are covered by the rest of the page
       const custom: Prisma.EventWhereInput = {
-        projectId: scoped.projectId,
+        workspaceId: scoped.workspaceId,
         NOT: [{name: {startsWith: 'email.'}}, {name: {startsWith: 'contact.'}}],
       };
 
@@ -566,7 +566,7 @@ export class AnalyticsService {
       const before = await prisma.event.groupBy({
         by: ['name'],
         where: {
-          projectId: scoped.projectId,
+          workspaceId: scoped.workspaceId,
           name: {in: current.map(e => e.name)},
           createdAt: {gte: previous.from, lt: previous.to},
         },
@@ -590,7 +590,7 @@ export class AnalyticsService {
 
   private static async cached<T>(kind: string, query: AnalyticsQuery, compute: () => Promise<T>): Promise<T> {
     const key = Keys.Analytics.query(
-      query.projectId,
+      query.workspaceId,
       kind,
       `${query.from.toISOString()}:${query.to.toISOString()}:${query.tz}:${query.stream}`,
     );
@@ -652,7 +652,7 @@ export function bucketSeries(
   `;
 }
 
-/** Outbound, non-simulated emails of the project created in the period, optionally one stream */
+/** Outbound, non-simulated emails of the workspace created in the period, optionally one stream */
 function emailScope(query: AnalyticsQuery, stream: AnalyticsStream = query.stream): Prisma.Sql {
   const streamFilter =
     stream === 'ALL'
@@ -660,7 +660,7 @@ function emailScope(query: AnalyticsQuery, stream: AnalyticsStream = query.strea
       : Prisma.sql`e."sourceType" = CAST(${stream} AS "EmailSourceType")`;
 
   return Prisma.sql`
-    e."projectId" = ${query.projectId}
+    e."workspaceId" = ${query.workspaceId}
     AND e."createdAt" >= ${utc(query.from)} AND e."createdAt" < ${utc(query.to)}
     AND ${streamFilter}
     AND e."simulated" = false
@@ -673,7 +673,7 @@ function emailScope(query: AnalyticsQuery, stream: AnalyticsStream = query.strea
  */
 function unsubscribeScope(query: AnalyticsQuery): Prisma.Sql {
   return Prisma.sql`
-    ev."projectId" = ${query.projectId}
+    ev."workspaceId" = ${query.workspaceId}
     AND ev."name" = 'contact.unsubscribed'
     AND ev."createdAt" >= ${utc(query.from)}
   `;
@@ -681,7 +681,7 @@ function unsubscribeScope(query: AnalyticsQuery): Prisma.Sql {
 
 function clickScope(query: AnalyticsQuery): Prisma.Sql {
   return Prisma.sql`
-    ev."projectId" = ${query.projectId}
+    ev."workspaceId" = ${query.workspaceId}
     AND ev."name" = 'email.click'
     AND ev."createdAt" >= ${utc(query.from)} AND ev."createdAt" < ${utc(query.to)}
     ${eventStreamFilter(query.stream)}

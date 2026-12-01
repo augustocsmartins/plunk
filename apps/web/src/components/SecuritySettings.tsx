@@ -1,10 +1,10 @@
 import {Alert, AlertDescription, AlertTitle, Card, CardContent, CardDescription, CardHeader, CardTitle} from '@plunk/ui';
 import {AlertCircle, AlertTriangle, CheckCircle, Shield} from 'lucide-react';
-import type {ProjectSecurityMetrics, SecurityLevel} from '@plunk/types';
+import type {WorkspaceSecurityMetrics, SecurityLevel} from '@plunk/types';
 import {t} from '../lib/i18n';
 
 interface SecuritySettingsProps {
-  metrics: ProjectSecurityMetrics;
+  metrics: WorkspaceSecurityMetrics;
   isLoading: boolean;
 }
 
@@ -14,7 +14,7 @@ const STATUS_CONFIG: Record<SecurityLevel, {color: string; icon: typeof CheckCir
   critical: {color: 'text-red-600', icon: AlertCircle, bg: 'bg-red-100', label: t('Critical')},
 };
 
-function getOverallLevel(status: ProjectSecurityMetrics['status']): SecurityLevel {
+function getOverallLevel(status: WorkspaceSecurityMetrics['status']): SecurityLevel {
   if (status.violations.length > 0) return 'critical';
   if (status.warnings.length > 0) return 'warning';
   return 'healthy';
@@ -26,7 +26,7 @@ export function SecuritySettings({metrics, isLoading}: SecuritySettingsProps) {
       <Card>
         <CardHeader>
           <CardTitle>{t('Security overview')}</CardTitle>
-          <CardDescription>{t('Monitor your project\'s email health and reputation')}</CardDescription>
+          <CardDescription>{t('Monitor your workspace\'s email health and reputation')}</CardDescription>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-neutral-500">{t('Loading security metrics...')}</p>
@@ -51,9 +51,9 @@ export function SecuritySettings({metrics, isLoading}: SecuritySettingsProps) {
             <div>
               <CardTitle>{t('Security overview')}</CardTitle>
               <CardDescription>
-                {overallLevel === 'healthy' && t('Your project is in good standing')}
+                {overallLevel === 'healthy' && t('Your workspace is in good standing')}
                 {overallLevel === 'warning' && t('Your email health needs attention')}
-                {overallLevel === 'critical' && t('Action required to maintain project health')}
+                {overallLevel === 'critical' && t('Action required to maintain workspace health')}
               </CardDescription>
             </div>
           </div>
@@ -62,9 +62,9 @@ export function SecuritySettings({metrics, isLoading}: SecuritySettingsProps) {
           {isDisabled && (
             <Alert variant="destructive" className="mb-4">
               <AlertCircle className="h-4 w-4" />
-              <AlertTitle>{t('Project disabled')}</AlertTitle>
+              <AlertTitle>{t('Workspace disabled')}</AlertTitle>
               <AlertDescription>
-                {t('This project has been disabled. Please contact support for more details.')}
+                {t('This workspace has been disabled. Please contact support for more details.')}
               </AlertDescription>
             </Alert>
           )}

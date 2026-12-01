@@ -13,8 +13,8 @@ export interface AuthResponse {
 	/** User ID (only present for JWT authentication) */
 	userId?: string;
 
-	/** Project ID associated with this request */
-	projectId: string;
+	/** Workspace ID associated with this request */
+	workspaceId: string;
 }
 
 /**

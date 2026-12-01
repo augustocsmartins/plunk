@@ -32,7 +32,7 @@ export interface UserFactoryOptions {
   type?: AuthMethod;
 }
 
-export interface ProjectFactoryOptions {
+export interface WorkspaceFactoryOptions {
   name?: string;
   disabled?: boolean;
   tracking?: TrackingMode;
@@ -42,14 +42,14 @@ export interface ProjectFactoryOptions {
 }
 
 export interface ContactFactoryOptions {
-  projectId: string;
+  workspaceId: string;
   email?: string;
   data?: Record<string, unknown>;
   subscribed?: boolean;
 }
 
 export interface TemplateFactoryOptions {
-  projectId: string;
+  workspaceId: string;
   name?: string;
   subject?: string;
   body?: string;
@@ -60,7 +60,7 @@ export interface TemplateFactoryOptions {
 }
 
 export interface CampaignFactoryOptions {
-  projectId: string;
+  workspaceId: string;
   name?: string;
   subject?: string;
   body?: string;
@@ -73,7 +73,7 @@ export interface CampaignFactoryOptions {
 }
 
 export interface WorkflowFactoryOptions {
-  projectId: string;
+  workspaceId: string;
   name?: string;
   enabled?: boolean;
   triggerType?: WorkflowTriggerType;
@@ -91,10 +91,20 @@ export interface WorkflowStepFactoryOptions {
 }
 
 export interface DomainFactoryOptions {
-  projectId: string;
+  workspaceId: string;
   domain?: string;
   verified?: boolean;
   dkimTokens?: unknown;
+}
+
+export interface WorkspaceInvitationFactoryOptions {
+  workspaceId: string;
+  email?: string;
+  role?: Role;
+  token?: string;
+  status?: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+  expiresAt?: Date;
+  invitedByUserId?: string | null;
 }
 
 export class TestFactories {
@@ -124,12 +134,12 @@ export class TestFactories {
   }
 
   /**
-   * Create a test project
+   * Create a test workspace
    */
-  async createProject(options: ProjectFactoryOptions = {}) {
-    return this.prisma.project.create({
+  async createWorkspace(options: WorkspaceFactoryOptions = {}) {
+    return this.prisma.workspace.create({
       data: {
-        name: options.name || `Test Project ${uniqueId()}`,
+        name: options.name || `Test Workspace ${uniqueId()}`,
         public: `pk_${uniqueId()}`,
         secret: `sk_${uniqueId()}`,
         disabled: options.disabled || false,
@@ -142,21 +152,38 @@ export class TestFactories {
   }
 
   /**
-   * Create a user with a project
+   * Create a user with a workspace
    */
-  async createUserWithProject(userOptions: UserFactoryOptions = {}, projectOptions: ProjectFactoryOptions = {}) {
+  async createUserWithWorkspace(userOptions: UserFactoryOptions = {}, workspaceOptions: WorkspaceFactoryOptions = {}) {
     const user = await this.createUser(userOptions);
-    const project = await this.createProject(projectOptions);
+    const workspace = await this.createWorkspace(workspaceOptions);
 
     await this.prisma.membership.create({
       data: {
         userId: user.id,
-        projectId: project.id,
+        workspaceId: workspace.id,
         role: Role.ADMIN,
       },
     });
 
-    return {user, project};
+    return {user, workspace};
+  }
+
+  /**
+   * Create a workspace invitation (defaults: PENDING, MEMBER, valid for 14 days)
+   */
+  async createWorkspaceInvitation(options: WorkspaceInvitationFactoryOptions) {
+    return this.prisma.workspaceInvitation.create({
+      data: {
+        workspaceId: options.workspaceId,
+        email: (options.email || `invited-${uniqueId()}@test.com`).trim().toLowerCase(),
+        role: options.role ?? Role.MEMBER,
+        token: options.token || `tok_${uniqueId()}_${'x'.repeat(24)}`.slice(0, 24),
+        status: options.status ?? 'PENDING',
+        expiresAt: options.expiresAt ?? new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+        invitedByUserId: options.invitedByUserId ?? null,
+      },
+    });
   }
 
   /**
@@ -165,7 +192,7 @@ export class TestFactories {
   async createContact(options: ContactFactoryOptions) {
     return this.prisma.contact.create({
       data: {
-        projectId: options.projectId,
+        workspaceId: options.workspaceId,
         email: options.email || `contact-${uniqueId()}@test.com`,
         data: options.data || {},
         subscribed: options.subscribed ?? true,
@@ -176,10 +203,10 @@ export class TestFactories {
   /**
    * Create multiple contacts using bulk insert for better performance and memory efficiency
    */
-  async createContacts(projectId: string, count: number, baseOptions: Partial<ContactFactoryOptions> = {}) {
+  async createContacts(workspaceId: string, count: number, baseOptions: Partial<ContactFactoryOptions> = {}) {
     // Use createMany for bulk insert to avoid memory issues
     const contactsData = Array.from({length: count}, (_, i) => ({
-      projectId,
+      workspaceId,
       email: `contact-${i}-${uniqueId()}@test.com`,
       data: baseOptions.data || {},
       subscribed: baseOptions.subscribed ?? true,
@@ -192,7 +219,7 @@ export class TestFactories {
     // Fetch the created contacts to return them (needed for test assertions)
     // Use a limited query to avoid loading too many at once
     return this.prisma.contact.findMany({
-      where: {projectId},
+      where: {workspaceId},
       orderBy: {createdAt: 'desc'},
       take: count,
     });
@@ -204,7 +231,7 @@ export class TestFactories {
   async createTemplate(options: TemplateFactoryOptions) {
     return this.prisma.template.create({
       data: {
-        projectId: options.projectId,
+        workspaceId: options.workspaceId,
         name: options.name || `Template ${uniqueId()}`,
         subject: options.subject || 'Test Subject',
         body: options.body || '<p>Hello {{firstName}}, this is a test email.</p>',
@@ -222,7 +249,7 @@ export class TestFactories {
   async createCampaign(options: CampaignFactoryOptions) {
     return this.prisma.campaign.create({
       data: {
-        projectId: options.projectId,
+        workspaceId: options.workspaceId,
         name: options.name || `Campaign ${uniqueId()}`,
         subject: options.subject || 'Test Campaign Subject',
         body: options.body || '<p>Test campaign body</p>',
@@ -238,27 +265,27 @@ export class TestFactories {
 
   /**
    * Create a scheduled campaign
-   * Supports both old (projectId, scheduledFor, options) and new (options) signatures
+   * Supports both old (workspaceId, scheduledFor, options) and new (options) signatures
    */
   async createScheduledCampaign(
-    projectIdOrOptions: string | CampaignFactoryOptions,
+    workspaceIdOrOptions: string | CampaignFactoryOptions,
     scheduledFor?: Date,
     options?: Partial<CampaignFactoryOptions>,
   ) {
     // Support both calling conventions
     let campaignOptions: CampaignFactoryOptions;
 
-    if (typeof projectIdOrOptions === 'string') {
-      // Old signature: createScheduledCampaign(projectId, scheduledFor, options)
-      const projectId = projectIdOrOptions;
+    if (typeof workspaceIdOrOptions === 'string') {
+      // Old signature: createScheduledCampaign(workspaceId, scheduledFor, options)
+      const workspaceId = workspaceIdOrOptions;
       campaignOptions = {
-        projectId,
+        workspaceId,
         ...options,
         scheduledFor: scheduledFor || new Date(Date.now() + 24 * 60 * 60 * 1000),
       };
     } else {
       // New signature: createScheduledCampaign(options)
-      campaignOptions = projectIdOrOptions;
+      campaignOptions = workspaceIdOrOptions;
       campaignOptions.scheduledFor = campaignOptions.scheduledFor || new Date(Date.now() + 24 * 60 * 60 * 1000);
     }
 
@@ -270,13 +297,13 @@ export class TestFactories {
 
   /**
    * Create an email
-   * Supports both old (projectId, contactId, options) and new (options) signatures
+   * Supports both old (workspaceId, contactId, options) and new (options) signatures
    */
   async createEmail(
-    projectIdOrOptions:
+    workspaceIdOrOptions:
       | string
       | {
-          projectId: string;
+          workspaceId: string;
           contactId: string;
           subject?: string;
           body?: string;
@@ -313,7 +340,7 @@ export class TestFactories {
   ) {
     // Support both calling conventions
     let options: {
-      projectId: string;
+      workspaceId: string;
       contactId: string;
       subject?: string;
       body?: string;
@@ -331,19 +358,19 @@ export class TestFactories {
       error?: string | null;
     };
 
-    if (typeof projectIdOrOptions === 'string') {
-      // Old signature: createEmail(projectId, contactId, options)
+    if (typeof workspaceIdOrOptions === 'string') {
+      // Old signature: createEmail(workspaceId, contactId, options)
       if (!contactId) {
         throw new Error('contactId is required when using old signature');
       }
       options = {
-        projectId: projectIdOrOptions,
+        workspaceId: workspaceIdOrOptions,
         contactId,
         ...additionalOptions,
       };
     } else {
       // New signature: createEmail(options)
-      options = projectIdOrOptions;
+      options = workspaceIdOrOptions;
     }
 
     // Automatically determine sourceType based on context if not provided
@@ -360,7 +387,7 @@ export class TestFactories {
 
     return this.prisma.email.create({
       data: {
-        projectId: options.projectId,
+        workspaceId: options.workspaceId,
         contactId: options.contactId,
         subject: options.subject || 'Test Email',
         body: options.body || '<p>Test email body</p>',
@@ -387,7 +414,7 @@ export class TestFactories {
     return this.prisma.$transaction(async tx => {
       const workflow = await tx.workflow.create({
         data: {
-          projectId: options.projectId,
+          workspaceId: options.workspaceId,
           name: options.name || `Workflow ${uniqueId()}`,
           enabled: options.enabled ?? false,
           triggerType: options.triggerType || WorkflowTriggerType.EVENT,
@@ -470,7 +497,7 @@ export class TestFactories {
    * Create a complete workflow with steps
    */
   async createWorkflowWithSteps(
-    projectId: string,
+    workspaceId: string,
     steps: Array<{
       type: WorkflowStepType;
       delay?: number;
@@ -479,7 +506,7 @@ export class TestFactories {
       config?: unknown;
     }>,
   ) {
-    const workflow = await this.createWorkflow({projectId});
+    const workflow = await this.createWorkflow({workspaceId});
 
     const createdSteps = [];
     for (let i = 0; i < steps.length; i++) {
@@ -525,7 +552,7 @@ export class TestFactories {
    * Supports both old format (filters array) and new format (condition object)
    */
   async createSegment(
-    projectId: string,
+    workspaceId: string,
     overrides: {
       name?: string;
       filters?: Array<{field: string; operator: string; value?: unknown; unit?: string}>;
@@ -544,7 +571,7 @@ export class TestFactories {
 
     return this.prisma.segment.create({
       data: {
-        projectId,
+        workspaceId,
         name: overrides.name || `Segment ${uniqueId()}`,
         condition: condition as unknown as Prisma.InputJsonValue,
         trackMembership: overrides.trackMembership ?? false,
@@ -556,7 +583,7 @@ export class TestFactories {
    * Create an event
    */
   async createEvent(
-    projectId: string,
+    workspaceId: string,
     contactId: string,
     overrides: {
       event?: string;
@@ -565,7 +592,7 @@ export class TestFactories {
   ) {
     return this.prisma.event.create({
       data: {
-        projectId,
+        workspaceId,
         contactId,
         event: overrides.event || 'test.event',
         data: overrides.data || {},
@@ -579,7 +606,7 @@ export class TestFactories {
   async createDomain(options: DomainFactoryOptions) {
     return this.prisma.domain.create({
       data: {
-        projectId: options.projectId,
+        workspaceId: options.workspaceId,
         domain: options.domain || 'example.com',
         verified: options.verified ?? true,
         dkimTokens: options.dkimTokens || null,

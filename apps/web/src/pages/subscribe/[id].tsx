@@ -64,7 +64,7 @@ export default function Subscribe() {
     return (
       <RecipientShell page="subscribe" translator={translator}>
         <ResultState icon={Check} title={translator.t('pages.subscribe.successTitle')}>
-          <RichText template={translator.t('pages.subscribe.successDescription')} values={{projectName: contact.projectName, email: contact.email}} />
+          <RichText template={translator.t('pages.subscribe.successDescription')} values={{workspaceName: contact.workspaceName, email: contact.email}} />
         </ResultState>
       </RecipientShell>
     );
@@ -74,7 +74,7 @@ export default function Subscribe() {
     <RecipientShell page="subscribe" translator={translator}>
       <div className="flex flex-col gap-6 p-6 sm:p-8">
         <CardIntro title={translator.t('pages.subscribe.title')}>
-          <RichText template={translator.t('pages.subscribe.description')} values={{projectName: contact.projectName, email: contact.email}} />
+          <RichText template={translator.t('pages.subscribe.description')} values={{workspaceName: contact.workspaceName, email: contact.email}} />
         </CardIntro>
 
         <InlineError message={actionError} />

@@ -1,6 +1,11 @@
 import {CampaignAudienceType, TemplateType, TrackingMode, WorkflowStepType, WorkflowTriggerType} from '@plunk/db';
 import type {FilterCondition, FilterGroup} from '@plunk/types';
-import {CONTACT_SUBSCRIPTION_STATUSES, SNOOZE_DURATIONS} from '@plunk/types';
+import {
+  CONTACT_SUBSCRIPTION_STATUSES,
+  INSTAGRAM_WORKFLOW_TRIGGER_TYPE,
+  SNOOZE_DURATIONS,
+  type InstagramWorkflowStepType,
+} from '@plunk/types';
 import {z} from 'zod';
 
 import {
@@ -9,6 +14,9 @@ import {
   MIN_THROTTLE_WINDOW_SECONDS,
   parseDuration,
 } from '../delivery.js';
+import {InstagramWorkflowSchemas, InstagramWorkflowStepConfigSchemas} from './instagram-workflow.js';
+
+export * from './instagram-workflow.js';
 
 const literalSchema = z.union([z.string(), z.number(), z.boolean(), z.null(), z.date()]);
 type Literal = z.infer<typeof literalSchema>;
@@ -56,6 +64,8 @@ export const AuthenticationSchemas = {
   signup: z.object({
     email,
     password: z.string().min(6),
+    /** Invitation link token (`/auth/signup?invite=<token>`); lets that e-mail sign up on a closed install */
+    inviteToken: z.string().trim().min(1).max(128).optional(),
   }),
   verifyEmail: z.object({
     token: z.string().length(64, 'Invalid verification token'),
@@ -80,7 +90,7 @@ export const UserSchemas = {
 const invisibleCharRegex =
   /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFEFF\uFFA0]/u;
 
-const projectName = z
+const workspaceName = z
   .string()
   .min(1)
   .max(100)
@@ -91,12 +101,12 @@ const projectName = z
     message: 'Name contains decorative or look-alike characters. Use plain letters and numbers.',
   });
 
-export const ProjectSchemas = {
+export const WorkspaceSchemas = {
   create: z.object({
-    name: projectName,
+    name: workspaceName,
   }),
   update: z.object({
-    name: projectName.optional(),
+    name: workspaceName.optional(),
     tracking: z.nativeEnum(TrackingMode).optional(),
     language: z
       .string()
@@ -253,6 +263,14 @@ const workflowThrottleInput = z
   .nullable()
   .optional();
 
+function validateInstagramStep({type, config}: {type: string; config?: Json}, ctx: z.RefinementCtx) {
+  if (!Object.hasOwn(InstagramWorkflowStepConfigSchemas, type)) return;
+  const result = InstagramWorkflowStepConfigSchemas[type as InstagramWorkflowStepType].safeParse(config);
+  if (!result.success) {
+    for (const issue of result.error.issues) ctx.addIssue({...issue, path: ['config', ...issue.path]});
+  }
+}
+
 export const WorkflowSchemas = {
   create: z.object({
     name: z.string().min(1).max(100),
@@ -262,23 +280,33 @@ export const WorkflowSchemas = {
     throttle: workflowThrottleInput,
     enabled: z.boolean().default(false),
   }),
-  update: z.object({
-    name: z.string().min(1).max(100).optional(),
-    description: z.string().max(500).optional(),
-    triggerType: z.nativeEnum(WorkflowTriggerType).optional(),
-    triggerConfig: jsonSchema.optional(),
-    enabled: z.boolean().optional(),
-    allowReentry: z.boolean().optional(),
-    throttle: workflowThrottleInput,
-  }),
-  addStep: z.object({
-    type: z.nativeEnum(WorkflowStepType),
-    name: z.string().min(1).max(100),
-    position: jsonSchema,
-    config: jsonSchema,
-    templateId: uuid.optional(),
-    autoConnect: z.boolean().optional(),
-  }),
+  update: z
+    .object({
+      name: z.string().min(1).max(100).optional(),
+      description: z.string().max(500).optional(),
+      triggerType: z.nativeEnum(WorkflowTriggerType).optional(),
+      triggerConfig: jsonSchema.optional(),
+      enabled: z.boolean().optional(),
+      allowReentry: z.boolean().optional(),
+      throttle: workflowThrottleInput,
+    })
+    .superRefine(({triggerType, triggerConfig}, ctx) => {
+      if (triggerType !== INSTAGRAM_WORKFLOW_TRIGGER_TYPE) return;
+      const result = InstagramWorkflowSchemas.trigger.safeParse(triggerConfig);
+      if (!result.success) {
+        for (const issue of result.error.issues) ctx.addIssue({...issue, path: ['triggerConfig', ...issue.path]});
+      }
+    }),
+  addStep: z
+    .object({
+      type: z.nativeEnum(WorkflowStepType),
+      name: z.string().min(1).max(100),
+      position: jsonSchema,
+      config: jsonSchema,
+      templateId: uuid.optional(),
+      autoConnect: z.boolean().optional(),
+    })
+    .superRefine(validateInstagramStep),
   updateStep: z.object({
     name: z.string().min(1).max(100).optional(),
     position: jsonSchema.optional(),
@@ -289,13 +317,15 @@ export const WorkflowSchemas = {
   // Mirrors `addStep` minus `autoConnect` (the transition being split already
   // determines both sides of the wiring) and with an optional position, since
   // the builder lays the graph out with dagre anyway.
-  insertStep: z.object({
-    type: z.nativeEnum(WorkflowStepType),
-    name: z.string().min(1).max(100),
-    position: jsonSchema.optional(),
-    config: jsonSchema,
-    templateId: uuid.optional(),
-  }),
+  insertStep: z
+    .object({
+      type: z.nativeEnum(WorkflowStepType),
+      name: z.string().min(1).max(100),
+      position: jsonSchema.optional(),
+      config: jsonSchema,
+      templateId: uuid.optional(),
+    })
+    .superRefine(validateInstagramStep),
   createTransition: z.object({
     fromStepId: uuid,
     toStepId: uuid,
@@ -333,6 +363,9 @@ export function parseWorkflowDelayDate(value: string): number {
 }
 
 export const WorkflowStepConfigSchemas = {
+  instagramDm: InstagramWorkflowSchemas.dm,
+  instagramPublicReply: InstagramWorkflowSchemas.publicReply,
+  instagramFollowGate: InstagramWorkflowSchemas.followGate,
   sendEmail: z.object({
     templateId: uuid,
     recipient: z
@@ -479,7 +512,7 @@ export const WorkflowStepConfigSchemas = {
 
 export const DomainSchemas = {
   create: z.object({
-    projectId: uuid,
+    workspaceId: uuid,
     domain: z
       .string()
       .min(3)
@@ -495,8 +528,8 @@ export const DomainSchemas = {
         },
       ),
   }),
-  projectId: z.object({
-    projectId: uuid,
+  workspaceId: z.object({
+    workspaceId: uuid,
   }),
 };
 
@@ -607,13 +640,13 @@ export const DeliverySchemas = {
           throttleWindow.transform(windowSeconds => ({
             windowSeconds: windowSeconds as number | null,
             key: undefined as string | undefined,
-            scope: 'recipient' as 'recipient' | 'project',
+            scope: 'recipient' as 'recipient' | 'workspace',
           })),
           z
             .object({
               window: throttleWindow.optional(),
               key: z.string().min(1).max(255).optional(),
-              scope: z.enum(['recipient', 'project']).default('recipient'),
+              scope: z.enum(['recipient', 'workspace']).default('recipient'),
             })
             .strict()
             .transform(({window, key, scope}) => ({windowSeconds: window ?? null, key, scope})),
@@ -812,6 +845,28 @@ export const MembershipSchemas = {
   updateRole: z.object({
     role: z.enum(['ADMIN', 'MEMBER']),
   }),
+  /** POST /workspaces/:id/invitations. OWNER can never be invited. */
+  invite: z.object({
+    email: z.string().trim().email(),
+    role: z.enum(['ADMIN', 'MEMBER']).default('MEMBER'),
+  }),
+} as const;
+
+/** Invitation tokens are 24 base64url chars; anything else cannot exist, so it is rejected before the database. */
+const invitationToken = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/, 'Invalid invitation token');
+
+export const InvitationSchemas = {
+  /** GET /invitations/:token */
+  lookup: z.object({token: invitationToken}),
+  /** POST /invitations/accept */
+  accept: z.object({token: invitationToken}),
+  /** GET /workspaces/:id/invitations (cursor = last invitation id of the previous page) */
+  list: z.object({
+    cursor: uuid.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  }),
+  /** DELETE /workspaces/:id/invitations/:invitationId */
+  revoke: z.object({id: uuid, invitationId: uuid}),
 } as const;
 
 const whatsappPhone = z

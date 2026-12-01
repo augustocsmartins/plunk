@@ -341,7 +341,7 @@ Plunk provides SMTP credentials so you can send emails from any application or f
 
 - **Host**: SMTP endpoint provided in your dashboard
 - **Port**: 587 (TLS) or 465 (SSL)
-- **Authentication**: Username and password from your Plunk project
+- **Authentication**: Username and password from your Plunk workspace
 - **Compatible with**: Any language, framework, or tool that supports SMTP
 
 [Back to features](/features) | [Pricing](/pricing) | [Documentation](https://docs.useplunk.com)
@@ -393,7 +393,7 @@ Workflows are created disabled. The agent adds steps (emails, delays, yes/no and
 
 - **Sends ask you first.** Sending a campaign, or an email to more than one recipient, prompts you and shows the recipient count. Enabling a workflow that sends email asks too. The confirmation comes from you through your MCP client, not from the model.
 - **Read-only mode is structural.** With \`PLUNK_READ_ONLY=true\` the mutating tools are never registered, so they cannot be invoked at all.
-- **Account actions are out of reach.** Billing, project deletion, and key rotation require a dashboard session, so no tool can touch them.
+- **Account actions are out of reach.** Billing, workspace deletion, and key rotation require a dashboard session, so no tool can touch them.
 
 [Back to features](/features) | [Pricing](/pricing) | [Documentation](https://docs.useplunk.com/guides/mcp-server)
 `,

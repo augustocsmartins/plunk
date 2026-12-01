@@ -5,8 +5,8 @@ import * as SESService from '../../services/SESService.js';
 
 /**
  * Integration tests for Domain verification and ownership checks
- * Tests the security feature that prevents domains from being linked to multiple projects
- * unless the user is a member of the project that owns the domain
+ * Tests the security feature that prevents domains from being linked to multiple workspaces
+ * unless the user is a member of the workspace that owns the domain
  */
 describe('Domain Verification and Ownership Tests', () => {
   const prisma = getPrismaClient();
@@ -25,7 +25,7 @@ describe('Domain Verification and Ownership Tests', () => {
   // ========================================
   describe('Domain Ownership Verification', () => {
     it('should allow adding a domain that does not exist yet', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'new-domain.com';
 
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, 'any-user-id');
@@ -33,56 +33,56 @@ describe('Domain Verification and Ownership Tests', () => {
       expect(ownershipCheck.exists).toBe(false);
 
       // Should be able to add the domain
-      const newDomain = await DomainService.addDomain(project.id, domain);
+      const newDomain = await DomainService.addDomain(workspace.id, domain);
       expect(newDomain.domain).toBe(domain);
-      expect(newDomain.projectId).toBe(project.id);
+      expect(newDomain.workspaceId).toBe(workspace.id);
     });
 
     it('should detect when a domain already exists', async () => {
-      const {user, project} = await factories.createUserWithProject();
+      const {user, workspace} = await factories.createUserWithWorkspace();
       const domain = 'existing-domain.com';
 
-      // First project adds the domain
-      await DomainService.addDomain(project.id, domain);
+      // First workspace adds the domain
+      await DomainService.addDomain(workspace.id, domain);
 
-      // Check ownership - user IS a member of the project
+      // Check ownership - user IS a member of the workspace
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, user.id);
 
       expect(ownershipCheck.exists).toBe(true);
-      expect(ownershipCheck.projectId).toBe(project.id);
-      expect(ownershipCheck.projectName).toBe(project.name);
+      expect(ownershipCheck.workspaceId).toBe(workspace.id);
+      expect(ownershipCheck.workspaceName).toBe(workspace.name);
       expect(ownershipCheck.isMember).toBe(true);
     });
 
     it('should detect when a domain exists but user is not a member', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {user: user2} = await factories.createUserWithProject();
-      const domain = 'other-project-domain.com';
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {user: user2} = await factories.createUserWithWorkspace();
+      const domain = 'other-workspace-domain.com';
 
-      // Project 1 adds the domain
-      await DomainService.addDomain(project1.id, domain);
+      // Workspace 1 adds the domain
+      await DomainService.addDomain(workspace1.id, domain);
 
-      // Check ownership for User 2 (not a member of Project 1)
+      // Check ownership for User 2 (not a member of Workspace 1)
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, user2.id);
 
       expect(ownershipCheck.exists).toBe(true);
-      expect(ownershipCheck.projectId).toBe(project1.id);
+      expect(ownershipCheck.workspaceId).toBe(workspace1.id);
       expect(ownershipCheck.isMember).toBe(false);
     });
 
-    it('should allow access when user is a member of the project that owns the domain', async () => {
-      const {project} = await factories.createUserWithProject();
+    it('should allow access when user is a member of the workspace that owns the domain', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'shared-domain.com';
 
-      // User 1 adds the domain to their project
-      await DomainService.addDomain(project.id, domain);
+      // User 1 adds the domain to their workspace
+      await DomainService.addDomain(workspace.id, domain);
 
-      // Create another user and add them to the same project
+      // Create another user and add them to the same workspace
       const user2 = await factories.createUser({email: 'user2@test.com'});
       await prisma.membership.create({
         data: {
           userId: user2.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: 'ADMIN',
         },
       });
@@ -99,55 +99,55 @@ describe('Domain Verification and Ownership Tests', () => {
   // PREVENTING UNAUTHORIZED DOMAIN LINKING
   // ========================================
   describe('Preventing Unauthorized Domain Linking', () => {
-    it('should prevent linking a domain to another project when user is not a member', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {user: user2} = await factories.createUserWithProject();
+    it('should prevent linking a domain to another workspace when user is not a member', async () => {
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {user: user2} = await factories.createUserWithWorkspace();
       const domain = 'protected-domain.com';
 
-      // Project 1 adds the domain
-      await DomainService.addDomain(project1.id, domain);
+      // Workspace 1 adds the domain
+      await DomainService.addDomain(workspace1.id, domain);
 
-      // User 2 tries to link the same domain to Project 2
+      // User 2 tries to link the same domain to Workspace 2
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, user2.id);
 
       // The controller would use this check to deny access
       expect(ownershipCheck.exists).toBe(true);
       expect(ownershipCheck.isMember).toBe(false);
 
-      // Verify the domain is still only linked to Project 1
+      // Verify the domain is still only linked to Workspace 1
       const domains = await prisma.domain.findMany({
         where: {domain},
       });
 
       expect(domains).toHaveLength(1);
-      expect(domains[0].projectId).toBe(project1.id);
+      expect(domains[0].workspaceId).toBe(workspace1.id);
     });
 
-    it('should allow member to see they can access domain from the original project', async () => {
-      const {user, project: project1} = await factories.createUserWithProject();
+    it('should allow member to see they can access domain from the original workspace', async () => {
+      const {user, workspace: workspace1} = await factories.createUserWithWorkspace();
       const domain = 'member-domain.com';
 
-      // Add domain to project 1
-      await DomainService.addDomain(project1.id, domain);
+      // Add domain to workspace 1
+      await DomainService.addDomain(workspace1.id, domain);
 
-      // User creates a second project (same user, different project)
-      const project2 = await factories.createProject();
+      // User creates a second workspace (same user, different workspace)
+      const workspace2 = await factories.createWorkspace();
       await prisma.membership.create({
         data: {
           userId: user.id,
-          projectId: project2.id,
+          workspaceId: workspace2.id,
           role: 'OWNER',
         },
       });
 
-      // User tries to link the domain to project 2
+      // User tries to link the domain to workspace 2
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, user.id);
 
       // Should indicate that domain exists and user IS a member
       expect(ownershipCheck.exists).toBe(true);
       expect(ownershipCheck.isMember).toBe(true);
-      expect(ownershipCheck.projectId).toBe(project1.id);
-      expect(ownershipCheck.projectName).toBe(project1.name);
+      expect(ownershipCheck.workspaceId).toBe(workspace1.id);
+      expect(ownershipCheck.workspaceName).toBe(workspace1.name);
     });
   });
 
@@ -156,30 +156,30 @@ describe('Domain Verification and Ownership Tests', () => {
   // ========================================
   describe('Domain Verification Status', () => {
     it('should create unverified domain when first added', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'unverified-domain.com';
 
-      const newDomain = await DomainService.addDomain(project.id, domain);
+      const newDomain = await DomainService.addDomain(workspace.id, domain);
 
       expect(newDomain.verified).toBe(false);
       expect(newDomain.dkimTokens).toEqual(['token1', 'token2', 'token3']);
     });
 
     it('should prevent using unverified domain for sending emails', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'unverified-domain.com';
 
-      await DomainService.addDomain(project.id, domain);
+      await DomainService.addDomain(workspace.id, domain);
 
       // Try to verify email domain
-      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, project.id)).rejects.toThrow(/not verified/i);
+      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, workspace.id)).rejects.toThrow(/not verified/i);
     });
 
     it('should allow using verified domain for sending emails', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'verified-domain.com';
 
-      const newDomain = await DomainService.addDomain(project.id, domain);
+      const newDomain = await DomainService.addDomain(workspace.id, domain);
 
       // Manually mark as verified (simulating DNS verification)
       await prisma.domain.update({
@@ -188,18 +188,18 @@ describe('Domain Verification and Ownership Tests', () => {
       });
 
       // Should not throw error
-      const verifiedDomain = await DomainService.verifyEmailDomain(`sender@${domain}`, project.id);
+      const verifiedDomain = await DomainService.verifyEmailDomain(`sender@${domain}`, workspace.id);
 
       expect(verifiedDomain.verified).toBe(true);
       expect(verifiedDomain.domain).toBe(domain);
     });
 
-    it('should prevent using domain from different project', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {project: project2} = await factories.createUserWithProject();
-      const domain = 'project1-domain.com';
+    it('should prevent using domain from different workspace', async () => {
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {workspace: workspace2} = await factories.createUserWithWorkspace();
+      const domain = 'workspace1-domain.com';
 
-      const newDomain = await DomainService.addDomain(project1.id, domain);
+      const newDomain = await DomainService.addDomain(workspace1.id, domain);
 
       // Mark as verified
       await prisma.domain.update({
@@ -207,39 +207,39 @@ describe('Domain Verification and Ownership Tests', () => {
         data: {verified: true},
       });
 
-      // Try to use from different project
-      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, project2.id)).rejects.toThrow(
-        /belongs to a different project/i,
+      // Try to use from different workspace
+      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, workspace2.id)).rejects.toThrow(
+        /belongs to a different workspace/i,
       );
     });
 
     it('should prevent using unregistered domain', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const domain = 'not-registered.com';
 
       // Try to use domain that was never added
-      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, project.id)).rejects.toThrow(/not registered/i);
+      await expect(DomainService.verifyEmailDomain(`sender@${domain}`, workspace.id)).rejects.toThrow(/not registered/i);
     });
   });
 
   // ========================================
-  // MULTIPLE USERS AND PROJECTS
+  // MULTIPLE USERS AND WORKSPACES
   // ========================================
-  describe('Multiple Users and Projects Scenarios', () => {
+  describe('Multiple Users and Workspaces Scenarios', () => {
     it('should handle 3 users: owner, member, and non-member', async () => {
-      const {user: owner, project} = await factories.createUserWithProject();
+      const {user: owner, workspace} = await factories.createUserWithWorkspace();
       const member = await factories.createUser({email: 'member@test.com'});
       const nonMember = await factories.createUser({email: 'nonmember@test.com'});
       const domain = 'team-domain.com';
 
       // Owner adds domain
-      await DomainService.addDomain(project.id, domain);
+      await DomainService.addDomain(workspace.id, domain);
 
-      // Add member to project
+      // Add member to workspace
       await prisma.membership.create({
         data: {
           userId: member.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: 'MEMBER',
         },
       });
@@ -254,37 +254,37 @@ describe('Domain Verification and Ownership Tests', () => {
       expect(nonMemberCheck.isMember).toBe(false);
     });
 
-    it('should handle user with multiple projects', async () => {
-      const {user, project: project1} = await factories.createUserWithProject();
-      const project2 = await factories.createProject();
-      const domain = 'multi-project-domain.com';
+    it('should handle user with multiple workspaces', async () => {
+      const {user, workspace: workspace1} = await factories.createUserWithWorkspace();
+      const workspace2 = await factories.createWorkspace();
+      const domain = 'multi-workspace-domain.com';
 
-      // Add user to second project
+      // Add user to second workspace
       await prisma.membership.create({
         data: {
           userId: user.id,
-          projectId: project2.id,
+          workspaceId: workspace2.id,
           role: 'ADMIN',
         },
       });
 
-      // Add domain to project 1
-      await DomainService.addDomain(project1.id, domain);
+      // Add domain to workspace 1
+      await DomainService.addDomain(workspace1.id, domain);
 
-      // User is member of both projects, but domain belongs to project 1
+      // User is member of both workspaces, but domain belongs to workspace 1
       const ownershipCheck = await DomainService.checkDomainOwnership(domain, user.id);
 
       expect(ownershipCheck.exists).toBe(true);
       expect(ownershipCheck.isMember).toBe(true);
-      expect(ownershipCheck.projectId).toBe(project1.id);
+      expect(ownershipCheck.workspaceId).toBe(workspace1.id);
     });
 
     it('should handle domain being removed and re-added', async () => {
-      const {user, project} = await factories.createUserWithProject();
+      const {user, workspace} = await factories.createUserWithWorkspace();
       const domain = 'reusable-domain.com';
 
       // Add domain
-      const domain1 = await DomainService.addDomain(project.id, domain);
+      const domain1 = await DomainService.addDomain(workspace.id, domain);
 
       // Remove domain
       await DomainService.removeDomain(domain1.id);
@@ -294,10 +294,10 @@ describe('Domain Verification and Ownership Tests', () => {
       expect(checkAfterRemoval.exists).toBe(false);
 
       // Re-add domain
-      const domain2 = await DomainService.addDomain(project.id, domain);
+      const domain2 = await DomainService.addDomain(workspace.id, domain);
 
       expect(domain2.domain).toBe(domain);
-      expect(domain2.projectId).toBe(project.id);
+      expect(domain2.workspaceId).toBe(workspace.id);
     });
   });
 
@@ -306,13 +306,13 @@ describe('Domain Verification and Ownership Tests', () => {
   // ========================================
   describe('Role-Based Domain Access', () => {
     it('should verify that only ADMIN and OWNER can add domains', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
       const regularMember = await factories.createUser({email: 'member@test.com'});
 
       await prisma.membership.create({
         data: {
           userId: regularMember.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: 'MEMBER',
         },
       });
@@ -322,7 +322,7 @@ describe('Domain Verification and Ownership Tests', () => {
       const membership = await prisma.membership.findFirst({
         where: {
           userId: regularMember.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: {
             in: ['ADMIN', 'OWNER'],
           },
@@ -333,13 +333,13 @@ describe('Domain Verification and Ownership Tests', () => {
     });
 
     it('should verify that ADMIN and OWNER roles can add domains', async () => {
-      const {user: owner, project} = await factories.createUserWithProject();
+      const {user: owner, workspace} = await factories.createUserWithWorkspace();
       const admin = await factories.createUser({email: 'admin@test.com'});
 
       await prisma.membership.create({
         data: {
           userId: admin.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: 'ADMIN',
         },
       });
@@ -348,7 +348,7 @@ describe('Domain Verification and Ownership Tests', () => {
       const ownerMembership = await prisma.membership.findFirst({
         where: {
           userId: owner.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: {
             in: ['ADMIN', 'OWNER'],
           },
@@ -358,7 +358,7 @@ describe('Domain Verification and Ownership Tests', () => {
       const adminMembership = await prisma.membership.findFirst({
         where: {
           userId: admin.id,
-          projectId: project.id,
+          workspaceId: workspace.id,
           role: {
             in: ['ADMIN', 'OWNER'],
           },
@@ -375,84 +375,84 @@ describe('Domain Verification and Ownership Tests', () => {
   // ========================================
   describe('Edge Cases', () => {
     it('should handle case-sensitive domain names', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
       // Domains are typically case-insensitive in DNS, but stored as-is in DB
-      const domain1 = await DomainService.addDomain(project.id, 'Example.com');
+      const domain1 = await DomainService.addDomain(workspace.id, 'Example.com');
 
       expect(domain1.domain).toBe('Example.com');
     });
 
     it('should handle subdomain vs root domain', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const rootDomain = await DomainService.addDomain(project.id, 'example.com');
-      const subDomain = await DomainService.addDomain(project.id, 'mail.example.com');
+      const rootDomain = await DomainService.addDomain(workspace.id, 'example.com');
+      const subDomain = await DomainService.addDomain(workspace.id, 'mail.example.com');
 
       expect(rootDomain.domain).toBe('example.com');
       expect(subDomain.domain).toBe('mail.example.com');
 
       // Both should be separate entries
       const domains = await prisma.domain.findMany({
-        where: {projectId: project.id},
+        where: {workspaceId: workspace.id},
       });
 
       expect(domains).toHaveLength(2);
     });
 
     it('should handle invalid email format in verifyEmailDomain', async () => {
-      const {project} = await factories.createUserWithProject();
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await expect(DomainService.verifyEmailDomain('not-an-email', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('not-an-email', workspace.id)).rejects.toThrow(
         /invalid email format/i,
       );
 
-      await expect(DomainService.verifyEmailDomain('multiple@at@signs.com', project.id)).rejects.toThrow(
+      await expect(DomainService.verifyEmailDomain('multiple@at@signs.com', workspace.id)).rejects.toThrow(
         /invalid email format/i,
       );
     });
   });
 
   // ========================================
-  // GET PROJECT DOMAINS
+  // GET WORKSPACE DOMAINS
   // ========================================
-  describe('Get Project Domains', () => {
-    it('should return all domains for a project', async () => {
-      const {project} = await factories.createUserWithProject();
+  describe('Get Workspace Domains', () => {
+    it('should return all domains for a workspace', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project.id, 'domain1.com');
-      await DomainService.addDomain(project.id, 'domain2.com');
-      await DomainService.addDomain(project.id, 'domain3.com');
+      await DomainService.addDomain(workspace.id, 'domain1.com');
+      await DomainService.addDomain(workspace.id, 'domain2.com');
+      await DomainService.addDomain(workspace.id, 'domain3.com');
 
-      const domains = await DomainService.getProjectDomains(project.id);
+      const domains = await DomainService.getWorkspaceDomains(workspace.id);
 
       expect(domains).toHaveLength(3);
       expect(domains.map(d => d.domain).sort()).toEqual(['domain1.com', 'domain2.com', 'domain3.com']);
     });
 
-    it('should return empty array for project with no domains', async () => {
-      const {project} = await factories.createUserWithProject();
+    it('should return empty array for workspace with no domains', async () => {
+      const {workspace} = await factories.createUserWithWorkspace();
 
-      const domains = await DomainService.getProjectDomains(project.id);
+      const domains = await DomainService.getWorkspaceDomains(workspace.id);
 
       expect(domains).toHaveLength(0);
     });
 
-    it('should not return domains from other projects', async () => {
-      const {project: project1} = await factories.createUserWithProject();
-      const {project: project2} = await factories.createUserWithProject();
+    it('should not return domains from other workspaces', async () => {
+      const {workspace: workspace1} = await factories.createUserWithWorkspace();
+      const {workspace: workspace2} = await factories.createUserWithWorkspace();
 
-      await DomainService.addDomain(project1.id, 'project1-domain.com');
-      await DomainService.addDomain(project2.id, 'project2-domain.com');
+      await DomainService.addDomain(workspace1.id, 'workspace1-domain.com');
+      await DomainService.addDomain(workspace2.id, 'workspace2-domain.com');
 
-      const project1Domains = await DomainService.getProjectDomains(project1.id);
-      const project2Domains = await DomainService.getProjectDomains(project2.id);
+      const workspace1Domains = await DomainService.getWorkspaceDomains(workspace1.id);
+      const workspace2Domains = await DomainService.getWorkspaceDomains(workspace2.id);
 
-      expect(project1Domains).toHaveLength(1);
-      expect(project1Domains[0].domain).toBe('project1-domain.com');
+      expect(workspace1Domains).toHaveLength(1);
+      expect(workspace1Domains[0].domain).toBe('workspace1-domain.com');
 
-      expect(project2Domains).toHaveLength(1);
-      expect(project2Domains[0].domain).toBe('project2-domain.com');
+      expect(workspace2Domains).toHaveLength(1);
+      expect(workspace2Domains[0].domain).toBe('workspace2-domain.com');
     });
   });
 });

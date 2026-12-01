@@ -117,7 +117,7 @@ const faqs: FAQ[] = [
       'No. Sending a campaign, or an email to more than one recipient, prompts you through your MCP client and reports how many people it would reach. Enabling a workflow that sends email, or starting one for a contact, asks too. The model cannot supply that confirmation itself.',
   },
   {
-    question: 'How do I stop an agent writing to my project at all?',
+    question: 'How do I stop an agent writing to my workspace at all?',
     answer:
       'Set PLUNK_READ_ONLY=true. The twenty-six mutating tools are then never registered with the client, so they cannot be invoked even by name. The agent is left with sixteen read tools.',
   },
@@ -189,7 +189,7 @@ const guardrails: Claim[] = [
   },
   {
     title: 'Test copies go to your team',
-    copy: 'A campaign test can only be sent to members of the project. Any other address is refused.',
+    copy: 'A campaign test can only be sent to members of the workspace. Any other address is refused.',
     fragment: <McpTestFragment />,
   },
 ];
@@ -207,7 +207,7 @@ export default function MCPFeature() {
     <>
       <NextSeo
         title="MCP Server - Connect Plunk to Claude, Cursor & AI Agents | Plunk"
-        description="The official Plunk MCP server lets Claude, Cursor, and any MCP client send email, manage contacts, run campaigns, and build workflows in your project."
+        description="The official Plunk MCP server lets Claude, Cursor, and any MCP client send email, manage contacts, run campaigns, and build workflows in your workspace."
         canonical="https://www.useplunk.com/features/mcp"
         openGraph={{
           title: 'MCP Server - Plunk for AI Agents | Plunk',
@@ -285,7 +285,7 @@ export default function MCPFeature() {
 
         <FeatureHighlights
           title={'Guardrails'}
-          intro={'A secret key opens the whole project, so the server adds its own limits on top.'}
+          intro={'A secret key opens the whole workspace, so the server adds its own limits on top.'}
           claims={guardrails}
           extras={guardrailExtras}
         />

@@ -30,12 +30,12 @@ import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 import {detectUnsubscribeSignal} from '@plunk/shared';
-import {useActiveProject} from '../../lib/contexts/ActiveProjectProvider';
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
 
 export default function CreateCampaignPage() {
   const router = useRouter();
-  const {activeProject} = useActiveProject();
+  const {activeWorkspace} = useActiveWorkspace();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [subject, setSubject] = useState('');
@@ -290,7 +290,7 @@ export default function CreateCampaignPage() {
                     onFromChange={setFrom}
                     onFromNameChange={setFromName}
                     onReplyToChange={setReplyTo}
-                    fromNamePlaceholder={activeProject?.name || t('Your Company')}
+                    fromNamePlaceholder={activeWorkspace?.name || t('Your Company')}
                   />
 
                   <div className="space-y-2">

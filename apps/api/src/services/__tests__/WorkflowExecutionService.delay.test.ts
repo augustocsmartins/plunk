@@ -16,13 +16,13 @@ vi.mock('../QueueService', () => ({
 
 const DELAY = {type: WorkflowStepType.DELAY, config: {amount: 1, unit: 'hours'}};
 
-let projectId: string;
+let workspaceId: string;
 let contactId: string;
 const prisma = getPrismaClient();
 
 /** TRIGGER → optional WEBHOOK → DELAY, with a RUNNING execution. */
 async function createRun(config: Record<string, unknown> = DELAY.config, withWebhook = false) {
-  const workflow = await factories.createWorkflow({projectId});
+  const workflow = await factories.createWorkflow({workspaceId});
   const trigger = await prisma.workflowStep.findFirstOrThrow({
     where: {workflowId: workflow.id, type: WorkflowStepType.TRIGGER},
   });
@@ -67,9 +67,9 @@ async function outcome(run: Run) {
  */
 describe('WorkflowExecutionService - a delay with no step after it', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   afterEach(() => {
@@ -106,7 +106,7 @@ describe('WorkflowExecutionService - a delay with no step after it', () => {
     const run = await createRun();
     await run.start();
 
-    const template = await factories.createTemplate({projectId});
+    const template = await factories.createTemplate({workspaceId});
     const send = await factories.createWorkflowStep({
       workflowId: run.workflowId,
       type: WorkflowStepType.SEND_EMAIL,
@@ -122,7 +122,7 @@ describe('WorkflowExecutionService - a delay with no step after it', () => {
   it('leaves a cancelled run cancelled when the delay ends', async () => {
     const run = await createRun();
     await run.start();
-    await WorkflowService.cancelExecution(projectId, run.workflowId, run.executionId);
+    await WorkflowService.cancelExecution(workspaceId, run.workflowId, run.executionId);
 
     await run.endDelay();
 
@@ -142,9 +142,9 @@ describe('WorkflowExecutionService - delay until a date', () => {
   const now = new Date('2026-11-18T12:00:00.000Z');
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
     vi.setSystemTime(now);
   });
 
@@ -194,7 +194,7 @@ describe('WorkflowExecutionService - delay until a date', () => {
 
   it('processes the next step once if the zero-delay job runs immediately', async () => {
     const run = await createRun({mode: 'until', until: now.toISOString()});
-    const template = await factories.createTemplate({projectId});
+    const template = await factories.createTemplate({workspaceId});
     const next = await factories.createWorkflowStep({
       workflowId: run.workflowId,
       type: WorkflowStepType.SEND_EMAIL,
@@ -239,9 +239,9 @@ describe('WorkflowExecutionService - delay until a date', () => {
  */
 describe('WorkflowExecutionService - a step inserted after a delay while the contact waits', () => {
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
-    contactId = (await factories.createContact({projectId, subscribed: true})).id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
+    contactId = (await factories.createContact({workspaceId, subscribed: true})).id;
   });
 
   afterEach(() => {
@@ -251,7 +251,7 @@ describe('WorkflowExecutionService - a step inserted after a delay while the con
   /** TRIGGER → DELAY → SEND_EMAIL, with the run waiting in the delay */
   async function waitingRun() {
     const run = await createRun();
-    const template = await factories.createTemplate({projectId});
+    const template = await factories.createTemplate({workspaceId});
     const send = await factories.createWorkflowStep({
       workflowId: run.workflowId,
       type: WorkflowStepType.SEND_EMAIL,
@@ -264,8 +264,8 @@ describe('WorkflowExecutionService - a step inserted after a delay while the con
 
   it('runs the inserted step when the delay ends', async () => {
     const run = await waitingRun();
-    const template = await factories.createTemplate({projectId});
-    await WorkflowService.insertStepOnTransition(projectId, run.workflowId, run.afterDelay.id, {
+    const template = await factories.createTemplate({workspaceId});
+    await WorkflowService.insertStepOnTransition(workspaceId, run.workflowId, run.afterDelay.id, {
       type: WorkflowStepType.SEND_EMAIL,
       name: 'Inserted',
       config: {templateId: template.id},

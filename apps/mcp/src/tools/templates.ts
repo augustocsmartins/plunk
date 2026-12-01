@@ -21,7 +21,7 @@ export function registerTemplateTools(ctx: ToolContext, client: PlunkClient): vo
     {
       title: 'List templates',
       description: [
-        '**Purpose:** List reusable email templates in the project.',
+        '**Purpose:** List reusable email templates in the workspace.',
         '',
         '**NOT for:** Listing campaigns (use `plunk_list_campaigns`). A template is reusable content;',
         'a campaign is one send to an audience.',
@@ -71,7 +71,7 @@ export function registerTemplateTools(ctx: ToolContext, client: PlunkClient): vo
         '**Body:** HTML. Use `{{variable}}` placeholders to interpolate contact data at send time —',
         'for example `{{name}}` or `{{data.plan}}`.',
         '',
-        '**Requirements:** `from` must be on a domain verified for this project, or sending will fail later.',
+        '**Requirements:** `from` must be on a domain verified for this workspace, or sending will fail later.',
         '',
         '**Key trigger phrases:** "create a template", "save this email for reuse"',
       ].join('\n'),

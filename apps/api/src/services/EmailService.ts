@@ -1,4 +1,4 @@
-import type {Contact, Email, Project} from '@plunk/db';
+import type {Contact, Email, Workspace} from '@plunk/db';
 import {EmailSourceType, EmailStatus, TrackingMode} from '@plunk/db';
 import {toPrismaJson} from '@plunk/types';
 import signale from 'signale';
@@ -22,7 +22,7 @@ interface Attachment {
 }
 
 interface SendEmailParams {
-  projectId: string;
+  workspaceId: string;
   contactId: string;
   subject: string;
   body: string;
@@ -37,7 +37,7 @@ interface SendEmailParams {
   workflowExecutionId?: string;
   workflowStepExecutionId?: string;
   recipientEmail?: string; // Optional custom recipient email (overrides contact.email)
-  tracking?: boolean; // Transactional only: overrides the template's and project's tracking for this email
+  tracking?: boolean; // Transactional only: overrides the template's and workspace's tracking for this email
   isTransactional?: boolean; // Override source type to TRANSACTIONAL (e.g. for transactional campaigns)
   scheduledFor?: Date; // Transactional only: hold the email until then (`delivery.at`)
 }
@@ -77,7 +77,7 @@ export class EmailService {
     }
 
     // Check billing limit before sending
-    const limitCheck = await BillingLimitService.checkLimit(params.projectId, EmailSourceType.TRANSACTIONAL);
+    const limitCheck = await BillingLimitService.checkLimit(params.workspaceId, EmailSourceType.TRANSACTIONAL);
 
     if (!limitCheck.allowed) {
       throw new HttpException(429, limitCheck.message || 'Billing limit exceeded for transactional emails');
@@ -90,7 +90,7 @@ export class EmailService {
 
     const email = await prisma.email.create({
       data: {
-        projectId: params.projectId,
+        workspaceId: params.workspaceId,
         contactId: params.contactId,
         subject: params.subject,
         body: params.body,
@@ -110,7 +110,7 @@ export class EmailService {
 
     // Increment usage counter in cache. A scheduled email counts in the month it was accepted,
     // the same month the billing limit was checked against.
-    await BillingLimitService.incrementUsage(params.projectId, EmailSourceType.TRANSACTIONAL);
+    await BillingLimitService.incrementUsage(params.workspaceId, EmailSourceType.TRANSACTIONAL);
 
     // Queue email for sending; a scheduled one waits in the queue until its time
     const delay = params.scheduledFor ? Math.max(0, params.scheduledFor.getTime() - Date.now()) : undefined;
@@ -120,11 +120,11 @@ export class EmailService {
   }
 
   /**
-   * One email of the project, as the email resource endpoints return it
+   * One email of the workspace, as the email resource endpoints return it
    */
-  public static async getEmail(projectId: string, emailId: string) {
+  public static async getEmail(workspaceId: string, emailId: string) {
     const email = await prisma.email.findFirst({
-      where: {id: emailId, projectId},
+      where: {id: emailId, workspaceId},
       select: {
         id: true,
         status: true,
@@ -148,45 +148,45 @@ export class EmailService {
    * Move a scheduled transactional email to a new time. Only an email still SCHEDULED can
    * move; the update decides, so it cannot race the email being sent.
    */
-  public static async reschedule(projectId: string, emailId: string, scheduledFor: Date) {
+  public static async reschedule(workspaceId: string, emailId: string, scheduledFor: Date) {
     const moved = await prisma.email.updateMany({
-      where: {id: emailId, projectId, status: EmailStatus.SCHEDULED, sourceType: EmailSourceType.TRANSACTIONAL},
+      where: {id: emailId, workspaceId, status: EmailStatus.SCHEDULED, sourceType: EmailSourceType.TRANSACTIONAL},
       data: {scheduledFor},
     });
 
     if (moved.count === 0) {
-      await this.assertScheduled(projectId, emailId);
+      await this.assertScheduled(workspaceId, emailId);
     }
 
     await QueueService.rescheduleEmail(emailId, Math.max(0, scheduledFor.getTime() - Date.now()));
     await ThrottleService.shift(emailId, scheduledFor);
 
-    return this.getEmail(projectId, emailId);
+    return this.getEmail(workspaceId, emailId);
   }
 
   /**
    * Cancel a scheduled transactional email. It is kept as CANCELLED, not billed, and the
    * notification it held under `delivery.throttle` may be sent again straight away.
    */
-  public static async cancelScheduled(projectId: string, emailId: string) {
+  public static async cancelScheduled(workspaceId: string, emailId: string) {
     const cancelled = await prisma.email.updateMany({
-      where: {id: emailId, projectId, status: EmailStatus.SCHEDULED, sourceType: EmailSourceType.TRANSACTIONAL},
+      where: {id: emailId, workspaceId, status: EmailStatus.SCHEDULED, sourceType: EmailSourceType.TRANSACTIONAL},
       data: {status: EmailStatus.CANCELLED},
     });
 
     if (cancelled.count === 0) {
-      await this.assertScheduled(projectId, emailId);
+      await this.assertScheduled(workspaceId, emailId);
     }
 
     await QueueService.removeEmailJob(emailId);
     await ThrottleService.releaseForEmail(emailId);
 
-    return this.getEmail(projectId, emailId);
+    return this.getEmail(workspaceId, emailId);
   }
 
   /** Explain why an email could not be rescheduled or cancelled: missing, or no longer scheduled */
-  private static async assertScheduled(projectId: string, emailId: string): Promise<never> {
-    const email = await this.getEmail(projectId, emailId);
+  private static async assertScheduled(workspaceId: string, emailId: string): Promise<never> {
+    const email = await this.getEmail(workspaceId, emailId);
 
     throw new ConflictError(
       `Only scheduled transactional emails can be changed; this one is ${email.status.toLowerCase()}`,
@@ -218,7 +218,7 @@ export class EmailService {
     }
 
     // Check billing limit before sending
-    const limitCheck = await BillingLimitService.checkLimit(params.projectId, sourceType);
+    const limitCheck = await BillingLimitService.checkLimit(params.workspaceId, sourceType);
 
     if (!limitCheck.allowed) {
       throw new HttpException(
@@ -234,7 +234,7 @@ export class EmailService {
 
     const email = await prisma.email.create({
       data: {
-        projectId: params.projectId,
+        workspaceId: params.workspaceId,
         contactId: params.contactId,
         subject: params.subject,
         body: params.body,
@@ -251,7 +251,7 @@ export class EmailService {
     });
 
     // Increment usage counter in cache
-    await BillingLimitService.incrementUsage(params.projectId, sourceType);
+    await BillingLimitService.incrementUsage(params.workspaceId, sourceType);
 
     // Queue email for sending
     await this.queueEmail(email.id, sourceType);
@@ -296,7 +296,7 @@ export class EmailService {
         // Return a placeholder email record that won't be sent
         return await prisma.email.create({
           data: {
-            projectId: params.projectId,
+            workspaceId: params.workspaceId,
             contactId: params.contactId,
             subject: params.subject,
             body: params.body,
@@ -317,7 +317,7 @@ export class EmailService {
     }
 
     // Check billing limit before sending
-    const limitCheck = await BillingLimitService.checkLimit(params.projectId, sourceType);
+    const limitCheck = await BillingLimitService.checkLimit(params.workspaceId, sourceType);
 
     if (!limitCheck.allowed) {
       throw new HttpException(
@@ -339,7 +339,7 @@ export class EmailService {
 
     const email = await prisma.email.create({
       data: {
-        projectId: params.projectId,
+        workspaceId: params.workspaceId,
         contactId: params.contactId,
         subject: params.subject,
         body: params.body,
@@ -357,7 +357,7 @@ export class EmailService {
     });
 
     // Increment usage counter in cache
-    await BillingLimitService.incrementUsage(params.projectId, sourceType);
+    await BillingLimitService.incrementUsage(params.workspaceId, sourceType);
 
     // Queue email for sending
     await this.queueEmail(email.id, sourceType);
@@ -386,7 +386,7 @@ export class EmailService {
   /**
    * Decide whether one email is tracked. The most specific setting wins: the `tracking`
    * field of the `POST /v1/send` call that created it, then its campaign's or template's
-   * own setting, then the project's tracking mode for its source type. Null at any level
+   * own setting, then the workspace's tracking mode for its source type. Null at any level
    * means "no opinion", so the decision falls through to the next.
    */
   public static resolveTracking(params: {
@@ -405,7 +405,7 @@ export class EmailService {
   }
 
   /**
-   * Determine if an email should be tracked based on project tracking mode and email source type
+   * Determine if an email should be tracked based on workspace tracking mode and email source type
    */
   public static shouldTrackEmail(trackingMode: TrackingMode, sourceType: EmailSourceType): boolean {
     switch (trackingMode) {
@@ -803,13 +803,13 @@ export class EmailService {
   public static compile({
     content,
     contact,
-    project,
+    workspace,
     includeUnsubscribe = true,
     sourceEmailId,
   }: {
     content: string;
     contact: Contact;
-    project: Project;
+    workspace: Workspace;
     includeUnsubscribe?: boolean;
     /**
      * Id of the email this footer is being rendered into, so an opt-out from the
@@ -823,7 +823,7 @@ export class EmailService {
 
     const unsubscribeHtml = includeUnsubscribe
       ? (() => {
-          // Get contact-level locale (overrides project language)
+          // Get contact-level locale (overrides workspace language)
           const contactLocale =
             contact.data &&
             typeof contact.data === 'object' &&
@@ -833,10 +833,10 @@ export class EmailService {
               ? contact.data.locale
               : null;
 
-          // Get translator for contact's locale or project's language
-          const translator = createTranslatorSync(contactLocale || project.language || 'en');
+          // Get translator for contact's locale or workspace's language
+          const translator = createTranslatorSync(contactLocale || workspace.language || 'en');
           const unsubscribeText = translator.t('email.footer.unsubscribeText', {
-            projectName: project.name,
+            workspaceName: workspace.name,
           });
           const updatePreferencesText = translator.t('email.footer.updatePreferences');
 

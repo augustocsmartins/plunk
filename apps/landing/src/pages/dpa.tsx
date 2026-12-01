@@ -283,7 +283,7 @@ export default function DataProcessingAgreement() {
                   <li>Access controls limiting personnel access to Personal Data</li>
                   <li>Automated bounce and complaint rate monitoring</li>
                   <li>Regular security updates and patching</li>
-                  <li>Data segregation by project (multi-tenancy with isolation)</li>
+                  <li>Data segregation by workspace (multi-tenancy with isolation)</li>
                 </ul>
 
                 <h3 className="mb-3 mt-6 text-xl font-semibold text-neutral-900">Data Residency</h3>

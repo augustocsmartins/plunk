@@ -28,7 +28,7 @@ export class Actions {
    *
    * Headers:
    * - Idempotency-Key: string (optional) - Refuses the request with 409 if this key
-   *   was already used by this project. See middleware/idempotency.ts.
+   *   was already used by this workspace. See middleware/idempotency.ts.
    *
    * Request body:
    * - event: string (required) - Event name
@@ -83,7 +83,7 @@ export class Actions {
     // Event tracking should subscribe new contacts by default (subscribed=true in ContactService)
     // but preserve existing subscription state for existing contacts
     const contact = await ContactService.upsert(
-      auth.projectId,
+      auth.workspaceId,
       email,
       data as Record<string, unknown> | undefined,
       subscribed,
@@ -92,7 +92,7 @@ export class Actions {
     // Track the event with ALL data (persistent + non-persistent)
     // Non-persistent data flows to workflows via execution context
     const eventRecord = await EventService.trackEvent(
-      auth.projectId,
+      auth.workspaceId,
       event,
       contact.id,
       undefined,
@@ -115,7 +115,7 @@ export class Actions {
    *
    * Headers:
    * - Idempotency-Key: string (optional) - Refuses the request with 409 if this key
-   *   was already used by this project. See middleware/idempotency.ts.
+   *   was already used by this workspace. See middleware/idempotency.ts.
    *
    * Request body:
    * - to: string | object | array (required) - Recipient email(s)
@@ -128,7 +128,7 @@ export class Actions {
    * - name: string (optional) - Sender name (alternative to from.name)
    * - from: string | object (optional) - Sender email or {name, email} object (must be from verified domain)
    * - reply: string (optional) - Reply-to email
-   * - tracking: boolean (optional) - Open/click tracking for this email, overriding the template's and the project's setting
+   * - tracking: boolean (optional) - Open/click tracking for this email, overriding the template's and the workspace's setting
    * - headers: object (optional) - Additional email headers
    * - data: object (optional) - Contact data and template variables
    *   - Simple values are saved to contact (persistent)
@@ -239,7 +239,7 @@ export class Actions {
       const templateRecord = await prisma.template.findUnique({
         where: {
           id: template,
-          projectId: auth.projectId, // Ensure template belongs to this project
+          workspaceId: auth.workspaceId, // Ensure template belongs to this workspace
         },
       });
 
@@ -276,7 +276,7 @@ export class Actions {
       );
     }
 
-    await DomainService.verifyEmailDomain(emailFrom, auth.projectId);
+    await DomainService.verifyEmailDomain(emailFrom, auth.workspaceId);
 
     const replyToEmail = emailReplyTo;
 
@@ -288,16 +288,16 @@ export class Actions {
       // A throttled recipient is a no-op: no contact write, no email, nothing billed. This is the
       // path a throttle exists for -- called on every action of a busy user -- so it is reads only.
       // A recipient who never got the notification has nothing held, so only an existing contact
-      // (or a project-wide claim) can be throttled here; `claim` below still decides races.
+      // (or a workspace-wide claim) can be throttled here; `claim` below still decides races.
       if (throttle) {
         const existing = await prisma.contact.findUnique({
-          where: {projectId_email: {projectId: auth.projectId, email: ContactService.normalizeEmail(recipient.email)}},
+          where: {workspaceId_email: {workspaceId: auth.workspaceId, email: ContactService.normalizeEmail(recipient.email)}},
           select: {id: true, email: true},
         });
 
         if (existing) {
           const held = await ThrottleService.heldUntil(
-            ThrottleService.identity(auth.projectId, templateId, throttle, existing.id),
+            ThrottleService.identity(auth.workspaceId, templateId, throttle, existing.id),
           );
 
           if (held.held) {
@@ -321,7 +321,7 @@ export class Actions {
       // Transactional emails should not subscribe contacts by default
       // New contacts default to unsubscribed unless explicitly opted in
       // Existing contacts preserve their subscription state unless explicitly changed
-      const contact = await ContactService.upsert(auth.projectId, recipient.email, recipientData, subscribed, false);
+      const contact = await ContactService.upsert(auth.workspaceId, recipient.email, recipientData, subscribed, false);
 
       // Get merged data including non-persistent fields for template rendering
       const mergedData = ContactService.getMergedData(contact, data as Record<string, unknown> | undefined);
@@ -361,7 +361,7 @@ export class Actions {
 
       if (throttle) {
         const claim = await ThrottleService.claim(
-          ThrottleService.identity(auth.projectId, templateId, throttle, contact.id),
+          ThrottleService.identity(auth.workspaceId, templateId, throttle, contact.id),
           throttle.windowSeconds,
           scheduledFor ?? new Date(),
         );
@@ -383,7 +383,7 @@ export class Actions {
 
       try {
         email = await EmailService.sendTransactionalEmail({
-          projectId: auth.projectId,
+          workspaceId: auth.workspaceId,
           contactId: contact.id,
           subject: renderedSubject,
           body: renderedBody,

@@ -13,26 +13,26 @@ import {ContactService} from '../ContactService.js';
  */
 describe('Bulk contact actions - select all matching', () => {
   const prisma = getPrismaClient();
-  let projectId: string;
-  let otherProjectId: string;
+  let workspaceId: string;
+  let otherWorkspaceId: string;
 
   beforeEach(async () => {
     ({
-      project: {id: projectId},
-    } = await factories.createUserWithProject());
+      workspace: {id: workspaceId},
+    } = await factories.createUserWithWorkspace());
     ({
-      project: {id: otherProjectId},
-    } = await factories.createUserWithProject());
+      workspace: {id: otherWorkspaceId},
+    } = await factories.createUserWithWorkspace());
 
-    await factories.createContact({projectId, email: 'active@example.com'});
-    const sleeping = await factories.createContact({projectId, email: 'sleeping@example.com'});
+    await factories.createContact({workspaceId, email: 'active@example.com'});
+    const sleeping = await factories.createContact({workspaceId, email: 'sleeping@example.com'});
     await ContactService.snooze(sleeping.id, '1_year');
-    const gone = await factories.createContact({projectId, email: 'left@example.com'});
+    const gone = await factories.createContact({workspaceId, email: 'left@example.com'});
     await ContactService.unsubscribe(gone.id);
 
-    // Same states in another project: none of these may ever be selected.
-    await factories.createContact({projectId: otherProjectId, email: 'active@example.com'});
-    await factories.createContact({projectId: otherProjectId, email: 'left@example.com', subscribed: false});
+    // Same states in another workspace: none of these may ever be selected.
+    await factories.createContact({workspaceId: otherWorkspaceId, email: 'active@example.com'});
+    await factories.createContact({workspaceId: otherWorkspaceId, email: 'left@example.com', subscribed: false});
   });
 
   const emailsFor = async (
@@ -40,7 +40,7 @@ describe('Bulk contact actions - select all matching', () => {
     excludeIds?: string[],
   ) => {
     const contacts = await prisma.contact.findMany({
-      where: ContactService.buildQueryWhere(projectId, {mode: 'query', filter, excludeIds}),
+      where: ContactService.buildQueryWhere(workspaceId, {mode: 'query', filter, excludeIds}),
       select: {email: true},
     });
     return contacts.map(c => c.email).sort();
@@ -67,7 +67,7 @@ describe('Bulk contact actions - select all matching', () => {
   });
 
   it('combines the search, the status and the unticked rows', async () => {
-    const sleeping = await prisma.contact.findFirstOrThrow({where: {projectId, email: 'sleeping@example.com'}});
+    const sleeping = await prisma.contact.findFirstOrThrow({where: {workspaceId, email: 'sleeping@example.com'}});
 
     expect(await emailsFor({search: 'LEFT', status: 'unsubscribed'})).toEqual(['left@example.com']);
     expect(await emailsFor({status: 'snoozed'}, [sleeping.id])).toEqual([]);

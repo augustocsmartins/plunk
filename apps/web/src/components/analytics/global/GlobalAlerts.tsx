@@ -14,8 +14,8 @@ const SEVERITY: Record<GlobalAnalyticsAlertSeverity, {icon: typeof Info; tone: s
 
 function describe(alert: GlobalAnalyticsAlert): string {
   switch (alert.kind) {
-    case 'project_disabled':
-      return t('Project is disabled and cannot send');
+    case 'workspace_disabled':
+      return t('Workspace is disabled and cannot send');
     case 'high_bounce_rate':
       return t('Bounce rate of {value}', {value: formatRate(alert.value)});
     case 'high_complaint_rate':
@@ -29,7 +29,7 @@ function describe(alert: GlobalAnalyticsAlert): string {
   }
 }
 
-/** Projects that need a look, most severe first. Each row opens that project's analytics. */
+/** Workspaces that need a look, most severe first. Each row opens that workspace's analytics. */
 export function GlobalAlerts({
   alerts,
   error,
@@ -39,7 +39,7 @@ export function GlobalAlerts({
   alerts: GlobalAnalyticsAlert[] | undefined;
   error: boolean;
   onRetry: () => void;
-  onOpen: (projectId: string) => void;
+  onOpen: (workspaceId: string) => void;
 }) {
   const critical = alerts?.filter(a => a.severity === 'critical').length ?? 0;
 
@@ -49,7 +49,7 @@ export function GlobalAlerts({
       description={
         alerts && alerts.length > 0
           ? `${alerts.length} ${alerts.length === 1 ? 'issue' : 'issues'}${critical > 0 ? `, ${critical} critical` : ''}`
-          : t('Delivery problems, disabled projects and unusual volume')
+          : t('Delivery problems, disabled workspaces and unusual volume')
       }
     >
       {error && !alerts ? (
@@ -57,21 +57,21 @@ export function GlobalAlerts({
       ) : !alerts ? (
         <RowsSkeleton rows={3} />
       ) : alerts.length === 0 ? (
-        <PanelEmpty>{t('Every project looks healthy for this period.')}</PanelEmpty>
+        <PanelEmpty>{t('Every workspace looks healthy for this period.')}</PanelEmpty>
       ) : (
         <ul className="max-h-[22rem] divide-y divide-neutral-100 overflow-y-auto border-t border-neutral-100">
           {alerts.map(alert => {
             const {icon: Icon, tone, label} = SEVERITY[alert.severity];
             return (
-              <li key={`${alert.projectId}:${alert.kind}`}>
+              <li key={`${alert.workspaceId}:${alert.kind}`}>
                 <button
                   type="button"
-                  onClick={() => onOpen(alert.projectId)}
+                  onClick={() => onOpen(alert.workspaceId)}
                   className="group flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-neutral-50 focus-visible:bg-neutral-50 focus-visible:outline-none"
                 >
                   <Icon className={cn('h-4 w-4 shrink-0', tone)} aria-label={label} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-neutral-900">{alert.projectName}</span>
+                    <span className="block truncate text-sm font-medium text-neutral-900">{alert.workspaceName}</span>
                     <span className="block truncate text-xs text-neutral-500">{describe(alert)}</span>
                   </span>
                   <ChevronRight

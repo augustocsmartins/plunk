@@ -17,14 +17,14 @@ vi.mock('../../services/SESService.js', () => ({
 
 const prisma = getPrismaClient();
 
-let projectId: string;
+let workspaceId: string;
 let from: string;
 
 /** Call POST /v1/send's handler the way Express would, resolving with its body or its error */
 function send(body: Record<string, unknown>): Promise<{emails: SendEmailResult[]}> {
   return new Promise((resolve, reject) => {
     const res = {
-      locals: {auth: {type: 'secret', projectId}},
+      locals: {auth: {type: 'secret', workspaceId}},
       status: () => res,
       json: (payload: {data: {emails: SendEmailResult[]}}) => resolve(payload.data),
     } as unknown as Response;
@@ -40,12 +40,12 @@ function sentWithTracking(): boolean | undefined {
   return (calls.at(-1)?.[0] as {tracking?: boolean} | undefined)?.tracking;
 }
 
-async function useProject(tracking: TrackingMode) {
-  const {project} = await factories.createUserWithProject({}, {tracking});
-  projectId = project.id;
+async function useWorkspace(tracking: TrackingMode) {
+  const {workspace} = await factories.createUserWithWorkspace({}, {tracking});
+  workspaceId = workspace.id;
 
-  const domain = `p${project.id.slice(0, 8)}.plunk.test`;
-  await factories.createDomain({projectId, domain});
+  const domain = `p${workspace.id.slice(0, 8)}.plunk.test`;
+  await factories.createDomain({workspaceId, domain});
   from = `hello@${domain}`;
 }
 
@@ -60,10 +60,10 @@ describe('Tracking overrides', () => {
   });
 
   describe('templates', () => {
-    it('sends without tracking when the template turns it off, on a tracked project', async () => {
-      await useProject(TrackingMode.ENABLED);
+    it('sends without tracking when the template turns it off, on a tracked workspace', async () => {
+      await useWorkspace(TrackingMode.ENABLED);
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         from,
         type: TemplateType.TRANSACTIONAL,
         tracking: false,
@@ -75,10 +75,10 @@ describe('Tracking overrides', () => {
       expect(sentWithTracking()).toBe(false);
     });
 
-    it('tracks when the template turns it on, on an untracked project', async () => {
-      await useProject(TrackingMode.DISABLED);
+    it('tracks when the template turns it on, on an untracked workspace', async () => {
+      await useWorkspace(TrackingMode.DISABLED);
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         from,
         type: TemplateType.TRANSACTIONAL,
         tracking: true,
@@ -90,9 +90,9 @@ describe('Tracking overrides', () => {
       expect(sentWithTracking()).toBe(true);
     });
 
-    it("follows the project's mode when the template has no setting", async () => {
-      await useProject(TrackingMode.MARKETING_ONLY);
-      const template = await factories.createTemplate({projectId, from, type: TemplateType.TRANSACTIONAL});
+    it("follows the workspace's mode when the template has no setting", async () => {
+      await useWorkspace(TrackingMode.MARKETING_ONLY);
+      const template = await factories.createTemplate({workspaceId, from, type: TemplateType.TRANSACTIONAL});
 
       const {emails} = await send({to: 'ana@acme.test', template: template.id});
       await processEmailJob(emails[0]!.email!);
@@ -102,11 +102,11 @@ describe('Tracking overrides', () => {
     });
 
     it('applies to workflow emails sent with the template', async () => {
-      await useProject(TrackingMode.ENABLED);
-      const template = await factories.createTemplate({projectId, from, tracking: false});
-      const contact = await factories.createContact({projectId});
+      await useWorkspace(TrackingMode.ENABLED);
+      const template = await factories.createTemplate({workspaceId, from, tracking: false});
+      const contact = await factories.createContact({workspaceId});
       const email = await factories.createEmail({
-        projectId,
+        workspaceId,
         contactId: contact.id,
         from,
         templateId: template.id,
@@ -121,7 +121,7 @@ describe('Tracking overrides', () => {
 
   describe('POST /v1/send', () => {
     it("stores the send's tracking field on the email", async () => {
-      await useProject(TrackingMode.ENABLED);
+      await useWorkspace(TrackingMode.ENABLED);
 
       const {emails} = await send({to: 'ana@acme.test', subject: 'Invoice', body: '<p>Hi</p>', from, tracking: false});
 
@@ -130,9 +130,9 @@ describe('Tracking overrides', () => {
     });
 
     it("beats the template's setting", async () => {
-      await useProject(TrackingMode.ENABLED);
+      await useWorkspace(TrackingMode.ENABLED);
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         from,
         type: TemplateType.TRANSACTIONAL,
         tracking: false,
@@ -144,8 +144,8 @@ describe('Tracking overrides', () => {
       expect(sentWithTracking()).toBe(true);
     });
 
-    it("beats the project's mode on an inline send", async () => {
-      await useProject(TrackingMode.ENABLED);
+    it("beats the workspace's mode on an inline send", async () => {
+      await useWorkspace(TrackingMode.ENABLED);
 
       const {emails} = await send({to: 'ana@acme.test', subject: 'Invoice', body: '<p>Hi</p>', from, tracking: false});
       await processEmailJob(emails[0]!.email!);
@@ -154,7 +154,7 @@ describe('Tracking overrides', () => {
     });
 
     it('leaves the email without an override when the field is omitted', async () => {
-      await useProject(TrackingMode.ENABLED);
+      await useWorkspace(TrackingMode.ENABLED);
 
       const {emails} = await send({to: 'ana@acme.test', subject: 'Invoice', body: '<p>Hi</p>', from});
 
@@ -165,29 +165,29 @@ describe('Tracking overrides', () => {
 
   describe('campaigns', () => {
     async function sendCampaignEmail(tracking: boolean | null) {
-      const campaign = await factories.createCampaign({projectId, from, status: CampaignStatus.SENDING, tracking});
-      const contact = await factories.createContact({projectId});
-      const email = await factories.createEmail({projectId, contactId: contact.id, from, campaignId: campaign.id});
+      const campaign = await factories.createCampaign({workspaceId, from, status: CampaignStatus.SENDING, tracking});
+      const contact = await factories.createContact({workspaceId});
+      const email = await factories.createEmail({workspaceId, contactId: contact.id, from, campaignId: campaign.id});
 
       await processEmailJob(email.id);
     }
 
     it('sends without tracking when the campaign turns it off', async () => {
-      await useProject(TrackingMode.ENABLED);
+      await useWorkspace(TrackingMode.ENABLED);
       await sendCampaignEmail(false);
 
       expect(sentWithTracking()).toBe(false);
     });
 
-    it('tracks when the campaign turns it on, on an untracked project', async () => {
-      await useProject(TrackingMode.DISABLED);
+    it('tracks when the campaign turns it on, on an untracked workspace', async () => {
+      await useWorkspace(TrackingMode.DISABLED);
       await sendCampaignEmail(true);
 
       expect(sentWithTracking()).toBe(true);
     });
 
-    it("follows the project's mode when the campaign has no setting", async () => {
-      await useProject(TrackingMode.DISABLED);
+    it("follows the workspace's mode when the campaign has no setting", async () => {
+      await useWorkspace(TrackingMode.DISABLED);
       await sendCampaignEmail(null);
 
       expect(sentWithTracking()).toBe(false);
@@ -203,7 +203,7 @@ describe('Tracking overrides', () => {
       expect(EmailService.resolveTracking({...base, campaignTracking: false})).toBe(false);
     });
 
-    it("falls back to the project's mode when nothing overrides it", () => {
+    it("falls back to the workspace's mode when nothing overrides it", () => {
       expect(EmailService.resolveTracking({...base, emailOverride: null, templateTracking: null})).toBe(true);
       expect(EmailService.resolveTracking({...base, trackingMode: TrackingMode.MARKETING_ONLY})).toBe(false);
       expect(

@@ -196,7 +196,9 @@ services:
       PLUNK_FROM_ADDRESS: ${PLUNK_FROM_ADDRESS:-}
 
       # Security
-      AUTO_PROJECT_DISABLE: ${AUTO_PROJECT_DISABLE:-false}
+      # One proxy (the bundled nginx) sits in front of the API; raise it for each extra proxy
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      AUTO_WORKSPACE_DISABLE: ${AUTO_WORKSPACE_DISABLE:-false}
 
       # Self-hosting user management (documented in .env.self-host.example
       # and read by apps/api/src/app/constants.ts at import time)
@@ -208,6 +210,19 @@ services:
       EVOLUTION_ADMIN_TOKEN: ${EVOLUTION_ADMIN_TOKEN:-}
       WHATSAPP_WEBHOOK_BASE_URL: ${WHATSAPP_WEBHOOK_BASE_URL:-}
       WHATSAPP_RATE_LIMIT_PER_MINUTE: ${WHATSAPP_RATE_LIMIT_PER_MINUTE:-20}
+
+      # Instagram (runtime configuration inherited by the API and worker)
+      INSTAGRAM_ENABLED: ${INSTAGRAM_ENABLED:-true}
+      INSTAGRAM_FACEBOOK_ENABLED: ${INSTAGRAM_FACEBOOK_ENABLED:-true}
+      INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      INSTAGRAM_FACEBOOK_CONFIG_ID: ${INSTAGRAM_FACEBOOK_CONFIG_ID:-}
+      INSTAGRAM_FACEBOOK_SCOPES: ${INSTAGRAM_FACEBOOK_SCOPES:-}
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: ${INSTAGRAM_WEBHOOK_VERIFY_TOKEN:-}
+      SOCIAL_TOKEN_ENCRYPTION_KEY: ${SOCIAL_TOKEN_ENCRYPTION_KEY:-}
+      INSTAGRAM_GRAPH_API_VERSION: ${INSTAGRAM_GRAPH_API_VERSION:-v25.0}
 
       # Explicit SES sending rate (avoid silent fallback to 14/sec when
       # ses:GetSendQuota is denied or transiently fails at worker startup)

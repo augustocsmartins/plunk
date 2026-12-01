@@ -4,12 +4,12 @@ import {TemplateService} from '../TemplateService';
 import {factories, getPrismaClient} from '../../../../../test/helpers';
 
 describe('TemplateService', () => {
-  let projectId: string;
+  let workspaceId: string;
   const prisma = getPrismaClient();
 
   beforeEach(async () => {
-    const {project} = await factories.createUserWithProject();
-    projectId = project.id;
+    const {workspace} = await factories.createUserWithWorkspace();
+    workspaceId = workspace.id;
   });
 
   // ========================================
@@ -17,7 +17,7 @@ describe('TemplateService', () => {
   // ========================================
   describe('create', () => {
     it('should create a template with all fields', async () => {
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Welcome Email',
         description: 'Sent to new users',
         subject: 'Welcome to {{company}}!',
@@ -36,11 +36,11 @@ describe('TemplateService', () => {
       expect(template.fromName).toBe('Company Team');
       expect(template.replyTo).toBe('support@example.com');
       expect(template.type).toBe(TemplateType.TRANSACTIONAL);
-      expect(template.projectId).toBe(projectId);
+      expect(template.workspaceId).toBe(workspaceId);
     });
 
     it('should create template with minimal required fields', async () => {
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Basic Template',
         subject: 'Test',
         body: 'Test body',
@@ -55,7 +55,7 @@ describe('TemplateService', () => {
     });
 
     it('should default to MARKETING type when not specified', async () => {
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Newsletter',
         subject: 'Monthly Update',
         body: 'Content',
@@ -69,27 +69,27 @@ describe('TemplateService', () => {
   describe('get', () => {
     it('should retrieve a template by ID', async () => {
       const created = await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Test Template',
       });
 
-      const retrieved = await TemplateService.get(projectId, created.id);
+      const retrieved = await TemplateService.get(workspaceId, created.id);
 
       expect(retrieved.id).toBe(created.id);
       expect(retrieved.name).toBe('Test Template');
     });
 
     it('should throw 404 when template not found', async () => {
-      await expect(TemplateService.get(projectId, 'non-existent-id')).rejects.toThrow('Template not found');
+      await expect(TemplateService.get(workspaceId, 'non-existent-id')).rejects.toThrow('Template not found');
     });
 
-    it('should throw 404 when template belongs to different project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
+    it('should throw 404 when template belongs to different workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
       const template = await factories.createTemplate({
-        projectId: otherProject.id,
+        workspaceId: otherWorkspace.id,
       });
 
-      await expect(TemplateService.get(projectId, template.id)).rejects.toThrow('Template not found');
+      await expect(TemplateService.get(workspaceId, template.id)).rejects.toThrow('Template not found');
     });
   });
 
@@ -98,33 +98,33 @@ describe('TemplateService', () => {
       // Create 25 templates
       for (let i = 0; i < 25; i++) {
         await factories.createTemplate({
-          projectId,
+          workspaceId,
           name: `Template ${i}`,
         });
       }
 
-      const page1 = await TemplateService.list(projectId, 1, 10);
+      const page1 = await TemplateService.list(workspaceId, 1, 10);
       expect(page1.data).toHaveLength(10);
       expect(page1.total).toBe(25);
       expect(page1.page).toBe(1);
       expect(page1.pageSize).toBe(10);
       expect(page1.totalPages).toBe(3);
 
-      const page2 = await TemplateService.list(projectId, 2, 10);
+      const page2 = await TemplateService.list(workspaceId, 2, 10);
       expect(page2.data).toHaveLength(10);
       expect(page2.page).toBe(2);
 
-      const page3 = await TemplateService.list(projectId, 3, 10);
+      const page3 = await TemplateService.list(workspaceId, 3, 10);
       expect(page3.data).toHaveLength(5);
       expect(page3.page).toBe(3);
     });
 
     it('should filter templates by search query (name)', async () => {
-      await factories.createTemplate({projectId, name: 'Welcome Email'});
-      await factories.createTemplate({projectId, name: 'Password Reset'});
-      await factories.createTemplate({projectId, name: 'Welcome Message'});
+      await factories.createTemplate({workspaceId, name: 'Welcome Email'});
+      await factories.createTemplate({workspaceId, name: 'Password Reset'});
+      await factories.createTemplate({workspaceId, name: 'Welcome Message'});
 
-      const result = await TemplateService.list(projectId, 1, 20, 'welcome');
+      const result = await TemplateService.list(workspaceId, 1, 20, 'welcome');
 
       expect(result.total).toBe(2);
       expect(result.data.every(t => t.name.toLowerCase().includes('welcome'))).toBe(true);
@@ -133,7 +133,7 @@ describe('TemplateService', () => {
     it('should filter templates by search query (description)', async () => {
       await prisma.template.create({
         data: {
-          projectId,
+          workspaceId,
           name: 'Template 1',
           description: 'For new users',
           subject: 'Subject',
@@ -143,7 +143,7 @@ describe('TemplateService', () => {
       });
       await prisma.template.create({
         data: {
-          projectId,
+          workspaceId,
           name: 'Template 2',
           description: 'For existing customers',
           subject: 'Subject',
@@ -153,7 +153,7 @@ describe('TemplateService', () => {
       });
       await prisma.template.create({
         data: {
-          projectId,
+          workspaceId,
           name: 'Template 3',
           description: 'For new subscribers',
           subject: 'Subject',
@@ -162,7 +162,7 @@ describe('TemplateService', () => {
         },
       });
 
-      const result = await TemplateService.list(projectId, 1, 20, 'new');
+      const result = await TemplateService.list(workspaceId, 1, 20, 'new');
 
       expect(result.total).toBe(2);
       expect(result.data.map(t => t.description)).toEqual(
@@ -172,88 +172,88 @@ describe('TemplateService', () => {
 
     it('should filter templates by search query (subject)', async () => {
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         subject: 'Welcome to our platform',
       });
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         subject: 'Reset your password',
       });
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         subject: 'Welcome back!',
       });
 
-      const result = await TemplateService.list(projectId, 1, 20, 'welcome');
+      const result = await TemplateService.list(workspaceId, 1, 20, 'welcome');
 
       expect(result.total).toBe(2);
     });
 
     it('should filter templates by type', async () => {
-      await factories.createTemplate({projectId, type: TemplateType.MARKETING});
-      await factories.createTemplate({projectId, type: TemplateType.MARKETING});
-      await factories.createTemplate({projectId, type: TemplateType.TRANSACTIONAL});
-      await factories.createTemplate({projectId, type: TemplateType.HEADLESS});
+      await factories.createTemplate({workspaceId, type: TemplateType.MARKETING});
+      await factories.createTemplate({workspaceId, type: TemplateType.MARKETING});
+      await factories.createTemplate({workspaceId, type: TemplateType.TRANSACTIONAL});
+      await factories.createTemplate({workspaceId, type: TemplateType.HEADLESS});
 
-      const marketingResult = await TemplateService.list(projectId, 1, 20, undefined, TemplateType.MARKETING);
+      const marketingResult = await TemplateService.list(workspaceId, 1, 20, undefined, TemplateType.MARKETING);
       expect(marketingResult.total).toBe(2);
       expect(marketingResult.data.every(t => t.type === TemplateType.MARKETING)).toBe(true);
 
-      const transactionalResult = await TemplateService.list(projectId, 1, 20, undefined, TemplateType.TRANSACTIONAL);
+      const transactionalResult = await TemplateService.list(workspaceId, 1, 20, undefined, TemplateType.TRANSACTIONAL);
       expect(transactionalResult.total).toBe(1);
       expect(transactionalResult.data[0].type).toBe(TemplateType.TRANSACTIONAL);
 
-      const headlessResult = await TemplateService.list(projectId, 1, 20, undefined, TemplateType.HEADLESS);
+      const headlessResult = await TemplateService.list(workspaceId, 1, 20, undefined, TemplateType.HEADLESS);
       expect(headlessResult.total).toBe(1);
       expect(headlessResult.data[0].type).toBe(TemplateType.HEADLESS);
     });
 
     it('should combine search and type filters', async () => {
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Welcome Email',
         type: TemplateType.MARKETING,
       });
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Welcome SMS',
         type: TemplateType.TRANSACTIONAL,
       });
       await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Newsletter',
         type: TemplateType.MARKETING,
       });
 
-      const result = await TemplateService.list(projectId, 1, 20, 'welcome', TemplateType.MARKETING);
+      const result = await TemplateService.list(workspaceId, 1, 20, 'welcome', TemplateType.MARKETING);
 
       expect(result.total).toBe(1);
       expect(result.data[0].name).toBe('Welcome Email');
     });
 
     it('should return templates ordered by creation date (newest first)', async () => {
-      const template1 = await factories.createTemplate({projectId, name: 'First'});
+      const template1 = await factories.createTemplate({workspaceId, name: 'First'});
       // Small delay to ensure different timestamps
       await new Promise(resolve => setTimeout(resolve, 10));
-      const template2 = await factories.createTemplate({projectId, name: 'Second'});
+      const template2 = await factories.createTemplate({workspaceId, name: 'Second'});
       await new Promise(resolve => setTimeout(resolve, 10));
-      const template3 = await factories.createTemplate({projectId, name: 'Third'});
+      const template3 = await factories.createTemplate({workspaceId, name: 'Third'});
 
-      const result = await TemplateService.list(projectId, 1, 20);
+      const result = await TemplateService.list(workspaceId, 1, 20);
 
       expect(result.data[0].id).toBe(template3.id); // Newest
       expect(result.data[1].id).toBe(template2.id);
       expect(result.data[2].id).toBe(template1.id); // Oldest
     });
 
-    it('should only return templates for the specified project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
+    it('should only return templates for the specified workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
 
-      await factories.createTemplate({projectId});
-      await factories.createTemplate({projectId});
-      await factories.createTemplate({projectId: otherProject.id});
+      await factories.createTemplate({workspaceId});
+      await factories.createTemplate({workspaceId});
+      await factories.createTemplate({workspaceId: otherWorkspace.id});
 
-      const result = await TemplateService.list(projectId);
+      const result = await TemplateService.list(workspaceId);
 
       expect(result.total).toBe(2);
     });
@@ -262,11 +262,11 @@ describe('TemplateService', () => {
   describe('update', () => {
     it('should update template name', async () => {
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Old Name',
       });
 
-      const updated = await TemplateService.update(projectId, template.id, {
+      const updated = await TemplateService.update(workspaceId, template.id, {
         name: 'New Name',
       });
 
@@ -274,9 +274,9 @@ describe('TemplateService', () => {
     });
 
     it('should update template body and subject', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
-      const updated = await TemplateService.update(projectId, template.id, {
+      const updated = await TemplateService.update(workspaceId, template.id, {
         subject: 'New Subject',
         body: '<p>New body content</p>',
       });
@@ -287,11 +287,11 @@ describe('TemplateService', () => {
 
     it('should update template type', async () => {
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: TemplateType.MARKETING,
       });
 
-      const updated = await TemplateService.update(projectId, template.id, {
+      const updated = await TemplateService.update(workspaceId, template.id, {
         type: TemplateType.TRANSACTIONAL,
       });
 
@@ -299,26 +299,26 @@ describe('TemplateService', () => {
     });
 
     it('should set the tracking override, leave it alone when omitted, and clear it with null', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
       expect(template.tracking).toBeNull();
 
-      const off = await TemplateService.update(projectId, template.id, {tracking: false});
+      const off = await TemplateService.update(workspaceId, template.id, {tracking: false});
       expect(off.tracking).toBe(false);
 
-      const renamed = await TemplateService.update(projectId, template.id, {name: 'Renamed'});
+      const renamed = await TemplateService.update(workspaceId, template.id, {name: 'Renamed'});
       expect(renamed.tracking).toBe(false);
 
-      const cleared = await TemplateService.update(projectId, template.id, {tracking: null});
+      const cleared = await TemplateService.update(workspaceId, template.id, {tracking: null});
       expect(cleared.tracking).toBeNull();
     });
 
     it('should update template type to HEADLESS', async () => {
       const template = await factories.createTemplate({
-        projectId,
+        workspaceId,
         type: TemplateType.MARKETING,
       });
 
-      const updated = await TemplateService.update(projectId, template.id, {
+      const updated = await TemplateService.update(workspaceId, template.id, {
         type: TemplateType.HEADLESS,
       });
 
@@ -326,9 +326,9 @@ describe('TemplateService', () => {
     });
 
     it('should update email fields (from, fromName, replyTo)', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
-      const updated = await TemplateService.update(projectId, template.id, {
+      const updated = await TemplateService.update(workspaceId, template.id, {
         from: 'new@example.com',
         fromName: 'New Name',
         replyTo: 'reply@example.com',
@@ -340,16 +340,16 @@ describe('TemplateService', () => {
     });
 
     it('should throw 404 when updating non-existent template', async () => {
-      await expect(TemplateService.update(projectId, 'non-existent-id', {name: 'New Name'})).rejects.toThrow(
+      await expect(TemplateService.update(workspaceId, 'non-existent-id', {name: 'New Name'})).rejects.toThrow(
         'Template not found',
       );
     });
 
-    it('should throw 404 when updating template from different project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const template = await factories.createTemplate({projectId: otherProject.id});
+    it('should throw 404 when updating template from different workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const template = await factories.createTemplate({workspaceId: otherWorkspace.id});
 
-      await expect(TemplateService.update(projectId, template.id, {name: 'New Name'})).rejects.toThrow(
+      await expect(TemplateService.update(workspaceId, template.id, {name: 'New Name'})).rejects.toThrow(
         'Template not found',
       );
     });
@@ -357,9 +357,9 @@ describe('TemplateService', () => {
 
   describe('delete', () => {
     it('should delete a template', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
-      await TemplateService.delete(projectId, template.id);
+      await TemplateService.delete(workspaceId, template.id);
 
       const deleted = await prisma.template.findUnique({
         where: {id: template.id},
@@ -369,24 +369,24 @@ describe('TemplateService', () => {
     });
 
     it('should throw 404 when deleting non-existent template', async () => {
-      await expect(TemplateService.delete(projectId, 'non-existent-id')).rejects.toThrow('Template not found');
+      await expect(TemplateService.delete(workspaceId, 'non-existent-id')).rejects.toThrow('Template not found');
     });
 
     it('should BLOCK deleting template used in workflow steps', async () => {
-      const template = await factories.createTemplate({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const template = await factories.createTemplate({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       await factories.createWorkflowStep({
         workflowId: workflow.id,
         templateId: template.id,
         type: 'SEND_EMAIL',
       });
 
-      await expect(TemplateService.delete(projectId, template.id)).rejects.toThrow(/currently used in workflow steps/i);
+      await expect(TemplateService.delete(workspaceId, template.id)).rejects.toThrow(/currently used in workflow steps/i);
     });
 
     it('should ALLOW deleting template that was used but no longer in workflows', async () => {
-      const template = await factories.createTemplate({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const template = await factories.createTemplate({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       const step = await factories.createWorkflowStep({
         workflowId: workflow.id,
         templateId: template.id,
@@ -400,7 +400,7 @@ describe('TemplateService', () => {
       });
 
       // Should now be deletable
-      await TemplateService.delete(projectId, template.id);
+      await TemplateService.delete(workspaceId, template.id);
 
       const deleted = await prisma.template.findUnique({
         where: {id: template.id},
@@ -411,24 +411,24 @@ describe('TemplateService', () => {
   });
 
   describe('bulkUpdate (delete)', () => {
-    it('should bulk-delete multiple templates in this project', async () => {
-      const a = await factories.createTemplate({projectId});
-      const b = await factories.createTemplate({projectId});
-      const c = await factories.createTemplate({projectId});
+    it('should bulk-delete multiple templates in this workspace', async () => {
+      const a = await factories.createTemplate({workspaceId});
+      const b = await factories.createTemplate({workspaceId});
+      const c = await factories.createTemplate({workspaceId});
 
-      const result = await TemplateService.bulkUpdate(projectId, {
+      const result = await TemplateService.bulkUpdate(workspaceId, {
         ids: [a.id, b.id, c.id],
         delete: true,
       });
 
       expect(result.deleted).toBe(3);
-      expect(await prisma.template.count({where: {projectId}})).toBe(0);
+      expect(await prisma.template.count({where: {workspaceId}})).toBe(0);
     });
 
     it('should dedup repeated ids so the deleted count is not inflated', async () => {
-      const a = await factories.createTemplate({projectId});
+      const a = await factories.createTemplate({workspaceId});
 
-      const result = await TemplateService.bulkUpdate(projectId, {
+      const result = await TemplateService.bulkUpdate(workspaceId, {
         ids: [a.id, a.id, a.id],
         delete: true,
       });
@@ -438,34 +438,34 @@ describe('TemplateService', () => {
     });
 
     it('should throw 404 when any id does not exist', async () => {
-      const a = await factories.createTemplate({projectId});
+      const a = await factories.createTemplate({workspaceId});
 
       await expect(
-        TemplateService.bulkUpdate(projectId, {ids: [a.id, 'non-existent-id'], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        TemplateService.bulkUpdate(workspaceId, {ids: [a.id, 'non-existent-id'], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
       // Nothing deleted — the whole operation rolled back.
       expect(await prisma.template.findUnique({where: {id: a.id}})).not.toBeNull();
     });
 
-    it('should throw 404 (and delete nothing) when an id belongs to another project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
-      const mine = await factories.createTemplate({projectId});
-      const foreign = await factories.createTemplate({projectId: otherProject.id});
+    it('should throw 404 (and delete nothing) when an id belongs to another workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
+      const mine = await factories.createTemplate({workspaceId});
+      const foreign = await factories.createTemplate({workspaceId: otherWorkspace.id});
 
       await expect(
-        TemplateService.bulkUpdate(projectId, {ids: [mine.id, foreign.id], delete: true}),
-      ).rejects.toThrow(/not found in this project/i);
+        TemplateService.bulkUpdate(workspaceId, {ids: [mine.id, foreign.id], delete: true}),
+      ).rejects.toThrow(/not found in this workspace/i);
 
-      // Both survive — atomic rollback, no cross-project leak.
+      // Both survive — atomic rollback, no cross-workspace leak.
       expect(await prisma.template.findUnique({where: {id: mine.id}})).not.toBeNull();
       expect(await prisma.template.findUnique({where: {id: foreign.id}})).not.toBeNull();
     });
 
     it('should throw 409 (and delete nothing) when any selected template is used in a workflow step', async () => {
-      const used = await factories.createTemplate({projectId});
-      const free = await factories.createTemplate({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const used = await factories.createTemplate({workspaceId});
+      const free = await factories.createTemplate({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
       await factories.createWorkflowStep({
         workflowId: workflow.id,
         templateId: used.id,
@@ -473,7 +473,7 @@ describe('TemplateService', () => {
       });
 
       await expect(
-        TemplateService.bulkUpdate(projectId, {ids: [used.id, free.id], delete: true}),
+        TemplateService.bulkUpdate(workspaceId, {ids: [used.id, free.id], delete: true}),
       ).rejects.toThrow(/currently used in workflow steps/i);
 
       // Partial delete must be impossible — the un-referenced template must survive too.
@@ -482,9 +482,9 @@ describe('TemplateService', () => {
     });
 
     it('should return {updated: 0} when delete flag is omitted (forward-compat no-op)', async () => {
-      const a = await factories.createTemplate({projectId});
+      const a = await factories.createTemplate({workspaceId});
 
-      const result = await TemplateService.bulkUpdate(projectId, {ids: [a.id]});
+      const result = await TemplateService.bulkUpdate(workspaceId, {ids: [a.id]});
 
       expect(result).toEqual({updated: 0});
       // No-op: the template is untouched.
@@ -495,7 +495,7 @@ describe('TemplateService', () => {
   describe('duplicate', () => {
     it('should duplicate a template with (Copy) suffix', async () => {
       const original = await factories.createTemplate({
-        projectId,
+        workspaceId,
         name: 'Original Template',
         description: 'Original description',
         subject: 'Original subject',
@@ -507,7 +507,7 @@ describe('TemplateService', () => {
         tracking: false,
       });
 
-      const duplicate = await TemplateService.duplicate(projectId, original.id);
+      const duplicate = await TemplateService.duplicate(workspaceId, original.id);
 
       expect(duplicate.id).not.toBe(original.id);
       expect(duplicate.name).toBe('Original Template (Copy)');
@@ -519,13 +519,13 @@ describe('TemplateService', () => {
       expect(duplicate.replyTo).toBe(original.replyTo);
       expect(duplicate.type).toBe(original.type);
       expect(duplicate.tracking).toBe(false);
-      expect(duplicate.projectId).toBe(projectId);
+      expect(duplicate.workspaceId).toBe(workspaceId);
     });
 
     it('should handle duplicating template with null optional fields', async () => {
       const original = await prisma.template.create({
         data: {
-          projectId,
+          workspaceId,
           name: 'Minimal Template',
           subject: 'Subject',
           body: 'Body',
@@ -536,7 +536,7 @@ describe('TemplateService', () => {
         },
       });
 
-      const duplicate = await TemplateService.duplicate(projectId, original.id);
+      const duplicate = await TemplateService.duplicate(workspaceId, original.id);
 
       expect(duplicate.name).toBe('Minimal Template (Copy)');
       expect(duplicate.description).toBeNull();
@@ -545,7 +545,7 @@ describe('TemplateService', () => {
     });
 
     it('should throw 404 when duplicating non-existent template', async () => {
-      await expect(TemplateService.duplicate(projectId, 'non-existent-id')).rejects.toThrow('Template not found');
+      await expect(TemplateService.duplicate(workspaceId, 'non-existent-id')).rejects.toThrow('Template not found');
     });
   });
 
@@ -554,8 +554,8 @@ describe('TemplateService', () => {
   // ========================================
   describe('getUsage', () => {
     it('should return usage statistics for template', async () => {
-      const template = await factories.createTemplate({projectId});
-      const workflow = await factories.createWorkflow({projectId});
+      const template = await factories.createTemplate({workspaceId});
+      const workflow = await factories.createWorkflow({workspaceId});
 
       // Create workflow steps using this template
       await factories.createWorkflowStep({
@@ -570,47 +570,47 @@ describe('TemplateService', () => {
       });
 
       // Create emails sent using this template
-      const contact = await factories.createContact({projectId});
-      await factories.createEmail(projectId, contact.id, {templateId: template.id});
-      await factories.createEmail(projectId, contact.id, {templateId: template.id});
-      await factories.createEmail(projectId, contact.id, {templateId: template.id});
+      const contact = await factories.createContact({workspaceId});
+      await factories.createEmail(workspaceId, contact.id, {templateId: template.id});
+      await factories.createEmail(workspaceId, contact.id, {templateId: template.id});
+      await factories.createEmail(workspaceId, contact.id, {templateId: template.id});
 
-      const usage = await TemplateService.getUsage(projectId, template.id);
+      const usage = await TemplateService.getUsage(workspaceId, template.id);
 
       expect(usage.workflowSteps).toBe(2);
       expect(usage.emailsSent).toBe(3);
     });
 
     it('should return zero usage for unused template', async () => {
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
-      const usage = await TemplateService.getUsage(projectId, template.id);
+      const usage = await TemplateService.getUsage(workspaceId, template.id);
 
       expect(usage.workflowSteps).toBe(0);
       expect(usage.emailsSent).toBe(0);
     });
 
-    it('should only count usage within the project', async () => {
-      const {project: otherProject} = await factories.createUserWithProject();
+    it('should only count usage within the workspace', async () => {
+      const {workspace: otherWorkspace} = await factories.createUserWithWorkspace();
 
-      const template = await factories.createTemplate({projectId});
+      const template = await factories.createTemplate({workspaceId});
 
-      // Create workflow steps in different project (shouldn't count)
-      const otherWorkflow = await factories.createWorkflow({projectId: otherProject.id});
+      // Create workflow steps in different workspace (shouldn't count)
+      const otherWorkflow = await factories.createWorkflow({workspaceId: otherWorkspace.id});
       await factories.createWorkflowStep({
         workflowId: otherWorkflow.id,
-        templateId: template.id, // Using same template ID (cross-project reference)
+        templateId: template.id, // Using same template ID (cross-workspace reference)
         type: 'SEND_EMAIL',
       });
 
-      const usage = await TemplateService.getUsage(projectId, template.id);
+      const usage = await TemplateService.getUsage(workspaceId, template.id);
 
-      // Should not count workflow step from other project
+      // Should not count workflow step from other workspace
       expect(usage.workflowSteps).toBe(0);
     });
 
     it('should throw 404 when getting usage for non-existent template', async () => {
-      await expect(TemplateService.getUsage(projectId, 'non-existent-id')).rejects.toThrow('Template not found');
+      await expect(TemplateService.getUsage(workspaceId, 'non-existent-id')).rejects.toThrow('Template not found');
     });
   });
 
@@ -629,7 +629,7 @@ describe('TemplateService', () => {
         </html>
       `;
 
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'HTML Template',
         subject: 'Welcome',
         body: html,
@@ -638,7 +638,7 @@ describe('TemplateService', () => {
 
       expect(template.body).toBe(html);
 
-      const retrieved = await TemplateService.get(projectId, template.id);
+      const retrieved = await TemplateService.get(workspaceId, template.id);
       expect(retrieved.body).toBe(html);
     });
 
@@ -646,7 +646,7 @@ describe('TemplateService', () => {
       const body = 'Hello {{firstName}} {{lastName}}, your code is {{verificationCode}}';
       const subject = 'Welcome {{firstName}} - {{company}}';
 
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Variables Test',
         subject,
         body,
@@ -658,7 +658,7 @@ describe('TemplateService', () => {
     });
 
     it('should handle templates with special characters', async () => {
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Special Chars: @#$%^&*()',
         subject: 'Émojis 🎉 & Spëcial Çhars',
         body: '<p>Price: $100 • Discount: 20%</p>',
@@ -673,7 +673,7 @@ describe('TemplateService', () => {
     it('should handle very long template content', async () => {
       const longBody = '<p>' + 'Lorem ipsum '.repeat(1000) + '</p>';
 
-      const template = await TemplateService.create(projectId, {
+      const template = await TemplateService.create(workspaceId, {
         name: 'Long Template',
         subject: 'Test',
         body: longBody,

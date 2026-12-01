@@ -18,6 +18,7 @@ interface ApiResponse {
   error?: {
     message?: string;
     code?: string;
+    details?: {reason?: string};
     [key: string]: unknown;
   };
 
@@ -29,18 +30,19 @@ export class network {
     method: 'GET' | 'PUT' | 'POST' | 'DELETE' | 'PATCH',
     path: string,
     body?: Schema extends TypedSchema ? ZodInfer<Schema> : never,
+    requestHeaders?: Record<string, string>,
   ): Promise<T> {
     const url = path.startsWith('http') ? path : API_URI + path;
 
-    // Get active project ID from localStorage
-    const activeProjectId = typeof window !== 'undefined' ? localStorage.getItem('activeProjectId') : null;
+    // Get active workspace ID from localStorage
+    const activeWorkspaceId = typeof window !== 'undefined' ? localStorage.getItem('activeWorkspaceId') : null;
 
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {...requestHeaders};
     if (body) {
       headers['Content-Type'] = 'application/json';
     }
-    if (activeProjectId) {
-      headers['X-Project-Id'] = activeProjectId;
+    if (activeWorkspaceId) {
+      headers['X-Workspace-Id'] = activeWorkspaceId;
     }
 
     const response = await fetch(url, {
@@ -69,7 +71,7 @@ export class network {
 
       // Extract error message from standardized error response or fall back to direct message property
       const errorMessage = res.error?.message ?? res.message ?? 'Something went wrong!';
-      throw new Error(t(errorMessage));
+      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason});
     }
 
     return res as T;
@@ -82,13 +84,13 @@ export class network {
   public static async upload<T>(method: 'POST' | 'PUT' | 'PATCH', path: string, formData: FormData): Promise<T> {
     const url = path.startsWith('http') ? path : API_URI + path;
 
-    // Get active project ID from localStorage
-    const activeProjectId = typeof window !== 'undefined' ? localStorage.getItem('activeProjectId') : null;
+    // Get active workspace ID from localStorage
+    const activeWorkspaceId = typeof window !== 'undefined' ? localStorage.getItem('activeWorkspaceId') : null;
 
     const headers: Record<string, string> = {};
     // DO NOT set Content-Type - browser will set it automatically with boundary
-    if (activeProjectId) {
-      headers['X-Project-Id'] = activeProjectId;
+    if (activeWorkspaceId) {
+      headers['X-Workspace-Id'] = activeWorkspaceId;
     }
 
     const response = await fetch(url, {
@@ -112,7 +114,7 @@ export class network {
 
       // Extract error message from standardized error response or fall back to direct message property
       const errorMessage = res.error?.message ?? res.message ?? 'Something went wrong!';
-      throw new Error(t(errorMessage));
+      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason});
     }
 
     return res as T;
