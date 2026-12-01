@@ -1,5 +1,7 @@
 import {isIP} from 'node:net';
 
+import {publicUrlFor} from '../S3Service.js';
+
 /** Raised when a media URL cannot be fetched by Meta (or any network) from the public internet. */
 export class MediaNotPublicError extends Error {
   readonly code = 'media_not_public';
@@ -53,4 +55,14 @@ export function assertPublicMediaUrls(urls: string[]): void {
   for (const url of urls) {
     if (!isPublicMediaUrl(url)) throw new MediaNotPublicError(url);
   }
+}
+
+/**
+ * The hook for scheduling and publishing: checks the public URL of each stored file (`S3_PUBLIC_URL` + path) and
+ * throws `media_not_public` when a network could not fetch it. Blocks B1 (when a post becomes `scheduled`, after its
+ * media rows are synced and before the status is saved) and B4 (before the Instagram container is created, again,
+ * because `S3_PUBLIC_URL` can change after scheduling) call this with the post's media rows.
+ */
+export function assertStoredMediaPublic(rows: ReadonlyArray<{path: string}>): void {
+  assertPublicMediaUrls(rows.map(row => publicUrlFor(row.path)));
 }

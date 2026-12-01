@@ -5,6 +5,7 @@ import {
   RATE_LIMIT_CONTACTS_BURST,
   RATE_LIMIT_CONTACTS_PER_SECOND,
   RATE_LIMIT_ENABLED,
+  RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE,
   RATE_LIMIT_SEND_BURST,
   RATE_LIMIT_SEND_PER_SECOND,
   RATE_LIMIT_TRACK_BURST,
@@ -29,6 +30,11 @@ export interface RateLimitBucket {
    * then the stream idles), so this is deliberately larger than the sustained rate.
    */
   burst: number;
+  /**
+   * Resolves the workspace to charge when the route authenticates by session (JWT) and therefore has no
+   * `res.locals.auth.workspaceId`; defaults to that value.
+   */
+  workspaceOf?: (req: Request, res: Response) => string | undefined;
 }
 
 /**
@@ -110,7 +116,8 @@ export const rateLimit = (bucket: RateLimitBucket) => {
       return next();
     }
 
-    const workspaceId = (res.locals.auth as {workspaceId?: string} | undefined)?.workspaceId;
+    const workspaceId =
+      bucket.workspaceOf?.(req, res) ?? (res.locals.auth as {workspaceId?: string} | undefined)?.workspaceId;
 
     if (!workspaceId) {
       return next();
@@ -180,4 +187,16 @@ export const contactWriteRateLimit = rateLimit({
   name: 'contacts:write',
   refillPerSecond: RATE_LIMIT_CONTACTS_PER_SECOND,
   burst: RATE_LIMIT_CONTACTS_BURST,
+});
+
+/**
+ * Presigned upload requests, charged to the workspace in the path (the route is session-authenticated). The
+ * budget is per minute like TryPost's `signed-uploads` limiter: the sustained rate is a sixtieth of it per
+ * second and the whole minute can be spent at once.
+ */
+export const mediaUploadRateLimit = rateLimit({
+  name: 'media:uploads',
+  refillPerSecond: RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE / 60,
+  burst: RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE,
+  workspaceOf: req => (typeof req.params.workspaceId === 'string' ? req.params.workspaceId : undefined),
 });

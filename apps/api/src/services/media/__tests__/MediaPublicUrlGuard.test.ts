@@ -1,6 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 
-import {assertPublicMediaUrls, isPublicMediaUrl, MediaNotPublicError} from '../MediaPublicUrlGuard';
+const bucket = vi.hoisted(() => ({base: 'https://midia.example.com'}));
+vi.mock('../../S3Service.js', () => ({publicUrlFor: (key: string) => `${bucket.base}/${key}`}));
+
+import {assertPublicMediaUrls, assertStoredMediaPublic, isPublicMediaUrl, MediaNotPublicError} from '../MediaPublicUrlGuard';
 
 // Meta fetches the media itself, so a URL it cannot reach must stop a post at scheduling time (plan §2, `media_not_public`).
 describe('MediaPublicUrlGuard', () => {
@@ -44,5 +47,21 @@ describe('MediaPublicUrlGuard', () => {
       expect((error as MediaNotPublicError).code).toBe('media_not_public');
       expect((error as MediaNotPublicError).url).toBe('http://minio:9000/b.jpg');
     }
+  });
+
+  it('checks stored files through their public URL, for scheduling (B1) and publishing (B4)', () => {
+    const rows = [{path: 'w/uploads/a.jpg'}, {path: 'w/uploads/b.mp4'}];
+    expect(() => assertStoredMediaPublic(rows)).not.toThrow();
+    bucket.base = 'http://minio:9000/plunk';
+    try {
+      assertStoredMediaPublic(rows);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(MediaNotPublicError);
+      expect((error as MediaNotPublicError).url).toBe('http://minio:9000/plunk/w/uploads/a.jpg');
+    } finally {
+      bucket.base = 'https://midia.example.com';
+    }
+    expect(() => assertStoredMediaPublic([])).not.toThrow();
   });
 });

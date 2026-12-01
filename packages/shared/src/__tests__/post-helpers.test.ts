@@ -13,6 +13,7 @@ import {
   isNumber,
   isString,
   keepFirstHashtags,
+  plainText,
   transform,
 } from '../post-helpers.js';
 
@@ -107,5 +108,25 @@ describe('helpers agree with laravel on the TryPost corpus', () => {
     expect([[5, 1, 10], [-3, 1, 10], [42, 1, 10], [1, 1, 10], [10, 1, 10], [2.5, 0, 1]].map(([v, a, b]) => clamp(v!, a!, b!))).toEqual([
       5, 1, 10, 1, 10, 1,
     ]);
+  });
+});
+
+// Ported from TryPost: tests/Unit/PlainTextParityTest.php. The corpus is the one in tests/fixtures/plain-text-corpus.json;
+// expected values follow `ContentSanitizer::plainText()` (strip_tags + html_entity_decode, ENT_QUOTES | ENT_HTML5).
+describe('plainText', () => {
+  it.each([
+    ['<b>Launch</b> &amp; links', 'Launch & links'],
+    ['<p>Launch</p><ul><li>First<br>Second</li><li>Third</li></ul>', 'Launch\n- First\nSecond\n- Third'],
+    ['First<br class="legacy">Second', 'FirstSecond'],
+    ['<p>a<p>b', 'ab'],
+    ['<div>One</div><h2>Two</h2><blockquote>Three</blockquote>', 'One\nTwo\nThree'],
+    ['I <3 TryPost and price < 10 > 5', 'I <3 TryPost and price < 10 > 5'],
+    ['&amp;lt; &lt;b&gt; &AMP;', '&lt; <b> &'],
+    ['A &copy; &copycat; &notit;', 'A © &copycat; &notit;'],
+    ['&#x1F389; &#65; &#X41; &#9; &#12; &#13; &#0; &#127; &#128;', '\u{1F389} A A \t \f &#13; &#0; &#127; &#128;'],
+    ['&#xD800; &#xFDD0; &#xFFFE; &#x1FFFF; &#x10FFFF; &#x110000;', '&#xD800; &#xFDD0; &#xFFFE; &#x1FFFF; &#x10FFFF; &#x110000;'],
+    ['  \n\n\n\nx\n\n\n\ny  ', 'x\n\ny'],
+  ])('reads %j the way the server sends it', (input, expected) => {
+    expect(plainText(input)).toBe(expected);
   });
 });

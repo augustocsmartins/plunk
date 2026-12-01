@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutBucketCorsCommand,
   PutBucketPolicyCommand,
   PutObjectCommand,
@@ -11,6 +12,7 @@ import {
 } from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import crypto from 'crypto';
+import type {Readable} from 'node:stream';
 import signale from 'signale';
 
 import {
@@ -282,4 +284,44 @@ export async function readObjectHead(key: string, bytes = 32): Promise<Buffer> {
 export async function deleteObject(key: string): Promise<void> {
   if (!s3Client) throw new Error('S3 is not enabled');
   await s3Client.send(new DeleteObjectCommand({Bucket: S3_BUCKET, Key: key}));
+}
+
+/** Every object key under a prefix, page by page (one listing request per 1000 keys, never one per file). */
+export async function* listObjectKeys(prefix: string): AsyncGenerator<string> {
+  if (!s3Client) throw new Error('S3 is not enabled');
+  let token: string | undefined;
+  do {
+    const page = await s3Client.send(new ListObjectsV2Command({Bucket: S3_BUCKET, Prefix: prefix, ContinuationToken: token}));
+    for (const object of page.Contents ?? []) if (object.Key) yield object.Key;
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+}
+
+/**
+ * Keys of the files `Media` rows own (`<prefix><workspaceId>/uploads/<uuid>.<ext>`); the email image uploads that
+ * share the bucket are not media and are never listed.
+ */
+export async function* listMediaObjectKeys(): AsyncGenerator<string> {
+  const mediaKey = new RegExp(`^${KEY_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^/]+/uploads/[^/]+$`);
+  for await (const key of listObjectKeys(KEY_PREFIX)) if (mediaKey.test(key)) yield key;
+}
+
+export interface StoredObjectBody {
+  body: Readable;
+  contentType: string | null;
+  size: number;
+}
+
+/** The stored object as a stream (served from the app's own origin for the media editor), or null when it does not exist. */
+export async function readObject(key: string): Promise<StoredObjectBody | null> {
+  if (!s3Client) throw new Error('S3 is not enabled');
+  try {
+    const response = await s3Client.send(new GetObjectCommand({Bucket: S3_BUCKET, Key: key}));
+    if (!response.Body) return null;
+    return {body: response.Body as Readable, contentType: response.ContentType ?? null, size: Number(response.ContentLength ?? 0)};
+  } catch (error: unknown) {
+    const status = (error as {$metadata?: {httpStatusCode?: number}} | null)?.$metadata?.httpStatusCode;
+    if (status === 404 || (error as {name?: string} | null)?.name === 'NoSuchKey') return null;
+    throw error;
+  }
 }

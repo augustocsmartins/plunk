@@ -119,3 +119,5 @@ Início: 28/11/2026 23:25
 - 01/12 00:58 sem resposta sobre as 4 diferenças; ciclo: Sonnet escreve o plano da etapa 4 (paridade com TryPost, testes do TryPost como roteiro).
 - 01/12 09:00 decisão: R2 no lugar do S3; processamento de mídia via Cloudflare Images/Media Transformations (+ Worker para fundo do Story). Registrado no plano da etapa 4 (§11).
 - 01/12 09:09 decisões da etapa 4 fechadas (D1 agora; D7 WaveSpeed; resto como recomendado). Registradas no plano §11.
+- 01/12 09:35 bloco A da etapa 4 (A1-A3) feito: 175/3705, tsc 0, migrate 0. Falta A4 (biblioteca de mídia), limite de taxa no upload, guarda de URL pública no agendamento. Desvio a revisar: Media com cascade (TryPost usa restrict).
+- 01/12 10:10 ciclo: Sonnet termina o bloco A (A4, limite de taxa, guarda de URL, Media restrict).

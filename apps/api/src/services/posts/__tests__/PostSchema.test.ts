@@ -75,7 +75,7 @@ describe('Publishing schema', () => {
     await expect(prisma.mediaSourceConnection.create({data: connection})).rejects.toMatchObject({code: 'P2002'});
   });
 
-  it('removes a post with its media and label links, and keeps the post when its channel is removed', async () => {
+  it('removes a post with its label links once its media is gone, and keeps the post when its channel is removed', async () => {
     const {workspace} = await factories.createUserWithWorkspace();
     const account = await prisma.socialAccount.create({data: {workspaceId: workspace.id, platform: 'INSTAGRAM', platformUserId: '1'}});
     const post = await prisma.post.create({data: {workspaceId: workspace.id, socialAccountId: account.id}});
@@ -86,6 +86,9 @@ describe('Publishing schema', () => {
     await prisma.socialAccount.delete({where: {id: account.id}});
     expect((await prisma.post.findUniqueOrThrow({where: {id: post.id}})).socialAccountId).toBeNull();
 
+    // Media restricts its post (TryPost): the rows go first (DeleteMedia), then the post.
+    await expect(prisma.post.delete({where: {id: post.id}})).rejects.toMatchObject({code: 'P2003'});
+    await prisma.media.deleteMany({where: {postId: post.id}});
     await prisma.post.delete({where: {id: post.id}});
     expect(await prisma.media.count({where: {postId: post.id}})).toBe(0);
     expect(await prisma.postLabel.count({where: {postId: post.id}})).toBe(0);

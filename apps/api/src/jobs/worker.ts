@@ -16,6 +16,8 @@ import {
   createSocialWebhookQueue,
   syncSocialSchedulers,
 } from '../services/social/SocialQueues.js';
+import {createMediaQueue} from '../services/media/MediaFileQueue.js';
+import {createMediaWorker, syncMediaScheduler} from './media-processor.js';
 import {createApiRequestCleanupWorker} from './api-request-cleanup-processor.js';
 import {buildBackgroundIndexes} from './background-index-builder.js';
 import {createIdempotencyKeyCleanupWorker} from './idempotency-key-cleanup-processor.js';
@@ -148,6 +150,12 @@ async function startWorkers() {
     const whatsappWorker = createWhatsAppWorker();
     workers.push({name: 'whatsapp', worker: whatsappWorker});
     signale.success('[WORKER] WhatsApp worker started');
+
+    // Media: file deletion after commit and the hourly prune of abandoned uploads
+    workers.push({name: 'media', worker: createMediaWorker()});
+    const mediaQueue = createMediaQueue();
+    queues.push(mediaQueue);
+    await syncMediaScheduler(mediaQueue);
 
     // Social channels: webhook fan-out, token maintenance and their fixed-id schedulers
     const socialWebhookWorker = createSocialWebhookWorker();

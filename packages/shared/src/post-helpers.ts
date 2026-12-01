@@ -81,3 +81,64 @@ export function firstUrl(text: string): string | null {
   const match = URL_PATTERN.exec(text);
   return match ? trimTrailingUrlPunctuation(match[0]) : null;
 }
+
+/** A `<` that opens no tag is text the person typed (`ContentSanitizer::escapeTypedBrackets()`). */
+const TYPED_BRACKET = /<(?!\/?[a-z][^<>]*>)/gi;
+
+/** Older rich-editor markup as lines, in `ContentSanitizer::blocksToLines()` order. */
+const BLOCK_MARKUP: ReadonlyArray<readonly [RegExp, string]> = [
+  [/<p\b[^>]*>/gi, ''],
+  [/<li\b[^>]*>/gi, '- '],
+  [/<br\s*\/?>|<\/(?:p|li|div|h[1-6]|blockquote)>/gi, '\n'],
+];
+
+/** Any tag left once typed brackets are escaped (`strip_tags()`). */
+const TAG = /<[^>]*>/g;
+
+/** `&#x41;`, `&#65;` or `&name;`: the references `html_entity_decode()` reads. */
+const HTML_REFERENCE = /&(?:#x([0-9a-f]+)|#([0-9]+)|([a-z][a-z0-9]*));/gi;
+
+/**
+ * Code points PHP's HTML5 decoder writes out (`unicode_cp_is_allowed()`, plus U+000D, which it never decodes);
+ * any other numeric reference stays as written.
+ */
+const DECODABLE_CODE_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0x09, 0x0a],
+  [0x0c, 0x0c],
+  [0x20, 0x7e],
+  [0xa0, 0xd7ff],
+  [0xe000, 0xfdcf],
+  [0xfdf0, 0x10ffff],
+];
+
+/** The last two code points of every plane are noncharacters. */
+const isDecodable = (codePoint: number): boolean =>
+  codePoint % 0x10000 < 0xfffe && DECODABLE_CODE_POINTS.some(([first, last]) => codePoint >= first && codePoint <= last);
+
+/**
+ * Named references decoded (case-sensitive, like the HTML5 table). PHP knows the whole table; this is the
+ * subset a caption carries, and any other name stays as written.
+ */
+const NAMED_REFERENCES: Readonly<Record<string, string>> = {
+  amp: '&', AMP: '&', lt: '<', LT: '<', gt: '>', GT: '>', quot: '"', QUOT: '"', apos: "'",
+  nbsp: ' ', copy: '©', COPY: '©', reg: '®', REG: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', bull: '•', middot: '·', euro: '€',
+  pound: '£', yen: '¥', cent: '¢', deg: '°', plusmn: '±', times: '×', divide: '÷', iexcl: '¡', iquest: '¿',
+  sect: '§', para: '¶', hearts: '♥', larr: '←', rarr: '→', uarr: '↑', darr: '↓',
+};
+
+const decodeReference = (reference: string, hex?: string, decimal?: string, name?: string): string => {
+  if (name !== undefined) return NAMED_REFERENCES[name] ?? reference;
+  const codePoint = hex !== undefined ? parseInt(hex, 16) : parseInt(decimal ?? '', 10);
+  return Number.isFinite(codePoint) && isDecodable(codePoint) ? String.fromCodePoint(codePoint) : reference;
+};
+
+/**
+ * The text a network receives for plain-text content, as the reader counts it: TryPost's
+ * `ContentSanitizer::plainText()` step by step, then `displayText()`. Decoding is by the server's rules (PHP
+ * `html_entity_decode`), without a DOM, so the API and the browser agree.
+ */
+export const plainText = (text: string): string => {
+  const lines = BLOCK_MARKUP.reduce((html, [markup, line]) => html.replace(markup, line), text.replace(TYPED_BRACKET, '&lt;'));
+  return displayText(lines.replace(TAG, '').replace(HTML_REFERENCE, (reference, hex, decimal, name) => decodeReference(reference, hex, decimal, name)));
+};

@@ -91,6 +91,7 @@ Rate limiting is **off by default** — upgrading Plunk will never start refusin
 | `RATE_LIMIT_SEND_BURST`         | No       | Burst ceiling for `POST /v1/send`.                                                                      | `50`    |
 | `RATE_LIMIT_CONTACTS_PER_SECOND`| No       | Sustained requests per second across contact writes (`POST`, `PATCH`, `DELETE` on `/contacts`).         | `50`    |
 | `RATE_LIMIT_CONTACTS_BURST`     | No       | Burst ceiling shared by those contact writes.                                                           | `100`   |
+| `RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE` | No | Requests per minute, per workspace, for presigned media upload URLs (`POST /workspaces/:id/media/uploads`). | `60`    |
 
 Contact writes share one budget because a sync integration drives create, update and delete from the same upstream change feed — separate budgets would let a single runaway sync spend three times the intended allowance.
 

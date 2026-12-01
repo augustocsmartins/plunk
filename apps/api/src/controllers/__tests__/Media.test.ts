@@ -1,6 +1,7 @@
 import {Server} from '@overnightjs/core';
 import cookieParser from 'cookie-parser';
 import {json, type NextFunction, type Request, type Response} from 'express';
+import {Readable} from 'node:stream';
 import request from 'supertest';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -25,6 +26,10 @@ vi.mock('../../services/S3Service.js', () => ({
   headObject: async (key: string) => storage.objects.get(key) ?? null,
   readObjectHead: async (key: string) => storage.objects.get(key)?.head ?? Buffer.alloc(0),
   deleteObject: async (key: string) => void storage.deleted.push(key),
+  readObject: async (key: string) => {
+    const stored = storage.objects.get(key);
+    return stored ? {body: Readable.from([stored.head]), contentType: stored.contentType, size: stored.head.length} : null;
+  },
 }));
 
 const {Media} = await import('../Media.js');
@@ -194,4 +199,79 @@ describe('direct media upload', () => {
     expect((await complete(b.workspace.id, b.cookie, token)).status).toBe(404);
     expect((await complete(a.workspace.id, b.cookie, token)).status).toBe(404);
   });
+});
+
+// Ported from TryPost: tests/Feature/Media/MediaFileTest.php (the media file is served from the app for the media editor).
+describe('media file', () => {
+  const file = (workspaceId: string, mediaId: string, cookie?: string) => {
+    const req = request(app).get(`/workspaces/${workspaceId}/media/${mediaId}/file`);
+    return cookie ? req.set('Cookie', cookie) : req;
+  };
+  const media = (workspaceId: string, path: string, extra: Record<string, unknown> = {}) =>
+    prisma.media.create({data: {workspaceId, type: 'image', path, originalFilename: 'p.png', mimeType: 'image/png', size: BigInt(9), ...extra}});
+
+  beforeEach(() => storage.objects.clear());
+
+  it('is served from the app for the media editor', async () => {
+    const {workspace, cookie} = await setup();
+    const row = await media(workspace.id, 'plunk/w/photo.png');
+    storage.objects.set(row.path, {size: 9, contentType: 'image/png', head: Buffer.from('png-bytes')});
+    const res = await file(workspace.id, row.id, cookie).buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', c => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('image/png');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect((res.body as Buffer).toString()).toBe('png-bytes');
+  });
+
+  it('is not found for a row of another workspace', async () => {
+    const {cookie, workspace} = await setup();
+    const other = await setup();
+    const row = await media(other.workspace.id, 'plunk/o/other.png');
+    storage.objects.set(row.path, {size: 9, contentType: 'image/png', head: Buffer.from('png-bytes')});
+    expect((await file(workspace.id, row.id, cookie)).status).toBe(404);
+    expect((await file(other.workspace.id, row.id, cookie)).status).toBe(404);
+  });
+
+  it('cannot be read by a guest', async () => {
+    const {workspace} = await setup();
+    const row = await media(workspace.id, 'plunk/w/photo.png');
+    storage.objects.set(row.path, {size: 9, contentType: 'image/png', head: Buffer.from('png-bytes')});
+    expect((await file(workspace.id, row.id)).status).toBeGreaterThanOrEqual(401);
+  });
+
+  it('is served too when the file is already owned by a post', async () => {
+    const {workspace, cookie} = await setup();
+    const post = await prisma.post.create({data: {workspaceId: workspace.id}});
+    const row = await media(workspace.id, 'plunk/w/post.png', {postId: post.id});
+    storage.objects.set(row.path, {size: 9, contentType: 'image/png', head: Buffer.from('png-bytes')});
+    expect((await file(workspace.id, row.id, cookie)).status).toBe(200);
+  });
+
+  it('is not found when the file is gone, or the row is not an image', async () => {
+    const {workspace, cookie} = await setup();
+    const gone = await media(workspace.id, 'plunk/w/missing.png');
+    const video = await media(workspace.id, 'plunk/w/v.mp4', {type: 'video', mimeType: 'video/mp4'});
+    storage.objects.set(video.path, {size: 1, contentType: 'video/mp4', head: MP4});
+    expect((await file(workspace.id, gone.id, cookie)).status).toBe(404);
+    expect((await file(workspace.id, video.id, cookie)).status).toBe(404);
+  });
+});
+
+describe('upload request rate limit', () => {
+  it('refuses the 61st request of a minute for the workspace, and an outsider never spends its budget', async () => {
+    storage.enabled = true;
+    const {workspace, cookie} = await setup();
+    const outsider = await setup();
+    for (let i = 0; i < 70; i++) {
+      expect((await ask(workspace.id, outsider.cookie, {})).status).toBe(404);
+    }
+    for (let i = 0; i < 60; i++) expect((await ask(workspace.id, cookie, {})).status).toBe(400);
+    const refused = await ask(workspace.id, cookie, {filename: 'a.png', contentType: 'image/png', size: 10});
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+  }, 60_000);
 });
