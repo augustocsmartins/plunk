@@ -9,6 +9,7 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  CalendarClock,
   ChevronDown,
   FileText,
   Globe,
@@ -16,6 +17,7 @@ import {
   Inbox,
   Layers,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   Megaphone,
   Menu,
@@ -30,6 +32,7 @@ import Link from 'next/link';
 import {useRouter} from 'next/router';
 import {useMemo, useState} from 'react';
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -38,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from '@plunk/ui';
 import {t} from '../lib/i18n';
+import {usePublishView} from '../lib/publishView';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -48,12 +52,17 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{className?: string}>;
   requiresInstagram?: boolean;
+  /** The pathname prefix that marks the item active when it is not the href's own (Publish opens the remembered view). */
+  activePrefix?: string;
 }
 
 interface NavSection {
   title?: string;
   items: NavItem[];
 }
+
+/** Stands for the remembered Publish view (list, calendar or board); the layout swaps it for the real address. */
+export const PUBLISH_HREF = '/publish';
 
 const navigation: NavSection[] = [
   {
@@ -63,6 +72,13 @@ const navigation: NavSection[] = [
       {name: t('Segments'), href: '/segments', icon: Layers},
       {name: t('Activity'), href: '/activity', icon: Activity},
       {name: t('Analytics'), href: '/analytics', icon: BarChart3},
+    ],
+  },
+  {
+    title: t('Content'),
+    items: [
+      {name: t('Create'), href: '/create/ideas', icon: Lightbulb, requiresInstagram: true, activePrefix: '/create'},
+      {name: t('Publish'), href: PUBLISH_HREF, icon: CalendarClock, requiresInstagram: true, activePrefix: '/publish'},
     ],
   },
   {
@@ -86,6 +102,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
   const handleLogout = useLogout();
   const {data: config} = useConfig();
   const {activeWorkspace, availableWorkspaces, setActiveWorkspace} = useActiveWorkspace();
+  const {publishUrl} = usePublishView();
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   // The cross-workspace analytics: only worth offering once there is more than one workspace
   const showGlobalView = availableWorkspaces.length > 1;
@@ -175,6 +192,18 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         </DropdownMenu>
       </div>
 
+      {/* New post shortcut: opens the composer on the Publish page (`?compose=1`) */}
+      {config?.features.socialChannels?.enabled && (
+        <div className="px-4 pt-4">
+          <Button asChild className="w-full" data-testid="sidebar-new-post">
+            <Link href={`${publishUrl}${publishUrl.includes('?') ? '&' : '?'}compose=1`} onClick={() => setShowMobileMenu(false)}>
+              <Plus className="h-4 w-4" />
+              {t('New post')}
+            </Link>
+          </Button>
+        </div>
+      )}
+
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto">
         {navigation.map((section, sectionIndex) => (
@@ -186,13 +215,14 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             )}
             <div className="space-y-1">
               {section.items.filter(item => !item.requiresInstagram || config?.features.socialChannels?.enabled).map(item => {
-                const isActive =
-                  item.href === '/' ? router.pathname === item.href : router.pathname.startsWith(item.href);
+                const prefix = item.activePrefix ?? item.href;
+                const isActive = prefix === '/' ? router.pathname === prefix : router.pathname.startsWith(prefix);
                 const Icon = item.icon;
                 return (
                   <Link
                     key={t(item.name)}
-                    href={item.href}
+                    href={item.href === PUBLISH_HREF ? publishUrl : item.href}
+                    data-testid={`nav-${item.activePrefix ?? item.href}`}
                     onClick={() => setShowMobileMenu(false)}
                     className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                       isActive

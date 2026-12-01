@@ -111,6 +111,13 @@ describe('channel list ordering', () => {
     expect(screen.queryByRole('button', {name: /^Move /})).toBeNull();
   });
 
+  it('a connected channel row links to its Publish page, in the view used last', async () => {
+    render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});
+    await screen.findByText('Alpha');
+    const row = screen.getByText('Alpha').closest('li')!;
+    await waitFor(() => expect(within(row).getByRole('link', {name: 'Publish'}).getAttribute('href')).toBe('/publish/queue?channel=c1'));
+  });
+
   it('a single channel cannot be moved', async () => {
     channels = [channels[0]!];
     render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});

@@ -14,5 +14,6 @@ export * from './post-network-rules.js';
 export * from './post-media-rules.js';
 export * from './post-status-rules.js';
 export * from './post-composition.js';
+export * from './workspace-library-rules.js';
 export * from './posting-schedule-slots.js';
 export * from './ai-prompt-rules.js';

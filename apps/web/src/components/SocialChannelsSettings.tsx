@@ -11,13 +11,15 @@ import {
   Input,
   Skeleton,
 } from '@plunk/ui';
-import {AtSign, ChevronDown, ChevronUp, ExternalLink, Instagram, LayoutGrid, Link2, Music2, Pin, Plus, RefreshCw, Send, Settings, TriangleAlert, Unplug, Youtube} from 'lucide-react';
+import {AtSign, CalendarClock, ChevronDown, ChevronUp, ExternalLink, Instagram, LayoutGrid, Link2, Music2, Pin, Plus, RefreshCw, Send, Settings, TriangleAlert, Unplug, Youtube} from 'lucide-react';
+import Link from 'next/link';
 import {useRouter} from 'next/router';
 import {useEffect, useRef, useState} from 'react';
 
 import {slotsOf} from '../lib/channelSchedule';
 import {useInstagramConnectionOffer, useSocialChannels} from '../lib/hooks/useSocialChannels';
 import {useTranslation} from '../lib/i18n';
+import {usePublishView} from '../lib/publishView';
 import {ChannelPostingGoalDialog} from './ChannelPostingGoalDialog';
 import {ChannelSettingsDialog} from './ChannelSettingsDialog';
 import {INSTAGRAM_METHODS, InstagramConnectDialog} from './InstagramConnectDialog';
@@ -80,6 +82,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
 }) {
   const {t, locale} = useTranslation();
   const router = useRouter();
+  const {channelPublishUrl} = usePublishView();
   const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer, connectYouTube, finishYouTubeOffer, connectPinterest, finishPinterestOffer, connectTelegram, telegramStatus, reorder} = useSocialChannels(workspaceId);
   const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -464,6 +467,11 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                             <Button variant="ghost" size="icon" className="size-8" title={t('Move {name} down', {name: channelName(account)})} aria-label={t('Move {name} down', {name: channelName(account)})}
                               disabled={index === filtered.length - 1 || actionPending} onClick={() => void move(index, 1)}><ChevronDown className="size-4" /></Button>
                           </>
+                        )}
+                        {account.status === 'CONNECTED' && (
+                          <Button asChild variant="ghost" size="icon" className="size-8">
+                            <Link href={channelPublishUrl(account.id)} title={t('Publish')} aria-label={t('Publish')} data-testid={`channel-publish-${account.id}`}><CalendarClock className="size-4" /></Link>
+                          </Button>
                         )}
                         {canManage && (
                           <Button variant="ghost" size="icon" className="size-8" title={t('Channel settings')} aria-label={t('Channel settings')}

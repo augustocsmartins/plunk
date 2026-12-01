@@ -129,3 +129,5 @@ Início: 28/11/2026 23:25
 - 01/12 13:31 TryPost: travado = 1 h (RecoverStuckPosts.php:36); Plunk usa 30 min, corrigir. Ciclo: Sonnet faz B3, B5 e o ajuste.
 - 01/12 14:09 B3/B5 feitos (203/4327, tsc 0). Travado já era 1 h (30 min é o intervalo da varredura). Bloco B concluído exceto B4b e redirecionamentos de navegação.
 - 01/12 14:31 ciclo: Sonnet faz o bloco C (IA com WaveSpeed).
+- 01/12 14:54 bloco C feito (206/4432, tsc 0). C4 adiado (D9: IA em e-mail/automações/caixa depois). Validar formato de visão e modelos com chave real.
+- 01/12 15:31 ciclo: Sonnet faz D1 (navegação Publicar) e E1 (etiquetas e assinaturas).

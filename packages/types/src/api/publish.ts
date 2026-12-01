@@ -203,3 +203,20 @@ export interface InstagramAudioDto {
 }
 
 export type {PostPublishStatusValue};
+
+/** A workspace label as the labels list returns it; `postsCount` counts the posts that carry it (`withCount('posts')`). */
+export interface LabelDto extends PostCardLabel {
+  postsCount: number;
+}
+
+export interface SignatureDto {
+  id: string;
+  name: string;
+  content: string;
+}
+
+/** `GET labels` and `GET signatures`: a keyset page plus whether the workspace has any row at all, independent of the search (`hasData`). */
+export interface LibraryPageDto<T> extends CursorPage<T> {
+  hasData: boolean;
+  filters: {search: string};
+}

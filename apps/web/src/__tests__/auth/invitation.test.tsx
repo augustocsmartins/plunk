@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import {SWRConfig} from 'swr';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import Login from '../login';
-import Signup from '../signup';
+import Login from '../../pages/auth/login';
+import Signup from '../../pages/auth/signup';
 
 const mocks = vi.hoisted(() => ({
   router: {
@@ -23,19 +23,19 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/router', () => ({useRouter: () => mocks.router}));
 vi.mock('next-seo', () => ({NextSeo: () => null}));
-vi.mock('../../../lib/network', () => ({network: {fetch: mocks.fetch}}));
-vi.mock('../../../lib/hooks/useUser', () => ({
+vi.mock('../../lib/network', () => ({network: {fetch: mocks.fetch}}));
+vi.mock('../../lib/hooks/useUser', () => ({
   useUser: () => ({data: mocks.account, mutate: mocks.refreshUser, isLoading: false}),
 }));
-vi.mock('../../../lib/hooks/useWorkspace', () => ({
+vi.mock('../../lib/hooks/useWorkspace', () => ({
   useWorkspaces: () => ({mutate: mocks.refreshWorkspaces}),
 }));
-vi.mock('../../../lib/hooks/useConfig', () => ({
+vi.mock('../../lib/hooks/useConfig', () => ({
   useConfig: () => ({
     data: {features: {signup: {signupsDisabled: true}, authProviders: {google: true, github: true}}},
   }),
 }));
-vi.mock('../../../lib/contexts/ActiveWorkspaceProvider', () => ({
+vi.mock('../../lib/contexts/ActiveWorkspaceProvider', () => ({
   useActiveWorkspace: () => ({setActiveWorkspace: mocks.setActiveWorkspace}),
 }));
 

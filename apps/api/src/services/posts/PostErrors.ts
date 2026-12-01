@@ -42,6 +42,8 @@ export const POST_MESSAGES: Record<string, string> = {
   'validation.array': 'This must be a list.',
   'validation.uuid': 'This is not a valid id.',
   'validation.min.array': 'Add at least one item.',
+  'validation.max.string': 'This is too long.',
+  'validation.regex': 'This format is invalid. Use a color like #FF5733.',
 };
 
 export const EDIT_BLOCKED_MESSAGE = 'This post can no longer be edited.';
