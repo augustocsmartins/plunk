@@ -17,7 +17,7 @@ export const LABELS_SETTINGS_HREF = '/settings?tab=labels';
  * form to create a label without leaving the page. The host owns the selection (`selectedIds`, `untagged`) and reloads its data on `onCreated`.
  * Deviation: below the `sm` breakpoint it stays a popover (TryPost opens a bottom sheet there).
  */
-export function LabelFilterPopover({workspaceId, labels, selectedIds, onSelectedIdsChange, untagged = false, onUntaggedChange, testId = 'posts-label', showUntagged = true, align = 'end', onCreated}: {
+export function LabelFilterPopover({workspaceId, labels, selectedIds, onSelectedIdsChange, untagged = false, onUntaggedChange, testId = 'posts-label', showUntagged = true, align = 'end', onCreated, renderTrigger}: {
   workspaceId: string;
   labels: PostCardLabel[];
   selectedIds: string[];
@@ -28,6 +28,8 @@ export function LabelFilterPopover({workspaceId, labels, selectedIds, onSelected
   showUntagged?: boolean;
   align?: 'start' | 'center' | 'end';
   onCreated?: (label: PostCardLabel) => void;
+  /** Replaces the filter button (the composer shows the chosen labels as chips); it becomes the popover's trigger. */
+  renderTrigger?: (state: {open: boolean}) => React.ReactNode;
 }) {
   const {t} = useTranslation();
   const [open, setOpen] = useState(false);
@@ -65,14 +67,14 @@ export function LabelFilterPopover({workspaceId, labels, selectedIds, onSelected
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" role="combobox" aria-expanded={open} aria-label={t('Labels')} className="shrink-0 data-[state=open]:bg-neutral-100 max-sm:border max-sm:border-neutral-300" data-testid={`${testId}-filter`}>
+        {renderTrigger ? renderTrigger({open}) : <Button type="button" variant="ghost" role="combobox" aria-expanded={open} aria-label={t('Labels')} className="shrink-0 data-[state=open]:bg-neutral-100 max-sm:border max-sm:border-neutral-300" data-testid={`${testId}-filter`}>
           <Tag className="size-4 text-neutral-500" />
           <span className="max-sm:hidden">{t('Labels')}</span>
           {selectedCount > 0 && (
             <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-900 px-1 text-xs font-medium text-white" data-testid={`${testId}-count`}>{selectedCount}</span>
           )}
           <ChevronDown className="size-4 shrink-0 text-neutral-500" />
-        </Button>
+        </Button>}
       </PopoverTrigger>
       <PopoverContent align={align} className="w-80 max-w-[calc(100vw-2rem)] p-3">
         {creating ? form : (

@@ -20,7 +20,7 @@ const VIEW_OF: Record<PublishKind, PublishView> = {queue: 'list', drafts: 'list'
  * The layout of every Publish view (stage 4, task D1): header with the view switcher and the "New post" shortcut, the list tabs, the label
  * filter and the page data the API already returns (`publish/list`, `publish/calendar`, `publish/board`, per workspace or per channel with
  * `?channel=`). PLACEHOLDER BODY: the real list, calendar and board replace the plain summary below in D7 (calendar) and D8 (list and board);
- * the composer behind "New post" (`?compose=1`) arrives with D3. Everything around the body is final.
+ * the composer behind "New post" (`?compose=1`) is the `GlobalPostComposer` that `DashboardLayout` mounts (D3). Everything around the body is final.
  */
 export function PublishPage({kind}: {kind: PublishKind}) {
   const {t} = useTranslation();

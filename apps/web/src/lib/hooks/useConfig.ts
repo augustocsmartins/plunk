@@ -11,10 +11,11 @@ export interface ConfigResponse {
   };
   features: {
     billing: {enabled: boolean};
-    storage: {s3Enabled: boolean};
+    storage: {s3Enabled: boolean; mediaTransformBaseUrl?: string | null; heic?: boolean};
     authProviders: {github: boolean; google: boolean};
     signup: {signupsDisabled: boolean};
     email: {trackingToggleEnabled: boolean};
+    ai?: {enabled: boolean};
     sponsor: {enabled: boolean};
     whatsapp: {enabled: boolean};
     socialChannels?: {enabled: boolean; facebookEnabled?: boolean; threadsEnabled?: boolean; tiktokEnabled?: boolean; youtubeEnabled?: boolean; pinterestEnabled?: boolean; telegramEnabled?: boolean; instagramMethods?: InstagramLoginMethod[]};

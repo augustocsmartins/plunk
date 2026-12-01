@@ -42,6 +42,8 @@ import {
 } from '@plunk/ui';
 import {t} from '../lib/i18n';
 import {usePublishView} from '../lib/publishView';
+import {GlobalPostComposer} from './publish/composer/GlobalPostComposer';
+import {openPostComposer} from './publish/composer/composerStore';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -196,7 +198,16 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
       {config?.features.socialChannels?.enabled && (
         <div className="px-4 pt-4">
           <Button asChild className="w-full" data-testid="sidebar-new-post">
-            <Link href={`${publishUrl}${publishUrl.includes('?') ? '&' : '?'}compose=1`} onClick={() => setShowMobileMenu(false)}>
+            <Link
+              href={`${publishUrl}${publishUrl.includes('?') ? '&' : '?'}compose=1`}
+              onClick={event => {
+                // The composer opens over the page the user is on (TryPost's global composer); the link stays for new tabs.
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                setShowMobileMenu(false);
+                openPostComposer();
+              }}
+            >
               <Plus className="h-4 w-4" />
               {t('New post')}
             </Link>
@@ -361,6 +372,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           </div>
         </main>
       </div>
+      {config?.features.socialChannels?.enabled && <GlobalPostComposer />}
     </div>
   );
 }

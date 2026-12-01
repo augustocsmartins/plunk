@@ -23,6 +23,7 @@ import {
 } from '../app/constants.js';
 import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
 import {isAiEnabled} from '../services/ai/AiService.js';
+import {loadMediaTransformConfig} from '../services/media/MediaTransforms.js';
 import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
@@ -55,6 +56,8 @@ export class Config {
         },
         storage: {
           s3Enabled: S3_ENABLED,
+          // Origin that answers Cloudflare Images URLs (`/cdn-cgi/image/...`); lets the composer preview HEIC photos and resized images.
+          mediaTransformBaseUrl: loadMediaTransformConfig().transformBaseUrl,
         },
         authProviders: {
           github: GITHUB_OAUTH_ENABLED,

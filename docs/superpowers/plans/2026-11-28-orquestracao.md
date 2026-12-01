@@ -131,3 +131,5 @@ Início: 28/11/2026 23:25
 - 01/12 14:31 ciclo: Sonnet faz o bloco C (IA com WaveSpeed).
 - 01/12 14:54 bloco C feito (206/4432, tsc 0). C4 adiado (D9: IA em e-mail/automações/caixa depois). Validar formato de visão e modelos com chave real.
 - 01/12 15:31 ciclo: Sonnet faz D1 (navegação Publicar) e E1 (etiquetas e assinaturas).
+- 01/12 16:13 D1/E1 feitos (213/4532). Teste do convite saiu de pages/ (quebrava o build). Publicando etapa 4 (parcial) no forge-2.
+- 01/12 16:41 ciclo: Sonnet faz D2 (mídia no navegador/Cloudflare) e começa D3 (editor).
