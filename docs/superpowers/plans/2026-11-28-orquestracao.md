@@ -117,3 +117,5 @@ Início: 28/11/2026 23:25
 - 01/12 00:40 Transversal fechado (165/3526, tsc 0). Área de canais completa (232 linhas resolvidas). Desvios a avisar: sem barra lateral de canais/arrastar, desconexão sem digitar palavra, lista sem paginação, Facebook sem read_insights/escopos de capa por padrão, fuso inicial UTC.
 - 01/12 00:45 área de canais publicada em forge-2.
 - 01/12 00:58 sem resposta sobre as 4 diferenças; ciclo: Sonnet escreve o plano da etapa 4 (paridade com TryPost, testes do TryPost como roteiro).
+- 01/12 09:00 decisão: R2 no lugar do S3; processamento de mídia via Cloudflare Images/Media Transformations (+ Worker para fundo do Story). Registrado no plano da etapa 4 (§11).
+- 01/12 09:09 decisões da etapa 4 fechadas (D1 agora; D7 WaveSpeed; resto como recomendado). Registradas no plano §11.
