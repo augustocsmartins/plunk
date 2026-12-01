@@ -11,7 +11,8 @@ import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {isTransientGraphFailure} from './MetaGraphError.js';
 import type {SocialAdapter, SocialIdentity, SocialTokens} from './SocialAdapter.js';
 
-const GRAPH_URL = 'https://graph.instagram.com';
+export const INSTAGRAM_GRAPH_URL = 'https://graph.instagram.com';
+const GRAPH_URL = INSTAGRAM_GRAPH_URL;
 export const FACEBOOK_GRAPH_URL = 'https://graph.facebook.com';
 export const INSTAGRAM_REQUEST_TIMEOUT_MS = 10_000;
 const LONG_LIVED_TTL_SECONDS = 60 * 24 * 60 * 60;

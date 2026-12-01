@@ -183,7 +183,7 @@ describe('post update rules', () => {
     const {item} = await upload(workspace.id);
     const post = (await create(workspace.id, user.id, {status: 'draft', content: 'x', media: [item], destinations: [{social_account_id: ig.id, content_type: 'instagram_feed'}]})).body.data[0];
     await prisma.socialAccount.update({where: {id: ig.id}, data: {scopes: ['instagram_business_basic', 'instagram_business_content_publish']}});
-    const res = await update(workspace.id, user.id, post.id, {status: 'scheduled', scheduled_at: future(48), meta: {thread_replies: [{content: 'first comment', media: []}]}});
+    const res = await update(workspace.id, user.id, post.id, {status: 'scheduled', scheduled_at: future(48), meta: {thread_replies: [{text: 'first comment', media: []}]}});
     expect(res.status).toBe(422);
     expect(fieldsOf(res.body)).toContain('meta.thread_replies');
     expect(codesOf(res.body)).toContain('reconnect.thread_replies');

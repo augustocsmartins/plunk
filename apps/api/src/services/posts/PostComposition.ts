@@ -199,6 +199,8 @@ export async function resolveComposition(workspaceId: string, input: Json, optio
       const uses: Array<'publish' | 'thread_replies'> = ['publish'];
       if (Array.isArray(destination.meta.thread_replies) && destination.meta.thread_replies.length > 0) uses.push('thread_replies');
       const blocked = ChannelPermissions.blockingFeature({platform: account.platform, metaLogin: account.metaLogin, scopes: account.scopes}, uses);
+      const formatField = `destinations.${index}.meta.thread_replies`;
+      if (blocked === 'thread_replies' && errors.some(error => error.field === formatField || error.field.startsWith(`${formatField}.`))) return;
       if (blocked) {
         const label = PLATFORM_LABELS[account.platform] ?? account.platform;
         errors.push({

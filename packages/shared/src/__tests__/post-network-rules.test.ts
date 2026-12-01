@@ -8,6 +8,8 @@ import {
   overflowFor,
   requiredMetaViolation,
   sanitizeMeta,
+  threadRepliesOf,
+  threadReplyViolations,
   validateInstagramMeta,
   validateMeta,
 } from '../post-network-rules.js';
@@ -68,5 +70,33 @@ describe('caption limits', () => {
     expect(overflowFor('INSTAGRAM', '🎉'.repeat(2201))).toBe(1);
     expect(overflowFor('INSTAGRAM', `  ${'a'.repeat(2200)}  `)).toBe(0);
     expect(contentLimitViolations('INSTAGRAM', 'instagram_feed', 'a'.repeat(2201))[0]).toMatchObject({code: 'posts.errors.content_too_long', params: {max: 2200, over: 1}});
+  });
+});
+
+// First comment rules (TryPost `ThreadReplies::violation` for the Instagram comment type).
+describe('threadReplyViolations', () => {
+  const codes = (type: Parameters<typeof threadReplyViolations>[0], replies: unknown[]) => threadReplyViolations(type, {thread_replies: replies}).map(violation => `${violation.field}:${violation.code}`);
+
+  it('accepts one text comment, as a string or an object, on a feed post and a reel', () => {
+    expect(codes('instagram_feed', ['A comment'])).toEqual([]);
+    expect(codes('instagram_reel', [{text: 'A comment', media: []}])).toEqual([]);
+    expect(threadReplyViolations('instagram_feed', {})).toEqual([]);
+  });
+
+  it('refuses any comment on a story, before anything else', () => {
+    expect(codes('instagram_story', [{text: 'x'}, {text: 'y'}])).toEqual(['thread_replies:posts.form.thread.instagram_story']);
+  });
+
+  it('refuses a second comment, media on a comment, an empty comment and one over 2,200 characters', () => {
+    expect(codes('instagram_feed', ['a', 'b'])).toEqual(['thread_replies:posts.form.thread.too_many']);
+    expect(codes('instagram_feed', [{text: 'a', media: [{id: '1'}]}])).toEqual(['thread_replies.0.media:posts.form.warnings.max_files_exceeded']);
+    expect(codes('instagram_feed', [{text: '<p>&nbsp;</p>'}])).toEqual(['thread_replies.0:posts.form.thread.comment_empty']);
+    expect(codes('instagram_feed', ['a'.repeat(2201)])).toEqual(['thread_replies.0:posts.form.thread.comment_too_long']);
+    expect(codes('instagram_feed', ['a'.repeat(2200)])).toEqual([]);
+  });
+
+  it('reads a bare string as a text-only reply and ignores a malformed one', () => {
+    expect(threadRepliesOf({thread_replies: ['hi', {text: 'yo', media: [1, {id: 'm'}]}, 5]})).toEqual([{text: 'hi', media: []}, {text: 'yo', media: [{id: 'm'}]}, {text: '', media: []}]);
+    expect(threadRepliesOf({thread_replies: 'nope'})).toEqual([]);
   });
 });

@@ -123,3 +123,5 @@ Início: 28/11/2026 23:25
 - 01/12 10:10 ciclo: Sonnet termina o bloco A (A4, limite de taxa, guarda de URL, Media restrict).
 - 01/12 10:32 bloco A fechado (180/3765, tsc 0, migrate 0). Próximo: bloco B (posts, fila, Instagram).
 - 01/12 11:10 ciclo: Sonnet inicia bloco B (posts, fila, reflow de fuso, desconexão, Instagram).
+- 01/12 11:54 B1-B2 feitos (190/3947, tsc 0). Falta B3, B4, B5. Commit enviado ao PR #2.
+- 01/12 12:18 ciclo: Sonnet faz B4 (publicação no Instagram).

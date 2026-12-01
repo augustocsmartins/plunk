@@ -56,6 +56,8 @@ The bundled Docker setup includes Minio with defaults that work out of the box. 
 | `S3_PUBLIC_URL`        | No       | Public base URL for stored files. Must be reachable from the internet (Meta downloads post media itself): a custom domain or CDN on the bucket. Posts with localhost or internal media URLs cannot be scheduled. | —                   |
 | `S3_FORCE_PATH_STYLE`  | No       | Use path-style URLs instead of virtual-hosted. Required for Minio. | `true`              |
 | `S3_PREFIX`            | No       | Upload folder in the bucket; only it is made publicly readable.    | —                   |
+| `MEDIA_TRANSFORM_BASE_URL` | No   | Origin that serves Cloudflare Images transformations (`/cdn-cgi/image/<options>/<file>`), normally the same domain as `S3_PUBLIC_URL`. Used when publishing to Instagram to turn a Reel cover that is not a JPEG of up to 8 MB into a JPEG and to scale a 9:16 Story image. Without it the original file is sent and a warning is saved on the post. | — |
+| `MEDIA_STORY_COMPOSER_URL` | No   | URL of a Cloudflare Worker that fills a Story image outside 9:16 over a blurred copy of itself (`GET <url>?src=&width=&height=`). Without it the Story image is sent as it is and a warning is saved on the post. | — |
 
 <Callout type="warn">
   Setting `S3_PREFIX` on an instance that already has uploads breaks every image uploaded before it. The bucket

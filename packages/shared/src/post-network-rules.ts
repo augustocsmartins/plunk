@@ -10,11 +10,12 @@ import {
   contentTypeNetwork,
   isCaptionless,
   maxContentLength,
+  maxThreadReplies,
   maxHashtags,
   requiredMetaKeys,
   type SocialNetwork,
 } from './post-content-types.js';
-import {countHashtags, displayLength, filled, isString} from './post-helpers.js';
+import {countHashtags, displayLength, filled, isString, plainText} from './post-helpers.js';
 
 export type MetaLogin = 'INSTAGRAM' | 'FACEBOOK';
 
@@ -177,4 +178,44 @@ export function contentLimitViolations(network: SocialNetwork, type: ContentType
   const tags = hashtagOverflow(network, content);
   if (tags > 0) errors.push({field: 'content', code: 'posts.errors.too_many_hashtags', params: {max: maxHashtags(network) ?? 0, over: tags}});
   return errors;
+}
+
+/** One reply of `meta.thread_replies` as TryPost's `ThreadReplies::reply` reads it: a bare string is a text-only reply. */
+export interface ThreadReply {
+  text: string;
+  media: unknown[];
+}
+
+export function threadRepliesOf(meta: PostMeta | null | undefined): ThreadReply[] {
+  const replies = meta?.thread_replies;
+  if (!Array.isArray(replies)) return [];
+  return replies.map((reply): ThreadReply => {
+    if (isString(reply)) return {text: reply, media: []};
+    const record = reply !== null && typeof reply === 'object' ? (reply as PostMeta) : {};
+    return {text: isString(record.text) ? record.text : '', media: Array.isArray(record.media) ? record.media.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item)) : []};
+  });
+}
+
+/**
+ * What a scheduled or published Instagram post may carry as its first comment (TryPost `ThreadReplies::violation` with
+ * the Instagram comment type): never on a story, one comment at most, text only, within 2,200 characters. `repliesEnabled`
+ * is false when the channel lacks the comment grant, which the API reports after these format rules.
+ */
+export function threadReplyViolations(type: ContentType, meta: PostMeta | null | undefined): RuleViolation[] {
+  const replies = threadRepliesOf(meta);
+  if (replies.length === 0) return [];
+  if (type === 'instagram_story') return [{field: 'thread_replies', code: 'posts.form.thread.instagram_story'}];
+  const max = maxThreadReplies(type);
+  if (max === 0) return [{field: 'thread_replies', code: 'posts.form.thread.unsupported'}];
+  if (replies.length > max) return [{field: 'thread_replies', code: 'posts.form.thread.too_many', params: {max}}];
+  const limit = maxContentLength('INSTAGRAM');
+  for (const [index, reply] of replies.entries()) {
+    const field = `thread_replies.${index}`;
+    if (reply.media.length > 0) return [{field: `${field}.media`, code: 'posts.form.warnings.max_files_exceeded', params: {max: 0, current: reply.media.length}}];
+    const text = plainText(reply.text);
+    if (text.trim() === '') return [{field, code: 'posts.form.thread.comment_empty'}];
+    const over = displayLength(text) - limit;
+    if (over > 0) return [{field, code: 'posts.form.thread.comment_too_long', params: {limit, over}}];
+  }
+  return [];
 }

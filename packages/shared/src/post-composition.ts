@@ -14,7 +14,7 @@ import {
 } from './post-content-types.js';
 import {filled, isString} from './post-helpers.js';
 import {inheritSharedAltText, type MediaItemInput, mediaViolation, validateHostedMediaItem} from './post-media-rules.js';
-import {contentLimitViolations, type MetaLogin, type PostMeta, type RuleViolation, validateMeta} from './post-network-rules.js';
+import {contentLimitViolations, type MetaLogin, type PostMeta, type RuleViolation, threadReplyViolations, validateMeta} from './post-network-rules.js';
 import {scheduleViolations} from './post-status-rules.js';
 
 export const COMPOSITION_STATUSES = ['draft', 'scheduled', 'publishing'] as const;
@@ -122,6 +122,9 @@ export function validateComposition(composition: Composition, channels: Map<stri
     // Scheduling or publishing: the network must be live, the text must fit and the media must be accepted.
     if (!isContentTypeEnabled(contentType)) add(`${key}.content_type`, 'posts.errors.network_not_supported');
     for (const violation of contentLimitViolations(channel.network, contentType, content, meta)) add(`${key}.${violation.field}`, violation.code, violation.params);
+    if (channel.network === 'INSTAGRAM') {
+      for (const violation of threadReplyViolations(contentType, meta)) add(`${key}.meta.${violation.field}`, violation.code, violation.params);
+    }
     if (!isString(content) || (content.trim() === '' && media.length === 0)) add(`${key}.content`, 'posts.edit.compliance.requires_content_or_media');
     if (!pollWithMedia) {
       const violation = mediaViolation(contentType, media);

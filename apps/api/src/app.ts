@@ -65,6 +65,7 @@ import {
 } from './services/QueueService.js';
 import * as S3Service from './services/S3Service.js';
 import {verifyConfigurationSets} from './services/SESService.js';
+import {registerPostPublishing} from './services/publishing/PostPublishQueue.js';
 import {
   mountMetaWebhookParser,
   registerAccessLogTokens,
@@ -498,6 +499,9 @@ void prisma.$connect().then(async () => {
       signale.warn('[S3] File uploads may not work properly');
     }
   }
+
+  // A post written as `publishing` is queued for the Instagram publisher once its transaction commits
+  registerPostPublishing();
 
   // Not awaited: a slow SES response must not hold up scheduling the background jobs below
   void verifyConfigurationSets();
