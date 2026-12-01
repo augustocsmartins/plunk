@@ -25,6 +25,7 @@ import {NtfyService} from '../services/NtfyService.js';
 import {OutstandingInvoiceService} from '../services/OutstandingInvoiceService.js';
 import {SecurityService} from '../services/SecurityService.js';
 import {UserService} from '../services/UserService.js';
+import {createDefaultIdeaStages} from '../services/posts/IdeaStages.js';
 import {Keys} from '../services/keys.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import signale from 'signale';
@@ -233,6 +234,9 @@ export class Users {
         },
       },
     });
+
+    // Every workspace starts with the three default idea groups
+    await createDefaultIdeaStages(workspace.id);
 
     // Send notification about workspace creation
     await NtfyService.notifyWorkspaceCreated(workspace.name, workspace.id, auth.userId);

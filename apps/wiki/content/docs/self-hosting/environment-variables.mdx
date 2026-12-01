@@ -49,11 +49,11 @@ The bundled Docker setup includes Minio with defaults that work out of the box. 
 | `MINIO_ROOT_PASSWORD`  | No       | Minio root password (Docker Compose only).                         | `plunkminiopass`    |
 | `MINIO_API_PORT`       | No       | Port for the Minio API (Docker Compose only).                      | `9000`              |
 | `MINIO_CONSOLE_PORT`   | No       | Port for the Minio console UI (Docker Compose only).               | `9001`              |
-| `S3_ENDPOINT`          | No       | S3 or Minio endpoint URL.                                          | `http://minio:9000` |
+| `S3_ENDPOINT`          | No       | S3, Minio or Cloudflare R2 endpoint URL (R2: `https://<account-id>.r2.cloudflarestorage.com`; the bucket policy is skipped, enable public access in Cloudflare). | `http://minio:9000` |
 | `S3_ACCESS_KEY_ID`     | No       | S3 or Minio access key.                                            | —                   |
 | `S3_ACCESS_KEY_SECRET` | No       | S3 or Minio secret key.                                            | —                   |
 | `S3_BUCKET`            | No       | Bucket name for file uploads.                                      | `uploads`           |
-| `S3_PUBLIC_URL`        | No       | Publicly accessible base URL for stored files.                     | —                   |
+| `S3_PUBLIC_URL`        | No       | Public base URL for stored files. Must be reachable from the internet (Meta downloads post media itself): a custom domain or CDN on the bucket. Posts with localhost or internal media URLs cannot be scheduled. | —                   |
 | `S3_FORCE_PATH_STYLE`  | No       | Use path-style URLs instead of virtual-hosted. Required for Minio. | `true`              |
 | `S3_PREFIX`            | No       | Upload folder in the bucket; only it is made publicly readable.    | —                   |
 

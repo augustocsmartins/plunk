@@ -41,6 +41,7 @@ import {Workspaces} from './controllers/Workspaces.js';
 import {Segments} from './controllers/Segments.js';
 import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
+import {Media} from './controllers/Media.js';
 import {Uploads} from './controllers/Uploads.js';
 import {Users} from './controllers/Users.js';
 import {Webhooks} from './controllers/Webhooks.js';
@@ -185,6 +186,7 @@ const server = new (class extends Server {
       new Templates(),
       new Unsubscribe(),
       new Uploads(),
+      new Media(),
       new Webhooks(),
       new WhatsApp(),
       new WhatsAppActions(),
