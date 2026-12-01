@@ -25,6 +25,7 @@ import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig
 import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
+import {youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {UserService} from '../services/UserService.js';
 
 @Controller('config')
@@ -69,10 +70,11 @@ export class Config {
           enabled: WHATSAPP_ENABLED,
         },
         socialChannels: {
-          enabled: loadInstagramConfig() !== null || facebookConfig() !== null || threadsConfig() !== null || tiktokConfig() !== null,
+          enabled: loadInstagramConfig() !== null || facebookConfig() !== null || threadsConfig() !== null || tiktokConfig() !== null || youtubeConfig() !== null,
           facebookEnabled: process.env.FACEBOOK_ENABLED !== 'false',
           threadsEnabled: process.env.THREADS_ENABLED !== 'false',
           tiktokEnabled: process.env.TIKTOK_ENABLED !== 'false',
+          youtubeEnabled: process.env.YOUTUBE_ENABLED !== 'false',
           instagramMethods: instagramLoginMethods(),
         },
         smtp: {

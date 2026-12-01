@@ -8,6 +8,7 @@ import {META_WEBHOOK_PATH, MetaWebhooks, metaWebhookRawParser} from '../controll
 import {SocialChannels} from '../controllers/SocialChannels.js';
 import {ThreadsOAuth} from '../controllers/ThreadsOAuth.js';
 import {TikTokOAuth} from '../controllers/TikTokOAuth.js';
+import {YouTubeOAuth} from '../controllers/YouTubeOAuth.js';
 import {WorkflowVersionService} from '../services/WorkflowVersionService.js';
 import type {WorkflowPublishHook} from '../services/WorkflowVersionService.js';
 import {createInstagramTrackedLinks} from '../services/social/InstagramTrackedLinkService.js';
@@ -19,7 +20,7 @@ export function mountMetaWebhookParser(app: Application): void {
 }
 
 export function socialControllers() {
-  return [new SocialChannels(), new FacebookOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
+  return [new SocialChannels(), new FacebookOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
 }
 
 export {registerAccessLogTokens};

@@ -721,3 +721,183 @@ describe('TikTok token health', () => {
     expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
   });
 });
+
+describe('YouTube token health', () => {
+  const HOUR = 60 * 60 * 1000;
+  const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+  const CHANNELS_PATH = '/youtube/v3/channels';
+  beforeEach(() => {
+    vi.stubEnv('YOUTUBE_ENABLED', 'true');
+    vi.stubEnv('YOUTUBE_CLIENT_ID', 'google-client');
+    vi.stubEnv('YOUTUBE_CLIENT_SECRET', 'google-secret');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', config.tokenEncryptionKey);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  const createYouTube = (overrides: Partial<Prisma.SocialAccountUncheckedCreateInput> = {}) => createAccount({
+    platform: 'YOUTUBE', platformUserId: 'UC_77', accessToken: encrypt('yt-token'), refreshToken: encrypt('yt-refresh'), meta: {},
+    tokenExpiresAt: new Date(NOW + HOUR), connectedAt: new Date(NOW - 2 * DAY), lastVerifiedAt: null,
+    webhookSubscribed: false, webhookSubscriptionRevision: 0, ...overrides,
+  });
+  const stubFetch = (handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) => {
+    const fetch = vi.fn(async (input: URL | string, init?: RequestInit) => handler(new URL(input), init));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+  const isToken = (url: URL) => url.href === TOKEN_URL;
+  const urls = (fetch: ReturnType<typeof stubFetch>) => fetch.mock.calls.map(([url]) => (isToken(new URL(url)) ? 'token' : new URL(url).pathname));
+  const refreshOk = (body: object = {access_token: 'yt-new', expires_in: 3600}) => (url: URL) =>
+    isToken(url) ? Response.json(body) : Response.json({items: []});
+
+  it('refreshes youtube token before verifying when expired', async () => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(urls(fetch)).toEqual(['token', CHANNELS_PATH]);
+    const [refresh, verify] = fetch.mock.calls as Array<[URL, RequestInit]>;
+    expect(Object.fromEntries(new URLSearchParams(String(refresh[1].body)))).toEqual({
+      grant_type: 'refresh_token', refresh_token: 'yt-refresh', client_id: 'google-client', client_secret: 'google-secret',
+    });
+    expect((verify[1].headers as Record<string, string>).Authorization).toBe('Bearer yt-new');
+    expect(Object.fromEntries(new URL(verify[0]).searchParams)).toEqual({part: 'id', mine: 'true'});
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('yt-new');
+    // Google does not rotate the refresh token.
+    expect(decryptSocialToken(updated.refreshToken!, config.tokenEncryptionKey)).toBe('yt-refresh');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW), tokenExpiresAt: new Date(NOW + HOUR)});
+    expect(updated.meta).toMatchObject({tokenRefreshedAt: new Date(NOW).toISOString()});
+  });
+
+  it('renews a token that is about to end and verifies without renewing one that has time', async () => {
+    const soon = await createYouTube({tokenExpiresAt: new Date(NOW + HOUR / 6), platformUserId: 'UC_soon'});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(urls(fetch)).toEqual(['token', CHANNELS_PATH]);
+    expect(decryptSocialToken((await getAccount(soon.id)).accessToken!, config.tokenEncryptionKey)).toBe('yt-new');
+    const later = await createYouTube();
+    const second = stubFetch(refreshOk());
+    await maintenance();
+    expect(urls(second)).toEqual([CHANNELS_PATH]);
+    expect(await getAccount(later.id)).toMatchObject({status: 'CONNECTED', accessToken: later.accessToken, lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('marks an expired token with no refresh token for reconnection without calling Google', async () => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - 1000), refreshToken: null});
+    const fetch = stubFetch(() => Response.json({}));
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_EXPIRED'});
+  });
+
+  it.each([400, 401])('a youtube refresh rejected by Google expires the account: %i', async status => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => Response.json({error: 'invalid_grant', error_description: 'Token has been expired or revoked.'}, {status}));
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED', accessToken: row.accessToken});
+  });
+
+  it.each([429, 500, 503])('a youtube refresh answered with %i stays transient and backs off', async status => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => new Response('busy', {status}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+    await maintenance();
+    expect(urls(fetch).filter(url => url === 'token')).toHaveLength(1);
+  });
+
+  it('a youtube refresh that fails to reach Google keeps the connection', async () => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('cURL error 7: connection refused')));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+  });
+
+  it('youtube refresh answered with 200 and no token stays transient', async () => {
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    stubFetch(() => Response.json({expires_in: 3600}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+  });
+
+  it('youtube verify treats a 5xx as platform unavailable, not a disconnect', async () => {
+    const row = await createYouTube();
+    stubFetch(() => Response.json({error: {message: 'Backend Error'}}, {status: 500}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', lastVerifiedAt: null, accessToken: row.accessToken});
+  });
+
+  it('youtube verify keeps the connection when Google refuses the lookup without a 401', async () => {
+    const row = await createYouTube();
+    stubFetch(() => Response.json({error: {message: 'Forbidden'}}, {status: 403}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', lastVerifiedAt: null});
+  });
+
+  it('youtube verify throws TokenExpiredException on a bare 401', async () => {
+    const row = await createYouTube();
+    const fetch = stubFetch(url => isToken(url)
+      ? Response.json({error: 'invalid_grant'}, {status: 400})
+      : Response.json({error: {message: 'Unauthorized'}}, {status: 401}));
+    await maintenance();
+    expect(urls(fetch)).toEqual([CHANNELS_PATH, 'token']);
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+  });
+
+  it('a rejected token that a renewal revives connects again', async () => {
+    const row = await createYouTube();
+    let rejected = true;
+    const fetch = stubFetch(url => {
+      if (isToken(url)) { rejected = false; return Response.json({access_token: 'yt-new', expires_in: 3600}); }
+      return rejected ? Response.json({}, {status: 401}) : Response.json({items: []});
+    });
+    await maintenance();
+    expect(urls(fetch)).toEqual([CHANNELS_PATH, 'token', CHANNELS_PATH]);
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('yt-new');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('a rejected token whose renewal fails transiently keeps the connection', async () => {
+    const row = await createYouTube();
+    stubFetch(url => isToken(url) ? new Response('busy', {status: 503}) : Response.json({}, {status: 401}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken, lastVerifiedAt: null});
+  });
+
+  it('a network failure during verification keeps the connection', async () => {
+    const row = await createYouTube();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
+  });
+
+  it('a successful token refresh never promotes a lost connection back to connected, and does not call Google for it', async () => {
+    const lost = await createYouTube({status: 'TOKEN_EXPIRED', platformUserId: 'UC_78', tokenExpiresAt: new Date(NOW - HOUR)});
+    const gone = await createYouTube({status: 'DISCONNECTED', accessToken: null, refreshToken: null, platformUserId: 'UC_79', tokenExpiresAt: null});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(lost.id)).status).toBe('TOKEN_EXPIRED');
+    expect((await getAccount(gone.id)).status).toBe('DISCONNECTED');
+  });
+
+  it('does nothing for YouTube when the network is disabled or unconfigured', async () => {
+    vi.stubEnv('YOUTUBE_ENABLED', 'false');
+    const row = await createYouTube({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(row.id)).lastVerifiedAt).toBeNull();
+  });
+
+  it('does not touch TikTok accounts and does not subscribe YouTube accounts to Instagram webhooks', async () => {
+    const row = await createYouTube();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('subscribed_apps') && !String(url).includes('tiktok'))).toBe(true);
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
+  });
+});

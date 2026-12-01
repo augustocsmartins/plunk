@@ -38,6 +38,10 @@ export function useSocialChannels(workspaceId: string) {
       network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/threads/connect`, options),
     connectTikTok: (options: {accountId?: string; switchAccount?: boolean}) =>
       network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/tiktok/connect`, options),
+    connectYouTube: (options: {accountId?: string; switchAccount?: boolean}) =>
+      network.fetch<InstagramConnectResponse, ZodType<{accountId?: string; switchAccount?: boolean}>>('POST', `${path}/youtube/connect`, options),
+    finishYouTubeOffer: (ticket: string, identities: string[]) =>
+      network.fetch<unknown, ZodType<{identities: string[]}>>('POST', `${path}/youtube/connections/${encodeURIComponent(ticket)}`, {identities}),
     finishTikTokOffer: (ticket: string, identities: string[]) =>
       network.fetch<unknown, ZodType<{identities: string[]}>>('POST', `${path}/tiktok/connections/${encodeURIComponent(ticket)}`, {identities}),
     finishThreadsOffer: (ticket: string, identities: string[]) =>
@@ -58,7 +62,7 @@ export function useSocialChannels(workspaceId: string) {
   };
 }
 
-export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined, platform: 'instagram' | 'facebook' | 'threads' | 'tiktok' = 'instagram') {
+export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined, platform: 'instagram' | 'facebook' | 'threads' | 'tiktok' | 'youtube' = 'instagram') {
   const path = ticket && `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/${platform}/connections/${encodeURIComponent(ticket)}`;
   return useSWR<{data: InstagramConnectionOffer}>(path || null, {shouldRetryOnError: false});
 }

@@ -14,7 +14,7 @@ export interface InstagramOAuthPayload {
   accountId: string | null;
   method?: InstagramLoginMethod;
   requestedScopes?: string[];
-  provider?: 'FACEBOOK' | 'THREADS' | 'TIKTOK';
+  provider?: 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE';
   legacyReconnect?: {professionalId: string; previousId: string; accessToken: string};
 }
 

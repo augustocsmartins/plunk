@@ -17,6 +17,7 @@ import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokConnection, tiktokConfig} from '../services/social/TikTokConnection.js';
+import {YouTubeConnection, youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {decryptSocialToken} from '../services/social/socialTokenCrypto.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -274,6 +275,50 @@ export class SocialChannels {
     const parsed = finishBody.safeParse(req.body);
     if (!parsed.success) throw new BadRequest('Invalid TikTok profile selection');
     await TikTokConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/youtube/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectYouTube(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = youtubeConfig();
+    if (!config) throw new NotFound('YouTube integration');
+    // The consent URL always asks Google for its account chooser, so switchAccount adds nothing to it.
+    const account = parsed.data.accountId ? await prisma.socialAccount.findFirst({where: {id: parsed.data.accountId, workspaceId, platform: 'YOUTUBE'}}) : null;
+    const url = await YouTubeConnection.start(res, config, {userId, workspaceId, accountId: account?.id ?? null});
+    return res.json({success: true, data: {url}});
+  }
+
+  @Get(':workspaceId/social-channels/youtube/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async youtubeOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    if (!youtubeConfig()) throw new NotFound('YouTube integration');
+    const data = await YouTubeConnection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/youtube/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishYouTube(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = youtubeConfig();
+    if (!config) throw new NotFound('YouTube integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid YouTube channel selection');
+    await YouTubeConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
   }
 

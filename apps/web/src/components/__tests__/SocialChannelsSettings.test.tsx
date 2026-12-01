@@ -1103,3 +1103,352 @@ describe('TikTok account confirmation', () => {
     expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
   });
 });
+
+describe('YouTube channel', () => {
+  const youtubeChannel: SocialChannelDto = {
+    ...channel, id: 'youtube-channel', platform: 'YOUTUBE', platformUserId: 'UC_brand', username: 'brand', displayName: 'Brand Channel',
+    avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
+  };
+  const consentUrl = () => new URL('#youtube-consent', window.location.href).href;
+  const mockYouTube = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined) => {
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'POST' && path === studioPath + '/youtube/connect') return {success: true, data: {url: consentUrl()}};
+      return original(method, path, body);
+    });
+  };
+  const openGrid = async () => {
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    return user;
+  };
+
+  it('the connect button opens the grid with a YouTube channel that starts its connection', async () => {
+    channels = [];
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /YouTube Channel/}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/youtube/connect', {});
+    await waitFor(() => expect(window.location.hash).toBe('#youtube-consent'));
+  });
+
+  it('lists the networks alphabetically with YouTube last', async () => {
+    channels = [];
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openGrid();
+    const names = ['Facebook', 'Instagram', 'Threads', 'TikTok', 'YouTube'].map(name =>
+      screen.getByRole('button', {name: new RegExp(`^${name} `)}));
+    for (const [index, button] of names.entries()) {
+      if (index > 0) expect(names[index - 1]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('does not offer YouTube when the install switched it off', async () => {
+    channels = [];
+    render(<StaticSettings workspaceId="studio" canManage youtubeEnabled={false} />, {wrapper: swrWrapper});
+    await openGrid();
+    expect(screen.queryByRole('button', {name: /YouTube/})).toBeNull();
+    expect(screen.getByRole('button', {name: /Facebook Page/})).toBeTruthy();
+  });
+
+  it('the info button opens the YouTube details and back returns to the grid', async () => {
+    channels = [];
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about YouTube'}));
+    expect(screen.getByText('Why YouTube')).toBeTruthy();
+    for (const reason of ['Reach an audience of 2 billion people.', 'Get found on the world’s second-largest search engine.', 'Tap into more than a billion hours of video watched every day.']) {
+      expect(screen.getByText(reason)).toBeTruthy();
+    }
+    expect(screen.getByText(/Shorts are vertical videos of up to three minutes/)).toBeTruthy();
+    for (const feature of ['Videos', 'Analytics']) expect(screen.getByText(feature)).toBeTruthy();
+    expect(screen.getByText('YouTube works well with')).toBeTruthy();
+    for (const sibling of ['TikTok', 'Instagram', 'Facebook']) {
+      expect(within(screen.getByText('YouTube works well with').closest('section')!).getByText(sibling)).toBeTruthy();
+    }
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.stringContaining('/youtube/connect'), expect.anything());
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByRole('button', {name: /YouTube Channel/})).toBeTruthy();
+  });
+
+  it('suggests only the networks the install offers', async () => {
+    channels = [];
+    render(<StaticSettings workspaceId="studio" canManage tiktokEnabled={false} facebookEnabled={false} />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about YouTube'}));
+    const section = within(screen.getByText('YouTube works well with').closest('section')!);
+    expect(section.getByText('Instagram')).toBeTruthy();
+    expect(section.queryByText('TikTok')).toBeNull();
+    expect(section.queryByText('Facebook')).toBeNull();
+  });
+
+  it('connecting from the YouTube details starts the same flow as the card and links its help', async () => {
+    channels = [];
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about YouTube'}));
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    expect(screen.getByText('Connecting your YouTube account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/youtube');
+    expect(screen.getByText('YouTube media requirements').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/knowledge-base/media#youtube');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', {name: 'Connect YouTube'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/youtube/connect', {});
+  });
+
+  it('closing the network list from the YouTube details does not ask for confirmation', async () => {
+    channels = [];
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about YouTube'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Instagram Connection in Progress')).toBeNull();
+  });
+
+  it('shows every channel Google returned and confirms the ones picked through the YouTube endpoint', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'YOUTUBE', socialConnection: 'youtube-ticket'};
+    const endpoint = studioPath + '/youtube/connections/youtube-ticket';
+    mockYouTube((method, path) => {
+      if (path === endpoint && method === 'GET') return {success: true, data: {accountId: null, identities: [
+        {id: 'UC_one', displayName: 'First Channel', username: 'first', avatarUrl: null, locked: false},
+        {id: 'UC_two', displayName: 'Second Channel', username: 'second', avatarUrl: null, locked: false},
+        {id: 'UC_three', displayName: 'Third Channel', username: 'third', avatarUrl: null, locked: true},
+      ]}};
+      if (path === endpoint && method === 'POST') return {success: true};
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Select accounts'}));
+    expect(dialog.getByText('Choose the YouTube channels Plunk will publish to.')).toBeTruthy();
+    expect(dialog.getAllByText('Channel')).toHaveLength(3);
+    expect(dialog.getByText('Connected')).toBeTruthy();
+    const user = userEvent.setup();
+    expect((dialog.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(dialog.getByRole('checkbox', {name: /Second Channel/}));
+    await user.click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['UC_two']});
+    expect(await screen.findByText('YouTube connected.')).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+  });
+
+  it('refreshes the selection when the YouTube offer expired while finishing', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'YOUTUBE', socialConnection: 'youtube-ticket'};
+    const endpoint = studioPath + '/youtube/connections/youtube-ticket';
+    let expired = false;
+    mockYouTube((method, path) => {
+      if (path === endpoint && method === 'GET') {
+        if (expired) throw Object.assign(new Error('gone'), {status: 404});
+        return {success: true, data: {accountId: null, identities: [{id: '1', displayName: 'Brand', username: null, avatarUrl: null, locked: false}]}};
+      }
+      if (path === endpoint && method === 'POST') {
+        expired = true;
+        throw Object.assign(new Error('gone'), {status: 404});
+      }
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(await screen.findByRole('dialog', {name: 'This connection expired'})).toBeTruthy();
+  });
+
+  it('lets a YouTube user switch accounts and return to the same selection', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish youtube method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities: [{id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false}]}}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    expect(screen.getByText(/Go to YouTube and switch to the account/)).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Brand')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    await user.click(screen.getByRole('button', {name: 'Connect to YouTube'}));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it.each([
+    ['cancelled', undefined, 'Connection cancelled'],
+    ['error', 'publish_permission_missing', 'Permission to publish on YouTube is required. Connect again and allow it.'],
+    ['error', 'no_youtube_channels', 'No YouTube channels found. Please create a channel first.'],
+    ['error', 'channel_not_found', 'The YouTube channel you are reconnecting was not found.'],
+    ['error', 'error_connecting', 'Error connecting account. Please try again.'],
+    ['error', undefined, 'Error connecting account. Please try again.'],
+  ] as const)('explains YouTube %s (%s) with a way back and a retry', async (result, failure, message) => {
+    const retry = vi.fn();
+    const close = vi.fn();
+    render(<InstagramConnectionFinish youtube method="UNIFIED" loading={false} result={result} failure={failure}
+      expired={false} pending={false} onClose={close} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText(message)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Try again'}));
+    expect(retry).toHaveBeenCalledOnce();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Back'}));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows an expired YouTube connection and lets the user start again', async () => {
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish youtube method="UNIFIED" loading={false} result="select" expired pending={false}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText('This connection expired')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Start again'}));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed YouTube reconnect for the original channel', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'error', socialPlatform: 'YOUTUBE',
+      socialAccount: 'youtube-channel', socialFailure: 'channel_not_found'};
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Could not connect'}));
+    expect(dialog.getByText('The YouTube channel you are reconnecting was not found.')).toBeTruthy();
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Try again'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/youtube/connect', {accountId: 'youtube-channel'});
+  });
+
+  it('shows a cancelled YouTube consent without connecting anything', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'cancelled', socialPlatform: 'YOUTUBE'};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Connection cancelled'})).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+  });
+
+  it('lists a YouTube channel with its health, profile link and a reconnect that keeps the card', async () => {
+    channels = [{...youtubeChannel, status: 'TOKEN_EXPIRED'}];
+    mockYouTube();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('Brand Channel')).toBeTruthy();
+    expect(screen.getByText('Token expired')).toBeTruthy();
+    expect(screen.getByText('Webhooks unavailable')).toBeTruthy();
+    expect(screen.queryByText('Instagram automation')).toBeNull();
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://www.youtube.com/@brand');
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Reconnect'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/youtube/connect', {accountId: 'youtube-channel'});
+  });
+
+  it('links a channel without a custom url by its id', async () => {
+    channels = [{...youtubeChannel, username: 'UC_brand'}];
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Brand Channel');
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://www.youtube.com/channel/UC_brand');
+  });
+
+  it('offers to refresh a connected YouTube channel and finds it by network name', async () => {
+    channels = [youtubeChannel, channel];
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Brand Channel');
+    expect(screen.getAllByRole('button', {name: 'Refresh connection'})).toHaveLength(2);
+    await userEvent.setup().type(screen.getByRole('textbox', {name: 'Search by name, @username or network'}), 'youtube');
+    expect(screen.queryByText('Studio Instagram')).toBeNull();
+    expect(screen.getByText('Brand Channel')).toBeTruthy();
+  });
+
+  it('identifies YouTube when confirming and completing a disconnection', async () => {
+    channels = [youtubeChannel];
+    mockYouTube((method, path) => method === 'DELETE' && path === `${studioPath}/youtube-channel` ? {} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect YouTube?'});
+    expect(within(dialog).getByText('This workspace will no longer be connected to this YouTube channel.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+    expect(await screen.findByText('YouTube disconnected.')).toBeTruthy();
+  });
+
+  it('shows YouTube in Brazilian Portuguese', async () => {
+    vi.stubEnv('VITEST', '');
+    localStorage.setItem('plunk.locale', 'pt-BR');
+    vi.resetModules();
+    try {
+      channels = [];
+      const {SocialChannelsSettings} = await import('../SocialChannelsSettings');
+      render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
+      const user = userEvent.setup();
+      await user.click((await screen.findAllByRole('button', {name: 'Conectar canal'}))[0]!);
+      expect(screen.getByRole('button', {name: /YouTube Canal/})).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Mais detalhes sobre o YouTube'}));
+      expect(screen.getByText('Por que o YouTube')).toBeTruthy();
+      expect(screen.getByText('YouTube funciona bem com')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Conectar o YouTube'})).toBeTruthy();
+      for (const key of ['YouTube connected.', 'YouTube disconnected.', 'Disconnect YouTube?', 'Could not connect YouTube. Try again.',
+        'Permission to publish on YouTube is required. Connect again and allow it.', 'Choose the YouTube channels Plunk will publish to.',
+        'No YouTube channels found. Please create a channel first.', 'The YouTube channel you are reconnecting was not found.',
+        'All your YouTube channels are already connected.', 'This workspace will no longer be connected to this YouTube channel.']) {
+        expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+      }
+    } finally {
+      localStorage.removeItem('plunk.locale');
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('YouTube channel confirmation', () => {
+  const first = {id: 'UC_one', username: 'first', displayName: 'First Channel', avatarUrl: null, locked: false};
+  const second = {id: 'UC_two', username: 'second', displayName: 'Second Channel', avatarUrl: null, locked: false};
+  const renderFinish = (identities = [first], overrides: Partial<Parameters<typeof InstagramConnectionFinish>[0]> = {}) => {
+    const props = {onClose: vi.fn(), onRetry: vi.fn(), onFinish: vi.fn()};
+    render(<InstagramConnectionFinish youtube method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities}} {...props} {...overrides} />);
+    return props;
+  };
+
+  it('pre-checks a single channel and finishes with its id', async () => {
+    const props = renderFinish();
+    expect(screen.queryByRole('checkbox', {name: 'Select all accounts'})).toBeNull();
+    expect((screen.getByRole('checkbox', {name: /First Channel/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['UC_one']);
+  });
+
+  it('starts several channels unchecked and lets the user select all of them', async () => {
+    const props = renderFinish([first, second]);
+    const user = userEvent.setup();
+    expect((screen.getByRole('checkbox', {name: /First Channel/}) as HTMLInputElement).checked).toBe(false);
+    await user.click(screen.getByRole('checkbox', {name: 'Select all accounts'}));
+    expect(screen.getByText('2 selected')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['UC_one', 'UC_two']);
+  });
+
+  it('locks an already connected channel and says so', () => {
+    renderFinish([{...first, locked: true}]);
+    expect(screen.getByText('All your YouTube channels are already connected.')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name: /First Channel/})).toBeNull();
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a reconnect offers only the card being reconnected, with no switch account', () => {
+    renderFinish([first], {offer: {method: 'UNIFIED', accountId: 'youtube-channel', identities: [first]}});
+    expect(screen.queryByRole('button', {name: 'Switch account'})).toBeNull();
+    expect(screen.getByText('First Channel')).toBeTruthy();
+  });
+
+  it('leaves without connecting when the dialog is closed, and stays open while saving', async () => {
+    const props = renderFinish();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+    cleanup();
+    const saving = renderFinish([first], {pending: true});
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(saving.onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers help with the YouTube guide, the docs and what to do when the channel is missing', async () => {
+    renderFinish();
+    await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
+    expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
+    expect(screen.getByText('Connecting your YouTube account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/youtube');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+  });
+});

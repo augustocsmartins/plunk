@@ -1,4 +1,4 @@
-export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK';
+export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE';
 
 export type InstagramLoginMethod = 'INSTAGRAM' | 'UNIFIED';
 

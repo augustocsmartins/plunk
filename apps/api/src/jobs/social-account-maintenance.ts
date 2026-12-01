@@ -17,6 +17,8 @@ import {ThreadsAdapter} from '../services/social/ThreadsAdapter.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokAdapter} from '../services/social/TikTokAdapter.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
+import {YouTubeAdapter} from '../services/social/YouTubeAdapter.js';
+import {youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
 import {decryptSocialToken, encryptSocialToken} from '../services/social/socialTokenCrypto.js';
 
@@ -294,22 +296,31 @@ async function maintainThreads() {
 // TikTok access tokens last a day and are renewed with a refresh token that outlives them.
 const TIKTOK_REFRESH_AHEAD_MS = 60 * 60_000;
 
-function dueTikTok(now: number): Prisma.SocialAccountWhereInput {
+// Google access tokens last an hour, so they are renewed shortly ahead of their end.
+const YOUTUBE_REFRESH_AHEAD_MS = 20 * 60_000;
+
+/** A network whose access tokens are renewed with a long-lived refresh token. */
+interface RefreshableAdapter {
+  refreshToken(refreshToken: string): Promise<{accessToken: string; refreshToken: string; tokenExpiresAt: Date}>;
+  verifyConnection(accessToken: string): Promise<unknown>;
+}
+
+function dueRefreshable(platform: 'TIKTOK' | 'YOUTUBE', aheadMs: number, now: number): Prisma.SocialAccountWhereInput {
   return {
-    platform: 'TIKTOK',
+    platform,
     status: 'CONNECTED',
     OR: [
-      {tokenExpiresAt: {lte: new Date(now + TIKTOK_REFRESH_AHEAD_MS)}},
+      {tokenExpiresAt: {lte: new Date(now + aheadMs)}},
       {accessToken: {not: null}, OR: [{lastVerifiedAt: {lte: new Date(now - DAY_MS)}}, {lastVerifiedAt: null}]},
     ],
   };
 }
 
 /**
- * Refresh and verify one TikTok account. An expired access token is renewed with the refresh token; a dead refresh
- * token, or a token TikTok rejects even after a renewal, marks the channel for reconnection.
+ * Refresh and verify one TikTok or YouTube account. An expired access token is renewed with the refresh token; a dead refresh
+ * token, or a token the network rejects even after a renewal, marks the channel for reconnection.
  */
-async function maintainTikTokAccount(account: SocialAccount, adapter: TikTokAdapter, encryptionKey: string) {
+async function maintainRefreshableAccount(account: SocialAccount, adapter: RefreshableAdapter, encryptionKey: string, aheadMs: number) {
   if (!account.accessToken) return;
   const now = Date.now();
   const expiresAt = account.tokenExpiresAt?.getTime() ?? Infinity;
@@ -348,7 +359,7 @@ async function maintainTikTokAccount(account: SocialAccount, adapter: TikTokAdap
     },
   );
 
-  if (expiresAt <= now + TIKTOK_REFRESH_AHEAD_MS && !(await refresh())) return;
+  if (expiresAt <= now + aheadMs && !(await refresh())) return;
   if (account.lastVerifiedAt && account.lastVerifiedAt.getTime() > now - DAY_MS) return;
 
   const saveVerified = () => updateCurrent(account, {lastVerifiedAt: new Date()});
@@ -377,12 +388,20 @@ async function maintainTikTokAccount(account: SocialAccount, adapter: TikTokAdap
 /** Refresh and verify TikTok tokens. A dead token marks the channel for reconnection. */
 async function maintainTikTok() {
   const config = tiktokConfig();
-  if (!config) return;
-  const adapter = new TikTokAdapter(config);
+  if (config) await maintainRefreshable('TIKTOK', new TikTokAdapter(config), config.tokenEncryptionKey, TIKTOK_REFRESH_AHEAD_MS);
+}
+
+/** Refresh and verify YouTube tokens. A dead grant marks the channel for reconnection. */
+async function maintainYouTube() {
+  const config = youtubeConfig();
+  if (config) await maintainRefreshable('YOUTUBE', new YouTubeAdapter(config), config.tokenEncryptionKey, YOUTUBE_REFRESH_AHEAD_MS);
+}
+
+async function maintainRefreshable(platform: 'TIKTOK' | 'YOUTUBE', adapter: RefreshableAdapter, encryptionKey: string, aheadMs: number) {
   let after: string | undefined;
   for (;;) {
     const batch = await prisma.socialAccount.findMany({
-      where: {...dueTikTok(Date.now()), ...(after ? {id: {gt: after}} : {})},
+      where: {...dueRefreshable(platform, aheadMs, Date.now()), ...(after ? {id: {gt: after}} : {})},
       select: {id: true}, orderBy: {id: 'asc'}, take: BATCH_SIZE,
     });
     for (const {id} of batch) {
@@ -391,8 +410,8 @@ async function maintainTikTok() {
       const owner = randomUUID();
       if ((await redis.set(lock, owner, 'PX', LOCK_MS, 'NX')) !== 'OK') continue;
       try {
-        const account = await prisma.socialAccount.findFirst({where: {...dueTikTok(Date.now()), id}});
-        if (account) await maintainTikTokAccount(account, adapter, config.tokenEncryptionKey);
+        const account = await prisma.socialAccount.findFirst({where: {...dueRefreshable(platform, aheadMs, Date.now()), id}});
+        if (account) await maintainRefreshableAccount(account, adapter, encryptionKey, aheadMs);
       } finally {
         await redis.eval(RELEASE_LOCK, 1, lock, owner);
       }
@@ -401,11 +420,12 @@ async function maintainTikTok() {
   }
 }
 
-/** Sweep due Instagram, Facebook, Threads and TikTok accounts across configured providers. */
+/** Sweep due Instagram, Facebook, Threads, TikTok and YouTube accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   await maintainFacebookPages();
   await maintainThreads();
   await maintainTikTok();
+  await maintainYouTube();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

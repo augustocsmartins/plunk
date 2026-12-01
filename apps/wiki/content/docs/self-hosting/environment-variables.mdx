@@ -268,6 +268,17 @@ Connect TikTok accounts as channels. Create an app in [TikTok for Developers](ht
 | `TIKTOK_CLIENT_SECRET` | When enabled | The client secret of your TikTok app.                                                                                                        | —              |
 | `TIKTOK_SCOPES`        | No           | Comma-separated TikTok OAuth scope override; `user.info.basic` and `video.publish` are always requested. Drop the scopes your app lacks a product for, such as `user.info.profile`, `user.info.stats` and `video.list`. | Plunk defaults |
 
+## YouTube
+
+Connect YouTube channels as channels. Create an OAuth client (Web application) in the [Google Cloud console](https://console.cloud.google.com/apis/credentials), enable the **YouTube Data API v3** (and the **YouTube Analytics API** for the default analytics scope), and register `${API_URI}/youtube/callback` as an authorized redirect URI. Connections request offline access so Plunk can renew the one-hour access token; every channel a Google login owns can be connected. Google access tokens are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY`.
+
+| Variable                | Required     | Description                                                                                                                                                                                                  | Default        |
+| ----------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| `YOUTUBE_ENABLED`       | No           | Lists YouTube as a channel. Connections require valid credentials.                                                                                                                                           | `true`         |
+| `YOUTUBE_CLIENT_ID`     | When enabled | The client ID of your Google OAuth client.                                                                                                                                                                   | —              |
+| `YOUTUBE_CLIENT_SECRET` | When enabled | The client secret of your Google OAuth client.                                                                                                                                                               | —              |
+| `YOUTUBE_SCOPES`        | No           | Comma- or space-separated Google OAuth scope override; a YouTube upload scope and a YouTube read scope are always requested. Drop `https://www.googleapis.com/auth/yt-analytics.readonly` without the Analytics API. | Plunk defaults |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

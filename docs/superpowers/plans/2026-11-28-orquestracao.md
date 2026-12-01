@@ -106,3 +106,5 @@ Início: 28/11/2026 23:25
 - 30/11 19:08 Facebook fechado (144 arquivos / 2648 testes, tsc 0, migrate 0). Commit cbad413 enviado ao PR #2. Lançado Threads (Sonnet).
 - 30/11 19:38 Threads fechado (146/2787, tsc 0). Commit enviado ao PR #2.
 - 30/11 19:57 ciclo: Sonnet porta TikTok.
+- 30/11 20:18 TikTok fechado (148/2949, tsc 0). Pendente transversal: aviso de permissões faltantes por canal. Commit enviado ao PR #2.
+- 30/11 20:57 ciclo: Sonnet porta YouTube.

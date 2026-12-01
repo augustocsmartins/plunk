@@ -9,6 +9,7 @@ describe('redactAccessLogUrl', () => {
     ['/instagram/callback?code=abc&state=xyz', '/instagram/callback?[redacted]'],
     ['/Instagram/Callback?code=abc', '/Instagram/Callback?[redacted]'],
     ['/tiktok/callback?code=abc&state=xyz', '/tiktok/callback?[redacted]'],
+    ['/youtube/callback?code=abc&state=xyz', '/youtube/callback?[redacted]'],
     ['/threads/callback?code=abc&state=xyz', '/threads/callback?[redacted]'],
     ['/r/opaque?r=token&other=secret', '/r/opaque?[redacted]'],
     ['/api/R/opaque/?r=token', '/api/R/opaque/?[redacted]'],
@@ -20,6 +21,12 @@ describe('redactAccessLogUrl', () => {
     const ticket = 'a'.repeat(64);
     expect(redactAccessLogUrl(`/workspaces/w1/social-channels/tiktok/connections/${ticket}`))
       .toBe('/workspaces/w1/social-channels/tiktok/connections/[redacted]');
+  });
+
+  it('redacts the confirmation ticket of a YouTube connection', () => {
+    const ticket = 'a'.repeat(64);
+    expect(redactAccessLogUrl(`/workspaces/w1/social-channels/youtube/connections/${ticket}`))
+      .toBe('/workspaces/w1/social-channels/youtube/connections/[redacted]');
   });
 
   it('leaves other routes and query-less urls alone', () => {

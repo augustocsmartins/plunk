@@ -3,7 +3,7 @@ import {
   Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@plunk/ui';
-import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, RefreshCw} from 'lucide-react';
+import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, RefreshCw, Youtube} from 'lucide-react';
 import type {ComponentType} from 'react';
 import {useState} from 'react';
 
@@ -15,9 +15,10 @@ export const INSTAGRAM_GUIDE = 'https://docs.trypost.it/platforms/instagram';
 const MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#instagram';
 export const THREADS_GUIDE = 'https://docs.trypost.it/platforms/threads';
 export const TIKTOK_GUIDE = 'https://docs.trypost.it/platforms/tiktok';
+export const YOUTUBE_GUIDE = 'https://docs.trypost.it/platforms/youtube';
 const DOCS = ['TryPost documentation', 'https://docs.trypost.it'] as const;
 
-type OAuthNetwork = 'threads' | 'tiktok';
+type OAuthNetwork = 'threads' | 'tiktok' | 'youtube';
 
 /** Networks connected through a plain OAuth redirect, each with the copy of its details step. */
 const OAUTH_NETWORKS: Record<OAuthNetwork, {
@@ -49,6 +50,24 @@ const OAUTH_NETWORKS: Record<OAuthNetwork, {
     features: ['Images', 'Videos', 'Analytics'],
     help: [['Connecting your TikTok account', TIKTOK_GUIDE], ['TikTok media requirements', 'https://docs.trypost.it/knowledge-base/media#tiktok'], DOCS],
   },
+  youtube: {
+    name: 'YouTube', subtitle: 'Channel', Icon: Youtube,
+    detailsLabel: 'More details about YouTube', why: 'Why YouTube', connect: 'Connect YouTube',
+    reasons: [
+      'Reach an audience of 2 billion people.',
+      'Get found on the world’s second-largest search engine.',
+      'Tap into more than a billion hours of video watched every day.',
+    ],
+    tip: 'Shorts are vertical videos of up to three minutes. A clear title helps, since it is what people see first in search and in the Shorts feed.',
+    features: ['Videos', 'Analytics'],
+    help: [['Connecting your YouTube account', YOUTUBE_GUIDE], ['YouTube media requirements', 'https://docs.trypost.it/knowledge-base/media#youtube'], DOCS],
+  },
+};
+/** The networks each details step suggests, as the reference lists them; only those the install offers are shown. */
+const WORKS_WELL_WITH: Record<OAuthNetwork, ReadonlyArray<'Instagram' | 'TikTok' | 'YouTube' | 'Facebook'>> = {
+  threads: ['Instagram'],
+  tiktok: ['YouTube', 'Instagram'],
+  youtube: ['TikTok', 'Instagram', 'Facebook'],
 };
 const LINK_PAGE_HELP = 'https://www.facebook.com/business/help/connect-instagram-to-page';
 const METHOD_HELP = [
@@ -173,11 +192,12 @@ function MethodCard({method, disabled, onConnect}: {
   );
 }
 
-function OAuthNetworkDetails({network, methods, error, pending, onConnect}: {
-  network: OAuthNetwork; methods: readonly InstagramLoginMethod[]; error?: string; pending: boolean; onConnect?: () => void;
+function OAuthNetworkDetails({network, available, error, pending, onConnect}: {
+  network: OAuthNetwork; available: ReadonlySet<string>; error?: string; pending: boolean; onConnect?: () => void;
 }) {
   const {t} = useTranslation();
   const copy = OAUTH_NETWORKS[network];
+  const siblings = WORKS_WELL_WITH[network].filter(name => available.has(name));
   return (
     <>
       <DialogHeader className="px-8 text-center">
@@ -200,10 +220,10 @@ function OAuthNetworkDetails({network, methods, error, pending, onConnect}: {
               <li key={feature}><Badge variant="neutral">{t(feature)}</Badge></li>
             ))}</ul>
           </section>
-          {methods.length > 0 && (
+          {siblings.length > 0 && (
             <section>
               <h3 className="mb-2 font-semibold">{t('{network} works well with', {network: copy.name})}</h3>
-              <ul className="flex flex-wrap gap-1"><li><Badge variant="neutral">Instagram</Badge></li></ul>
+              <ul className="flex flex-wrap gap-1">{siblings.map(name => <li key={name}><Badge variant="neutral">{name}</Badge></li>)}</ul>
             </section>
           )}
         </div>
@@ -217,14 +237,16 @@ function OAuthNetworkDetails({network, methods, error, pending, onConnect}: {
   );
 }
 
-export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true}: {
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, onYouTube, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true}: {
   methods: readonly InstagramLoginMethod[];
   onFacebook?: () => void;
   onThreads?: () => void;
   onTikTok?: () => void;
+  onYouTube?: () => void;
   facebookEnabled?: boolean;
   threadsEnabled?: boolean;
   tiktokEnabled?: boolean;
+  youtubeEnabled?: boolean;
   linking: boolean;
   pending: boolean;
   error?: string;
@@ -238,7 +260,12 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
   const OAUTH_CARDS = [
     {id: 'threads', enabled: threadsEnabled, connect: onThreads},
     {id: 'tiktok', enabled: tiktokEnabled, connect: onTikTok},
+    {id: 'youtube', enabled: youtubeEnabled, connect: onYouTube},
   ] as const;
+  const available = new Set([
+    ...(methods.length > 0 ? ['Instagram'] : []), ...(facebookEnabled && onFacebook ? ['Facebook'] : []),
+    ...OAUTH_CARDS.filter(card => card.enabled && card.connect).map(card => OAUTH_NETWORKS[card.id].name),
+  ]);
   const requestClose = () => {
     if (pending) return;
     if (step === 'methods') setConfirmExit(true);
@@ -295,8 +322,8 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
             })}
           </>
         ) : step !== 'details' && step !== 'methods' ? (
-          <OAuthNetworkDetails network={step} methods={methods} error={error} pending={pending}
-            onConnect={step === 'threads' ? onThreads : onTikTok} />
+          <OAuthNetworkDetails network={step} available={available} error={error} pending={pending}
+            onConnect={{threads: onThreads, tiktok: onTikTok, youtube: onYouTube}[step]} />
         ) : step === 'details' ? (
           <>
             <DialogHeader className="px-8 text-center">
