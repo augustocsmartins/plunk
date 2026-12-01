@@ -114,3 +114,6 @@ Início: 28/11/2026 23:25
 - 30/11 22:58 ciclo: Sonnet porta Telegram.
 - 30/11 23:20 Telegram fechado (155 arquivos, 0 falhas; tsc 0). As 7 redes conectam. Falta a linha Transversal. Commit enviado ao PR #2.
 - 30/11 23:58 ciclo: Sonnet faz a linha Transversal da área de canais.
+- 01/12 00:40 Transversal fechado (165/3526, tsc 0). Área de canais completa (232 linhas resolvidas). Desvios a avisar: sem barra lateral de canais/arrastar, desconexão sem digitar palavra, lista sem paginação, Facebook sem read_insights/escopos de capa por padrão, fuso inicial UTC.
+- 01/12 00:45 área de canais publicada em forge-2.
+- 01/12 00:58 sem resposta sobre as 4 diferenças; ciclo: Sonnet escreve o plano da etapa 4 (paridade com TryPost, testes do TryPost como roteiro).
