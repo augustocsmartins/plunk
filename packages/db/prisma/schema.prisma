@@ -559,6 +559,8 @@ model Campaign {
   // archived-count query that drives the list's Archived toggle.
   @@index([workspaceId, archived, createdAt])
   @@index([scheduledFor])
+  @@index([workspaceId, scheduledFor]) // calendar and board: campaigns by when they are scheduled
+  @@index([workspaceId, sentAt]) // calendar and board: campaigns by when they went out
   @@index([segmentId])
   @@index([audienceCondition(ops: JsonbOps)], type: Gin) // GIN index for campaign audience condition queries
   @@map("campaigns")
@@ -1747,6 +1749,8 @@ model Post {
   @@index([postGroupId])
   @@index([status, scheduledAt])
   @@index([status, publishedAt])
+  @@index([workspaceId, status, publishedAt]) // calendar: sent posts by when they went out
+  @@index([workspaceId, status, createdAt]) // board and drafts: newest created first
   @@map("posts")
 }
 

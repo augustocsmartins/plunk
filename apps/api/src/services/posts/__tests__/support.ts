@@ -106,12 +106,17 @@ export async function buildApp() {
   const {HttpException, ValidationError} = await import('../../../exceptions/index.js');
   const {Posts} = await import('../../../controllers/Posts.js');
   const {PostsSchedule} = await import('../../../controllers/PostsSchedule.js');
+  const {PostsCalendar} = await import('../../../controllers/PostsCalendar.js');
+  const {PostsBoard} = await import('../../../controllers/PostsBoard.js');
+  const {PostsPublishPage} = await import('../../../controllers/PostsPublishPage.js');
+  const {ComposerData} = await import('../../../controllers/ComposerData.js');
+  const {InstagramAudio} = await import('../../../controllers/InstagramAudio.js');
   class TestServer extends Server {
     constructor() {
       super();
       this.app.use(json());
       this.app.use(cookieParser());
-      this.addControllers([new Posts(), new PostsSchedule()]);
+      this.addControllers([new Posts(), new PostsSchedule(), new PostsCalendar(), new PostsBoard(), new PostsPublishPage(), new ComposerData(), new InstagramAudio()]);
       this.app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         const errors = error instanceof ValidationError ? error.errors : undefined;
         res.status(error instanceof HttpException ? error.code : 500).json({success: false, message: (error as Error).message, errors});
@@ -150,3 +155,10 @@ export const rawPost = (workspaceId: string, accountId: string, data: Json = {})
 
 export const timesOf = async (accountId: string, where: Json = {}): Promise<Array<[string, string | null]>> =>
   (await prisma.post.findMany({where: {socialAccountId: accountId, ...where}, orderBy: [{scheduledAt: 'asc'}, {id: 'asc'}], select: {id: true, scheduledAt: true}})).map(post => [post.id, post.scheduledAt?.toISOString() ?? null]);
+
+/** A workspace label and, optionally, the posts it is attached to. */
+export async function label(workspaceId: string, name = 'Label', postIds: string[] = [], color = '#112233') {
+  const row = await prisma.workspaceLabel.create({data: {workspaceId, name, color}});
+  for (const postId of postIds) await prisma.postLabel.create({data: {postId, labelId: row.id}});
+  return row;
+}

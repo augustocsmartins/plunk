@@ -11,6 +11,7 @@ import {
   PUBLISHING_TIMED_OUT_MESSAGE,
   recoverStuckPosts,
   releaseDueLimitRetries,
+  STUCK_AFTER_MS,
   type SweepDeps,
   syncPostPublishSchedulers,
 } from '../post-publish-scheduler.js';
@@ -175,6 +176,22 @@ describe('recovering stuck posts', () => {
     const fresh = await post({status: 'publishing', publishStatus: 'publishing', publicationUpdatedAt: new Date()});
     await recoverStuckPosts();
     expect((await reload(fresh.id)).publishStatus).toBe('publishing');
+  });
+
+  it('uses the same one hour as TryPost (`now()->subHour()`): 59 minutes is left alone, exactly an hour and more is failed', async () => {
+    const now = new Date('2030-03-10T12:00:00Z');
+    const aged = async (minutes: number) => {
+      const at = new Date(now.getTime() - minutes * 60_000);
+      const created = await post({status: 'publishing', publishStatus: 'publishing', publicationUpdatedAt: at});
+      await prisma.$executeRaw`UPDATE "posts" SET "updatedAt" = ${at} WHERE id = ${created.id}`;
+      return created.id;
+    };
+    const [young, boundary, old] = [await aged(59), await aged(60), await aged(61)];
+    expect(STUCK_AFTER_MS).toBe(3_600_000);
+    await recoverStuckPosts(now);
+    expect((await reload(young!)).publishStatus).toBe('publishing');
+    expect((await reload(boundary!)).publishStatus).toBe('failed');
+    expect((await reload(old!)).publishStatus).toBe('failed');
   });
 
   it('settles a post whose publication finished but whose status never moved', async () => {

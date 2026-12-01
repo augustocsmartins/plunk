@@ -125,3 +125,5 @@ Início: 28/11/2026 23:25
 - 01/12 11:10 ciclo: Sonnet inicia bloco B (posts, fila, reflow de fuso, desconexão, Instagram).
 - 01/12 11:54 B1-B2 feitos (190/3947, tsc 0). Falta B3, B4, B5. Commit enviado ao PR #2.
 - 01/12 12:18 ciclo: Sonnet faz B4 (publicação no Instagram).
+- 01/12 13:13 B4 feito (198/4204, tsc 0). Pendências: Worker do Story, B4b (próximo Reel), e-mails de resultado e nova tentativa manual. Conferir: recuperação de travados em 30 min (inventário dizia >1 h).
+- 01/12 13:31 TryPost: travado = 1 h (RecoverStuckPosts.php:36); Plunk usa 30 min, corrigir. Ciclo: Sonnet faz B3, B5 e o ajuste.

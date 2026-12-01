@@ -31,10 +31,12 @@ import {Activity} from './controllers/Activity.js';
 import {Analytics} from './controllers/Analytics.js';
 import {Auth} from './controllers/Auth.js';
 import {Campaigns} from './controllers/Campaigns.js';
+import {ComposerData} from './controllers/ComposerData.js';
 import {Contacts} from './controllers/Contacts.js';
 import {Domains} from './controllers/Domains.js';
 import {Emails} from './controllers/Emails.js';
 import {Events} from './controllers/Events.js';
+import {InstagramAudio} from './controllers/InstagramAudio.js';
 import {Invitations} from './controllers/Invitations.js';
 import {Oauth} from './controllers/Oauth/index.js';
 import {Workspaces} from './controllers/Workspaces.js';
@@ -43,6 +45,9 @@ import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
 import {Media} from './controllers/Media.js';
 import {Posts} from './controllers/Posts.js';
+import {PostsBoard} from './controllers/PostsBoard.js';
+import {PostsCalendar} from './controllers/PostsCalendar.js';
+import {PostsPublishPage} from './controllers/PostsPublishPage.js';
 import {PostsSchedule} from './controllers/PostsSchedule.js';
 import {Uploads} from './controllers/Uploads.js';
 import {Users} from './controllers/Users.js';
@@ -192,6 +197,11 @@ const server = new (class extends Server {
       new Media(),
       new Posts(),
       new PostsSchedule(),
+      new PostsCalendar(),
+      new PostsBoard(),
+      new PostsPublishPage(),
+      new ComposerData(),
+      new InstagramAudio(),
       new Webhooks(),
       new WhatsApp(),
       new WhatsAppActions(),
