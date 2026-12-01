@@ -1452,3 +1452,448 @@ describe('YouTube channel confirmation', () => {
     expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
   });
 });
+
+describe('Pinterest profile channel', () => {
+  const pinterestChannel: SocialChannelDto = {
+    ...channel, id: 'pinterest-profile', platform: 'PINTEREST', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
+    avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
+  };
+  const consentUrl = () => new URL('#pinterest-consent', window.location.href).href;
+  const mockPinterest = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined) => {
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'POST' && path === studioPath + '/pinterest/connect') return {success: true, data: {url: consentUrl()}};
+      return original(method, path, body);
+    });
+  };
+  const openGrid = async () => {
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', {name: 'Connect channel'}))[0]!);
+    return user;
+  };
+
+  it('offers a Pinterest account in the channel grid and starts its connection', async () => {
+    channels = [];
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: /Pinterest Profile/}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/pinterest/connect', {});
+    await waitFor(() => expect(window.location.hash).toBe('#pinterest-consent'));
+  });
+
+  it('lists the networks alphabetically with Pinterest between Instagram and Threads', async () => {
+    channels = [];
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    await openGrid();
+    const names = ['Facebook', 'Instagram', 'Pinterest', 'Threads', 'TikTok'].map(name =>
+      screen.getByRole('button', {name: new RegExp(`^${name} `)}));
+    for (const [index, button] of names.entries()) {
+      if (index > 0) expect(names[index - 1]!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('does not offer Pinterest when the install switched it off', async () => {
+    channels = [];
+    render(<StaticSettings workspaceId="studio" canManage pinterestEnabled={false} />, {wrapper: swrWrapper});
+    await openGrid();
+    expect(screen.queryByRole('button', {name: /Pinterest/})).toBeNull();
+    expect(screen.getByRole('button', {name: /Facebook Page/})).toBeTruthy();
+  });
+
+  it('the info button opens the Pinterest details and back returns to the grid', async () => {
+    channels = [];
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Pinterest'}));
+    expect(screen.getByText('Why Pinterest')).toBeTruthy();
+    for (const reason of ['Inspire and get discovered by 482 million active users.', 'Drive high-quality referral traffic straight to your site.', 'Reach people who are actively planning what to buy.']) {
+      expect(screen.getByText(reason)).toBeTruthy();
+    }
+    expect(screen.getByText(/80% of weekly Pinners have discovered a new brand/)).toBeTruthy();
+    expect(screen.getByText('Supported features')).toBeTruthy();
+    for (const feature of ['Images', 'Videos', 'Analytics']) expect(screen.getByText(feature)).toBeTruthy();
+    expect(screen.getByText('Pinterest works well with')).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.stringContaining('/pinterest/connect'), expect.anything());
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByRole('button', {name: /Pinterest Profile/})).toBeTruthy();
+  });
+
+  it('connecting from the Pinterest details starts the same flow as the card and links its help', async () => {
+    channels = [];
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Pinterest'}));
+    await user.click(screen.getByRole('button', {name: /Help/}));
+    expect(screen.getByText('Connecting your Pinterest account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/pinterest');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', {name: 'Connect Pinterest'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/pinterest/connect', {});
+  });
+
+  it('closing the network list from the Pinterest details does not ask for confirmation', async () => {
+    channels = [];
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = await openGrid();
+    await user.click(screen.getByRole('button', {name: 'More details about Pinterest'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Instagram Connection in Progress')).toBeNull();
+  });
+
+  it('shows the Pinterest account selection and confirms through the Pinterest endpoint', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'PINTEREST', socialConnection: 'pinterest-ticket'};
+    const endpoint = studioPath + '/pinterest/connections/pinterest-ticket';
+    mockPinterest((method, path) => {
+      if (path === endpoint && method === 'GET') return {success: true, data: {accountId: null, identities: [
+        {id: '123456789', displayName: 'Brand', username: 'brand', avatarUrl: null, locked: false},
+      ]}};
+      if (path === endpoint && method === 'POST') return {success: true};
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    expect(dialog.getByText('Choose the Pinterest profile Plunk will publish to.')).toBeTruthy();
+    expect(dialog.getByText('Profile')).toBeTruthy();
+    expect(dialog.getByText('@brand')).toBeTruthy();
+    expect((dialog.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', endpoint, {identities: ['123456789']});
+    expect(await screen.findByText('Pinterest connected.')).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+  });
+
+  it('refreshes the selection when the Pinterest offer expired while finishing', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'select', socialPlatform: 'PINTEREST', socialConnection: 'pinterest-ticket'};
+    const endpoint = studioPath + '/pinterest/connections/pinterest-ticket';
+    let expired = false;
+    mockPinterest((method, path) => {
+      if (path === endpoint && method === 'GET') {
+        if (expired) throw Object.assign(new Error('gone'), {status: 404});
+        return {success: true, data: {accountId: null, identities: [{id: '1', displayName: 'Brand', username: null, avatarUrl: null, locked: false}]}};
+      }
+      if (path === endpoint && method === 'POST') {
+        expired = true;
+        throw Object.assign(new Error('gone'), {status: 404});
+      }
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Connect your account'}));
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Finish connection'}));
+    expect(await screen.findByRole('dialog', {name: 'This connection expired'})).toBeTruthy();
+  });
+
+  it('lets a Pinterest user switch accounts and return to the same selection', async () => {
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish pinterest method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities: [{id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false}]}}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    expect(screen.getByText(/Go to Pinterest and switch to the account/)).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+    expect(screen.getByText('Brand')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Switch account'}));
+    await user.click(screen.getByRole('button', {name: 'Connect to Pinterest'}));
+    expect(retry).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it.each([
+    ['cancelled', undefined, 'Connection cancelled', 'Try again'],
+    ['error', 'publish_permission_missing', 'Permission to publish on Pinterest is required. Connect again and allow it.', 'Try again'],
+    ['error', 'wrong_account', 'That is a different account. Authorize the one you are reconnecting.', 'Try again'],
+    ['error', 'error_connecting', 'Error connecting account. Please try again.', 'Try again'],
+    ['error', undefined, 'Error connecting account. Please try again.', 'Try again'],
+  ] as const)('explains Pinterest %s (%s) with a way back and a retry', async (result, failure, message, retryLabel) => {
+    const retry = vi.fn();
+    const close = vi.fn();
+    render(<InstagramConnectionFinish pinterest method="UNIFIED" loading={false} result={result} failure={failure}
+      expired={false} pending={false} onClose={close} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText(message)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: retryLabel}));
+    expect(retry).toHaveBeenCalledOnce();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Back'}));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('shows an expired Pinterest connection and lets the user start again', async () => {
+    const retry = vi.fn();
+    render(<InstagramConnectionFinish pinterest method="UNIFIED" loading={false} result="select" expired pending={false}
+      onClose={vi.fn()} onRetry={retry} onFinish={vi.fn()} />);
+    expect(screen.getByText('This connection expired')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Start again'}));
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed Pinterest reconnect for the original channel', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'error', socialPlatform: 'PINTEREST',
+      socialAccount: 'pinterest-profile', socialFailure: 'wrong_account'};
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    const dialog = within(await screen.findByRole('dialog', {name: 'Could not connect'}));
+    expect(dialog.getByText('That is a different account. Authorize the one you are reconnecting.')).toBeTruthy();
+    await userEvent.setup().click(dialog.getByRole('button', {name: 'Try again'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/pinterest/connect', {accountId: 'pinterest-profile'});
+  });
+
+  it('shows a cancelled Pinterest consent without connecting anything', async () => {
+    mocks.router.query = {tab: 'social', workspaceId: 'studio', socialResult: 'cancelled', socialPlatform: 'PINTEREST'};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Connection cancelled'})).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+  });
+
+  it('lists a Pinterest account with its health, profile link and a reconnect that keeps the card', async () => {
+    channels = [{...pinterestChannel, status: 'TOKEN_EXPIRED'}];
+    mockPinterest();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByText('Brand')).toBeTruthy();
+    expect(screen.getByText('Token expired')).toBeTruthy();
+    expect(screen.getByText('Webhooks unavailable')).toBeTruthy();
+    expect(screen.queryByText('Instagram automation')).toBeNull();
+    expect(screen.getByRole('link', {name: 'View profile'}).getAttribute('href')).toBe('https://www.pinterest.com/brand/');
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Reconnect'}));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', studioPath + '/pinterest/connect', {accountId: 'pinterest-profile'});
+  });
+
+  it('offers to refresh a connected Pinterest account and finds it by network name', async () => {
+    channels = [pinterestChannel, channel];
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Brand');
+    expect(screen.getAllByRole('button', {name: 'Refresh connection'})).toHaveLength(2);
+    await userEvent.setup().type(screen.getByRole('textbox', {name: 'Search by name, @username or network'}), 'pinterest');
+    expect(screen.queryByText('Studio Instagram')).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('identifies Pinterest when confirming and completing a disconnection', async () => {
+    channels = [pinterestChannel];
+    mockPinterest((method, path) => method === 'DELETE' && path === `${studioPath}/pinterest-profile` ? {} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect Pinterest?'});
+    expect(within(dialog).getByText('This workspace will no longer be connected to this Pinterest profile.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+    expect(await screen.findByText('Pinterest disconnected.')).toBeTruthy();
+  });
+
+  it('shows Pinterest in Brazilian Portuguese', async () => {
+    vi.stubEnv('VITEST', '');
+    localStorage.setItem('plunk.locale', 'pt-BR');
+    vi.resetModules();
+    try {
+      channels = [];
+      const {SocialChannelsSettings} = await import('../SocialChannelsSettings');
+      render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper: swrWrapper});
+      const user = userEvent.setup();
+      await user.click((await screen.findAllByRole('button', {name: 'Conectar canal'}))[0]!);
+      expect(screen.getByRole('button', {name: /Pinterest Perfil/})).toBeTruthy();
+      await user.click(screen.getByRole('button', {name: 'Mais detalhes sobre o Pinterest'}));
+      expect(screen.getByText('Por que o Pinterest')).toBeTruthy();
+      expect(screen.getByText('Pinterest funciona bem com')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Conectar o Pinterest'})).toBeTruthy();
+      for (const key of ['Pinterest connected.', 'Pinterest disconnected.', 'Disconnect Pinterest?', 'Could not connect Pinterest. Try again.',
+        'Permission to publish on Pinterest is required. Connect again and allow it.', 'Choose the Pinterest profile Plunk will publish to.']) {
+        expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+      }
+    } finally {
+      localStorage.removeItem('plunk.locale');
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('Pinterest profile confirmation', () => {
+  const profile = {id: '1', username: 'brand', displayName: 'Brand', avatarUrl: null, locked: false};
+  const renderFinish = (identities = [profile], overrides: Partial<Parameters<typeof InstagramConnectionFinish>[0]> = {}) => {
+    const props = {onClose: vi.fn(), onRetry: vi.fn(), onFinish: vi.fn()};
+    render(<InstagramConnectionFinish pinterest method="UNIFIED" loading={false} result="select" expired={false} pending={false}
+      offer={{method: 'UNIFIED', accountId: null, identities}} {...props} {...overrides} />);
+    return props;
+  };
+
+  it('pre-checks the single account and finishes with its id', async () => {
+    const props = renderFinish();
+    expect(screen.queryByRole('checkbox', {name: 'Select all accounts'})).toBeNull();
+    expect((screen.getByRole('checkbox', {name: /Brand/}) as HTMLInputElement).checked).toBe(true);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Finish connection'}));
+    expect(props.onFinish).toHaveBeenCalledExactlyOnceWith(['1']);
+  });
+
+  it('locks an already connected account and says so', () => {
+    renderFinish([{...profile, locked: true}]);
+    expect(screen.getByText('This Pinterest profile is already connected.')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', {name: /Brand/})).toBeNull();
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a reconnect offers only the card being reconnected, with no switch account', () => {
+    renderFinish([profile], {offer: {method: 'UNIFIED', accountId: 'pinterest-profile', identities: [profile]}});
+    expect(screen.queryByRole('button', {name: 'Switch account'})).toBeNull();
+    expect(screen.getByText('Brand')).toBeTruthy();
+  });
+
+  it('leaves without connecting when the dialog is closed, and stays open while saving', async () => {
+    const props = renderFinish();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onFinish).not.toHaveBeenCalled();
+    cleanup();
+    const saving = renderFinish([profile], {pending: true});
+    expect((screen.getByRole('button', {name: 'Finish connection'}) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.setup().keyboard('{Escape}');
+    expect(saving.onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers help with the Pinterest guide, the docs and what to do when the account is missing', async () => {
+    renderFinish();
+    await userEvent.setup().click(screen.getByRole('button', {name: /Need help/}));
+    expect(screen.getByText(/Missing an account\?/)).toBeTruthy();
+    expect(screen.getByText('Connecting your Pinterest account').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it/platforms/pinterest');
+    expect(screen.getByText('TryPost documentation').closest('a')?.getAttribute('href')).toBe('https://docs.trypost.it');
+  });
+});
+
+describe('Pinterest boards', () => {
+  const pinterestChannel: SocialChannelDto = {
+    ...channel, id: 'pinterest-profile', platform: 'PINTEREST', platformUserId: 'pin-1', username: 'trypostit', displayName: 'Try Post',
+    avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
+  };
+  const boardsPath = `${studioPath}/pinterest-profile/pinterest/boards`;
+  const cover = 'https://i.pinimg.com/400x300/cover.jpg';
+  const mockBoards = (extra: (method: string, path: string, body?: unknown) => unknown = () => undefined) => {
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      const handled = extra(method, path, body);
+      if (handled !== undefined) return handled;
+      if (method === 'GET' && path === boardsPath) {
+        return {success: true, data: {boards: [{id: 'board_1', name: 'Dísney', coverUrl: cover}, {id: 'board_2', name: 'Social', coverUrl: null}], truncated: false}};
+      }
+      return original(method, path, body);
+    });
+  };
+
+  it('the pinterest board picker searches, refreshes and creates boards', async () => {
+    channels = [pinterestChannel];
+    let boards = [{id: 'board_1', name: 'Dísney', coverUrl: cover}, {id: 'board_2', name: 'Social', coverUrl: null}];
+    mockBoards((method, path, body) => {
+      if (method === 'GET' && path === `${boardsPath}?refresh=true`) {
+        boards = [...boards, {id: 'board_3', name: 'Universal', coverUrl: null}];
+        return {success: true, data: {boards, truncated: false}};
+      }
+      if (method === 'POST' && path === boardsPath) return {success: true, data: {id: 'board_new', name: (body as {name: string}).name, coverUrl: null}};
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Boards'}));
+    const dialog = within(await screen.findByRole('dialog', {name: 'Pinterest boards'}));
+    expect(await dialog.findByText('Dísney')).toBeTruthy();
+    expect(dialog.getByText('@trypostit')).toBeTruthy();
+    expect(dialog.getByText('Social')).toBeTruthy();
+    expect(document.querySelector(`img[src="${cover}"]`)).not.toBeNull();
+
+    await user.type(dialog.getByRole('searchbox', {name: 'Search boards...'}), 'DIS');
+    expect(dialog.queryByText('Social')).toBeNull();
+    expect(dialog.getByText('Dísney')).toBeTruthy();
+    await user.type(dialog.getByRole('searchbox', {name: 'Search boards...'}), 'zzz');
+    expect(dialog.getByText('No board matches your search.')).toBeTruthy();
+    await user.clear(dialog.getByRole('searchbox', {name: 'Search boards...'}));
+
+    await user.click(dialog.getByRole('button', {name: 'Refresh boards'}));
+    expect(await dialog.findByText('Universal')).toBeTruthy();
+
+    await user.type(dialog.getByRole('textbox', {name: 'New board name'}), 'Recipes');
+    await user.click(dialog.getByRole('button', {name: 'Create'}));
+    expect(await dialog.findByText('Recipes')).toBeTruthy();
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', boardsPath, {name: 'Recipes'});
+    expect((dialog.getByRole('textbox', {name: 'New board name'}) as HTMLInputElement).value).toBe('');
+  });
+
+  it('says so when the account has no boards, and when the list is incomplete', async () => {
+    channels = [pinterestChannel];
+    mockBoards(( method, path) => method === 'GET' && path === boardsPath ? {success: true, data: {boards: [], truncated: true}} : undefined);
+    render(<Settings />, {wrapper: swrWrapper});
+    await userEvent.setup().click(await screen.findByRole('button', {name: 'Boards'}));
+    expect(await screen.findByText('No boards yet. Create one below.')).toBeTruthy();
+    expect(screen.getByText('Some boards could not be loaded. If yours is missing, open Pinterest and try again.')).toBeTruthy();
+  });
+
+  it('reports a failed refresh and a failed creation with the message Pinterest produced', async () => {
+    channels = [pinterestChannel];
+    mockBoards((method, path) => {
+      if (method === 'GET' && path === `${boardsPath}?refresh=true`) throw Object.assign(new Error('Pinterest could not complete this request. Try again.'), {status: 422});
+      if (method === 'POST' && path === boardsPath) throw Object.assign(new Error('Pinterest did not allow this. Reconnect your Pinterest account and try again.'), {status: 422});
+      return undefined;
+    });
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Boards'}));
+    const dialog = within(await screen.findByRole('dialog', {name: 'Pinterest boards'}));
+    await dialog.findByText('Social');
+    await user.click(dialog.getByRole('button', {name: 'Refresh boards'}));
+    expect(await dialog.findByText('Pinterest could not complete this request. Try again.')).toBeTruthy();
+    await user.type(dialog.getByRole('textbox', {name: 'New board name'}), 'Ideas');
+    await user.click(dialog.getByRole('button', {name: 'Create'}));
+    expect(await dialog.findByText('Pinterest did not allow this. Reconnect your Pinterest account and try again.')).toBeTruthy();
+    expect(dialog.getByText('Social')).toBeTruthy();
+  });
+
+  it('keeps Create off until a name is typed', async () => {
+    channels = [pinterestChannel];
+    mockBoards();
+    render(<Settings />, {wrapper: swrWrapper});
+    await userEvent.setup().click(await screen.findByRole('button', {name: 'Boards'}));
+    const dialog = within(await screen.findByRole('dialog', {name: 'Pinterest boards'}));
+    expect((dialog.getByRole('button', {name: 'Create'}) as HTMLButtonElement).disabled).toBe(true);
+    expect((dialog.getByRole('textbox', {name: 'New board name'}) as HTMLInputElement).maxLength).toBe(50);
+  });
+
+  it('closes without changing anything', async () => {
+    channels = [pinterestChannel];
+    mockBoards();
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Boards'}));
+    await screen.findByRole('dialog', {name: 'Pinterest boards'});
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('POST', expect.anything(), expect.anything());
+  });
+
+  it('lets members open the boards of a connected channel, without connection actions', async () => {
+    mocks.role = 'MEMBER';
+    channels = [pinterestChannel];
+    mockBoards();
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('button', {name: 'Boards'})).toBeTruthy();
+    expect(screen.queryByRole('button', {name: 'Disconnect'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Refresh connection'})).toBeNull();
+  });
+
+  it('offers no boards for a channel that is not connected or is of another network', async () => {
+    channels = [{...pinterestChannel, status: 'TOKEN_EXPIRED'}, channel];
+    mockBoards();
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Try Post');
+    expect(screen.queryByRole('button', {name: 'Boards'})).toBeNull();
+  });
+
+  it('shows the boards texts in Brazilian Portuguese', () => {
+    for (const key of ['Boards', 'Pinterest boards', 'Search boards...', 'Refresh boards', 'Loading boards…', 'No board matches your search.',
+      'No boards yet. Create one below.', 'New board name', 'Create', 'Enter a board name of up to 50 characters.',
+      'Pinterest did not allow this. Reconnect your Pinterest account and try again.',
+      'Pinterest is receiving too many requests. Try again in a minute.', 'Pinterest could not complete this request. Try again.']) {
+      expect(ptBR[key as keyof typeof ptBR], key).toBeTruthy();
+    }
+  });
+});

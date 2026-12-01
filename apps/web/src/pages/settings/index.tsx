@@ -855,6 +855,7 @@ export default function Settings() {
                 threadsEnabled={config?.features.socialChannels?.threadsEnabled}
                 tiktokEnabled={config?.features.socialChannels?.tiktokEnabled}
                 youtubeEnabled={config?.features.socialChannels?.youtubeEnabled}
+                pinterestEnabled={config?.features.socialChannels?.pinterestEnabled}
               />
             </TabsContent>
 

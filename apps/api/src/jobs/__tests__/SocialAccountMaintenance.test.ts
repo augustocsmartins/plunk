@@ -901,3 +901,171 @@ describe('YouTube token health', () => {
     expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
   });
 });
+
+describe('Pinterest token health', () => {
+  const HOUR = 60 * 60 * 1000;
+  const TOKEN_PATH = '/v5/oauth/token';
+  const ACCOUNT_PATH = '/v5/user_account';
+  beforeEach(() => {
+    vi.stubEnv('PINTEREST_ENABLED', 'true');
+    vi.stubEnv('PINTEREST_CLIENT_ID', 'pinclient123');
+    vi.stubEnv('PINTEREST_CLIENT_SECRET', 'pinterest-secret');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', config.tokenEncryptionKey);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  const createPinterest = (overrides: Partial<Prisma.SocialAccountUncheckedCreateInput> = {}) => createAccount({
+    platform: 'PINTEREST', platformUserId: 'pin-77', accessToken: encrypt('pin-token'), refreshToken: encrypt('pin-refresh'), meta: {},
+    tokenExpiresAt: new Date(NOW + 10 * DAY), connectedAt: new Date(NOW - 2 * DAY), lastVerifiedAt: null,
+    webhookSubscribed: false, webhookSubscriptionRevision: 0, ...overrides,
+  });
+  const stubFetch = (handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) => {
+    const fetch = vi.fn(async (input: URL | string, init?: RequestInit) => handler(new URL(input), init));
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  };
+  const paths = (fetch: ReturnType<typeof stubFetch>) => fetch.mock.calls.map(([url]) => new URL(url).pathname);
+  const refreshOk = (body: object = {access_token: 'pin-new', refresh_token: 'pin-new-refresh', expires_in: 2592000}) => (url: URL) =>
+    url.pathname === TOKEN_PATH ? Response.json(body) : Response.json({username: 'pinner'});
+
+  it('refreshes pinterest token before verifying when expired', async () => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(paths(fetch)).toEqual([TOKEN_PATH, ACCOUNT_PATH]);
+    const [refresh, verify] = fetch.mock.calls as Array<[URL, RequestInit]>;
+    expect(new URL(refresh[0]).origin).toBe('https://api.pinterest.com');
+    expect((refresh[1].headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from('pinclient123:pinterest-secret').toString('base64')}`);
+    expect(Object.fromEntries(new URLSearchParams(String(refresh[1].body)))).toEqual({grant_type: 'refresh_token', refresh_token: 'pin-refresh'});
+    expect((verify[1].headers as Record<string, string>).Authorization).toBe('Bearer pin-new');
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('pin-new');
+    expect(decryptSocialToken(updated.refreshToken!, config.tokenEncryptionKey)).toBe('pin-new-refresh');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW), tokenExpiresAt: new Date(NOW + 30 * DAY)});
+    expect(updated.meta).toMatchObject({tokenRefreshedAt: new Date(NOW).toISOString()});
+  });
+
+  it('renews a token that ends within a day and keeps the refresh token when the answer does not rotate it', async () => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW + 12 * HOUR)});
+    stubFetch(refreshOk({access_token: 'pin-new', expires_in: 2592000}));
+    await maintenance();
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('pin-new');
+    expect(decryptSocialToken(updated.refreshToken!, config.tokenEncryptionKey)).toBe('pin-refresh');
+  });
+
+  it('does not refresh proactively when the token still has time and verifies without one', async () => {
+    const row = await createPinterest();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(paths(fetch)).toEqual([ACCOUNT_PATH]);
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken, lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('marks an expired token with no refresh token for reconnection without calling Pinterest', async () => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - 1000), refreshToken: null});
+    const fetch = stubFetch(() => Response.json({}));
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_EXPIRED'});
+  });
+
+  it.each([400, 401, 403])('a pinterest refresh refused with a %i expires the account', async status => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => Response.json({error: 'invalid_grant'}, {status}));
+    await maintenance();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED', accessToken: row.accessToken});
+  });
+
+  it.each([429, 500, 503])('a pinterest refresh answered with %i stays transient and backs off', async status => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(() => new Response('busy', {status}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+    await maintenance();
+    expect(paths(fetch).filter(path => path === TOKEN_PATH)).toHaveLength(1);
+  });
+
+  it('pinterest refresh answered with 200 and no token stays transient', async () => {
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - HOUR)});
+    stubFetch(() => Response.json({expires_in: 2592000}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken});
+  });
+
+  it('pinterest verify treats a 5xx as platform unavailable, not a disconnect', async () => {
+    const row = await createPinterest();
+    stubFetch(() => Response.json({message: 'Internal Server Error'}, {status: 500}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', lastVerifiedAt: null, accessToken: row.accessToken});
+  });
+
+  it('pinterest verify throws TokenExpiredException on a bare 401', async () => {
+    const row = await createPinterest();
+    const fetch = stubFetch(url => url.pathname === TOKEN_PATH
+      ? Response.json({error: 'invalid_grant'}, {status: 400})
+      : Response.json({message: 'Unauthorized'}, {status: 401}));
+    await maintenance();
+    // The 401 is checked again with a renewed token before the grant is declared gone; here the renewal is refused too.
+    expect(paths(fetch)).toEqual([ACCOUNT_PATH, TOKEN_PATH]);
+    expect(await getAccount(row.id)).toMatchObject({status: 'TOKEN_EXPIRED', errorMessage: 'TOKEN_REJECTED'});
+  });
+
+  it('a rejected token that a renewal revives connects again', async () => {
+    const row = await createPinterest();
+    let rejected = true;
+    const fetch = stubFetch(url => {
+      if (url.pathname === TOKEN_PATH) { rejected = false; return Response.json({access_token: 'pin-new', refresh_token: 'pin-new-refresh', expires_in: 2592000}); }
+      return rejected ? Response.json({message: 'Unauthorized'}, {status: 401}) : Response.json({username: 'pinner'});
+    });
+    await maintenance();
+    expect(paths(fetch)).toEqual([ACCOUNT_PATH, TOKEN_PATH, ACCOUNT_PATH]);
+    const updated = await getAccount(row.id);
+    expect(decryptSocialToken(updated.accessToken!, config.tokenEncryptionKey)).toBe('pin-new');
+    expect(updated).toMatchObject({status: 'CONNECTED', lastVerifiedAt: new Date(NOW)});
+  });
+
+  it('a rejected token whose renewal fails transiently keeps the connection', async () => {
+    const row = await createPinterest();
+    stubFetch(url => url.pathname === TOKEN_PATH ? new Response('busy', {status: 503}) : Response.json({}, {status: 401}));
+    await maintenance();
+    expect(await getAccount(row.id)).toMatchObject({status: 'CONNECTED', accessToken: row.accessToken, lastVerifiedAt: null});
+  });
+
+  it('a network failure during verification keeps the connection', async () => {
+    const row = await createPinterest();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await maintenance();
+    expect((await getAccount(row.id)).status).toBe('CONNECTED');
+  });
+
+  it('a successful token refresh never promotes a lost connection back to connected, and does not call Pinterest for it', async () => {
+    const lost = await createPinterest({status: 'TOKEN_EXPIRED', platformUserId: 'pin-78', tokenExpiresAt: new Date(NOW - HOUR)});
+    const gone = await createPinterest({status: 'DISCONNECTED', accessToken: null, refreshToken: null, platformUserId: 'pin-79', tokenExpiresAt: null});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(lost.id)).status).toBe('TOKEN_EXPIRED');
+    expect((await getAccount(gone.id)).status).toBe('DISCONNECTED');
+  });
+
+  it('does nothing for Pinterest when the network is disabled or unconfigured', async () => {
+    vi.stubEnv('PINTEREST_ENABLED', 'false');
+    const row = await createPinterest({tokenExpiresAt: new Date(NOW - HOUR)});
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await getAccount(row.id)).lastVerifiedAt).toBeNull();
+  });
+
+  it('does not subscribe Pinterest accounts to Instagram webhooks', async () => {
+    const row = await createPinterest();
+    const fetch = stubFetch(refreshOk());
+    await maintenance();
+    expect(fetch.mock.calls.every(([url]) => !String(url).includes('subscribed_apps'))).toBe(true);
+    expect((await getAccount(row.id)).webhookSubscribed).toBe(false);
+  });
+});

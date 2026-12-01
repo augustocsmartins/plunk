@@ -1,4 +1,4 @@
-export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE';
+export type SocialPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'THREADS' | 'TIKTOK' | 'YOUTUBE' | 'PINTEREST';
 
 export type InstagramLoginMethod = 'INSTAGRAM' | 'UNIFIED';
 
@@ -111,4 +111,23 @@ export interface InstagramInboxThread {
   messages: InstagramInboxMessage[];
   sendsToReview: InstagramInboxSend[];
   windowOpen: boolean;
+}
+
+/** A Pinterest board of a connected profile. */
+export interface PinterestBoard {
+  id: string;
+  name: string;
+  coverUrl: string | null;
+}
+
+export interface PinterestBoards {
+  boards: PinterestBoard[];
+  /** True when Pinterest's pagination ended early, so the list may be missing boards. */
+  truncated: boolean;
+}
+
+/** What finishing a Pinterest connection reports: the card it landed on and whether it is new. */
+export interface PinterestConnectionResult {
+  accountId: string;
+  created: boolean;
 }

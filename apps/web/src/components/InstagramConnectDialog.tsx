@@ -3,7 +3,7 @@ import {
   Badge, Button, ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@plunk/ui';
-import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, RefreshCw, Youtube} from 'lucide-react';
+import {ArrowLeft, AtSign, Check, ChevronDown, ExternalLink, Facebook, Info, Instagram, Music2, Pin, RefreshCw, Youtube} from 'lucide-react';
 import type {ComponentType} from 'react';
 import {useState} from 'react';
 
@@ -15,10 +15,11 @@ export const INSTAGRAM_GUIDE = 'https://docs.trypost.it/platforms/instagram';
 const MEDIA_GUIDE = 'https://docs.trypost.it/knowledge-base/media#instagram';
 export const THREADS_GUIDE = 'https://docs.trypost.it/platforms/threads';
 export const TIKTOK_GUIDE = 'https://docs.trypost.it/platforms/tiktok';
+export const PINTEREST_GUIDE = 'https://docs.trypost.it/platforms/pinterest';
 export const YOUTUBE_GUIDE = 'https://docs.trypost.it/platforms/youtube';
 const DOCS = ['TryPost documentation', 'https://docs.trypost.it'] as const;
 
-type OAuthNetwork = 'threads' | 'tiktok' | 'youtube';
+type OAuthNetwork = 'pinterest' | 'threads' | 'tiktok' | 'youtube';
 
 /** Networks connected through a plain OAuth redirect, each with the copy of its details step. */
 const OAUTH_NETWORKS: Record<OAuthNetwork, {
@@ -26,6 +27,18 @@ const OAUTH_NETWORKS: Record<OAuthNetwork, {
   detailsLabel: string; why: string; reasons: string[]; tip: string; features: string[]; connect: string;
   help: ReadonlyArray<readonly [string, string]>;
 }> = {
+  pinterest: {
+    name: 'Pinterest', subtitle: 'Profile', Icon: Pin,
+    detailsLabel: 'More details about Pinterest', why: 'Why Pinterest', connect: 'Connect Pinterest',
+    reasons: [
+      'Inspire and get discovered by 482 million active users.',
+      'Drive high-quality referral traffic straight to your site.',
+      'Reach people who are actively planning what to buy.',
+    ],
+    tip: '80% of weekly Pinners have discovered a new brand or product on Pinterest. That makes it a great place to introduce yours.',
+    features: ['Images', 'Videos', 'Analytics'],
+    help: [['Connecting your Pinterest account', PINTEREST_GUIDE], ['Pinterest media requirements', 'https://docs.trypost.it/knowledge-base/media#pinterest'], DOCS],
+  },
   threads: {
     name: 'Threads', subtitle: 'Profile', Icon: AtSign,
     detailsLabel: 'More details about Threads', why: 'Why Threads', connect: 'Connect Threads',
@@ -65,6 +78,7 @@ const OAUTH_NETWORKS: Record<OAuthNetwork, {
 };
 /** The networks each details step suggests, as the reference lists them; only those the install offers are shown. */
 const WORKS_WELL_WITH: Record<OAuthNetwork, ReadonlyArray<'Instagram' | 'TikTok' | 'YouTube' | 'Facebook'>> = {
+  pinterest: ['Instagram', 'TikTok'],
   threads: ['Instagram'],
   tiktok: ['YouTube', 'Instagram'],
   youtube: ['TikTok', 'Instagram', 'Facebook'],
@@ -237,16 +251,18 @@ function OAuthNetworkDetails({network, available, error, pending, onConnect}: {
   );
 }
 
-export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, onYouTube, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true}: {
+export function InstagramConnectDialog({methods, linking, pending, error, onClose, onConnect, onFacebook, onThreads, onTikTok, onYouTube, onPinterest, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true, pinterestEnabled = true}: {
   methods: readonly InstagramLoginMethod[];
   onFacebook?: () => void;
   onThreads?: () => void;
   onTikTok?: () => void;
   onYouTube?: () => void;
+  onPinterest?: () => void;
   facebookEnabled?: boolean;
   threadsEnabled?: boolean;
   tiktokEnabled?: boolean;
   youtubeEnabled?: boolean;
+  pinterestEnabled?: boolean;
   linking: boolean;
   pending: boolean;
   error?: string;
@@ -258,6 +274,7 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
   const [confirmExit, setConfirmExit] = useState(false);
   const platformTitle = t('Business, Creator or Personal');
   const OAUTH_CARDS = [
+    {id: 'pinterest', enabled: pinterestEnabled, connect: onPinterest},
     {id: 'threads', enabled: threadsEnabled, connect: onThreads},
     {id: 'tiktok', enabled: tiktokEnabled, connect: onTikTok},
     {id: 'youtube', enabled: youtubeEnabled, connect: onYouTube},
@@ -323,7 +340,7 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
           </>
         ) : step !== 'details' && step !== 'methods' ? (
           <OAuthNetworkDetails network={step} available={available} error={error} pending={pending}
-            onConnect={{threads: onThreads, tiktok: onTikTok, youtube: onYouTube}[step]} />
+            onConnect={{pinterest: onPinterest, threads: onThreads, tiktok: onTikTok, youtube: onYouTube}[step]} />
         ) : step === 'details' ? (
           <>
             <DialogHeader className="px-8 text-center">

@@ -17,6 +17,8 @@ import {ThreadsAdapter} from '../services/social/ThreadsAdapter.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokAdapter} from '../services/social/TikTokAdapter.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
+import {PinterestAdapter} from '../services/social/PinterestAdapter.js';
+import {pinterestConfig} from '../services/social/PinterestConnection.js';
 import {YouTubeAdapter} from '../services/social/YouTubeAdapter.js';
 import {youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {isTransientGraphFailure} from '../services/social/MetaGraphError.js';
@@ -296,6 +298,9 @@ async function maintainThreads() {
 // TikTok access tokens last a day and are renewed with a refresh token that outlives them.
 const TIKTOK_REFRESH_AHEAD_MS = 60 * 60_000;
 
+// Pinterest access tokens last 30 days and are renewed with a refresh token; a day's notice leaves several sweeps.
+const PINTEREST_REFRESH_AHEAD_MS = 24 * 60 * 60_000;
+
 // Google access tokens last an hour, so they are renewed shortly ahead of their end.
 const YOUTUBE_REFRESH_AHEAD_MS = 20 * 60_000;
 
@@ -305,7 +310,7 @@ interface RefreshableAdapter {
   verifyConnection(accessToken: string): Promise<unknown>;
 }
 
-function dueRefreshable(platform: 'TIKTOK' | 'YOUTUBE', aheadMs: number, now: number): Prisma.SocialAccountWhereInput {
+function dueRefreshable(platform: 'TIKTOK' | 'YOUTUBE' | 'PINTEREST', aheadMs: number, now: number): Prisma.SocialAccountWhereInput {
   return {
     platform,
     status: 'CONNECTED',
@@ -317,7 +322,7 @@ function dueRefreshable(platform: 'TIKTOK' | 'YOUTUBE', aheadMs: number, now: nu
 }
 
 /**
- * Refresh and verify one TikTok or YouTube account. An expired access token is renewed with the refresh token; a dead refresh
+ * Refresh and verify one TikTok, YouTube or Pinterest account. An expired access token is renewed with the refresh token; a dead refresh
  * token, or a token the network rejects even after a renewal, marks the channel for reconnection.
  */
 async function maintainRefreshableAccount(account: SocialAccount, adapter: RefreshableAdapter, encryptionKey: string, aheadMs: number) {
@@ -397,7 +402,13 @@ async function maintainYouTube() {
   if (config) await maintainRefreshable('YOUTUBE', new YouTubeAdapter(config), config.tokenEncryptionKey, YOUTUBE_REFRESH_AHEAD_MS);
 }
 
-async function maintainRefreshable(platform: 'TIKTOK' | 'YOUTUBE', adapter: RefreshableAdapter, encryptionKey: string, aheadMs: number) {
+/** Refresh and verify Pinterest tokens. A dead grant marks the channel for reconnection. */
+async function maintainPinterest() {
+  const config = pinterestConfig();
+  if (config) await maintainRefreshable('PINTEREST', new PinterestAdapter(config), config.tokenEncryptionKey, PINTEREST_REFRESH_AHEAD_MS);
+}
+
+async function maintainRefreshable(platform: 'TIKTOK' | 'YOUTUBE' | 'PINTEREST', adapter: RefreshableAdapter, encryptionKey: string, aheadMs: number) {
   let after: string | undefined;
   for (;;) {
     const batch = await prisma.socialAccount.findMany({
@@ -420,12 +431,13 @@ async function maintainRefreshable(platform: 'TIKTOK' | 'YOUTUBE', adapter: Refr
   }
 }
 
-/** Sweep due Instagram, Facebook, Threads, TikTok and YouTube accounts across configured providers. */
+/** Sweep due Instagram, Facebook, Threads, TikTok, YouTube and Pinterest accounts across configured providers. */
 export async function runSocialAccountMaintenance(config = loadInstagramConfig()): Promise<void> {
   await maintainFacebookPages();
   await maintainThreads();
   await maintainTikTok();
   await maintainYouTube();
+  await maintainPinterest();
   if (!config) return;
 
   const methods: Array<'INSTAGRAM' | 'UNIFIED'> = [];

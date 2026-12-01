@@ -6,6 +6,7 @@ import {TrackedLinks} from '../controllers/TrackedLinks.js';
 import {InstagramOAuth} from '../controllers/InstagramOAuth.js';
 import {META_WEBHOOK_PATH, MetaWebhooks, metaWebhookRawParser} from '../controllers/MetaWebhooks.js';
 import {SocialChannels} from '../controllers/SocialChannels.js';
+import {PinterestOAuth} from '../controllers/PinterestOAuth.js';
 import {ThreadsOAuth} from '../controllers/ThreadsOAuth.js';
 import {TikTokOAuth} from '../controllers/TikTokOAuth.js';
 import {YouTubeOAuth} from '../controllers/YouTubeOAuth.js';
@@ -20,7 +21,7 @@ export function mountMetaWebhookParser(app: Application): void {
 }
 
 export function socialControllers() {
-  return [new SocialChannels(), new FacebookOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
+  return [new SocialChannels(), new FacebookOAuth(), new PinterestOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new InstagramInbox(), new TrackedLinks()];
 }
 
 export {registerAccessLogTokens};

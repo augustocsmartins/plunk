@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
 import {prisma} from '../database/prisma.js';
-import {BadRequest, HttpException, NotFound} from '../exceptions/index.js';
+import {BadRequest, HttpException, NotFound, ValidationError} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
 import {FacebookConnection, facebookConfig} from '../services/social/FacebookConnection.js';
@@ -15,6 +15,8 @@ import {InstagramConnectionSelection} from '../services/social/InstagramConnecti
 import {InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.js';
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
+import {PinterestConnection, pinterestConfig} from '../services/social/PinterestConnection.js';
+import {PinterestBoards} from '../services/social/PinterestBoards.js';
 import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokConnection, tiktokConfig} from '../services/social/TikTokConnection.js';
 import {YouTubeConnection, youtubeConfig} from '../services/social/YouTubeConnection.js';
@@ -27,6 +29,8 @@ const connectBody = z.object({
   switchAccount: z.boolean().optional(),
 }).strict();
 const finishBody = z.object({identities: z.array(z.string().trim().min(1).max(255)).min(1).max(2700)}).strict();
+/** Pinterest caps board names at 50 characters. */
+const boardBody = z.object({name: z.string().trim().min(1).max(50)}).strict();
 const automationBody = z.object({mode: z.enum(['OFF', 'SHADOW', 'ACTIVE'])}).strict();
 
 /** Role check straight from the database (the cached membership can lag a revoked role by a minute). */
@@ -320,6 +324,72 @@ export class SocialChannels {
     if (!parsed.success) throw new BadRequest('Invalid YouTube channel selection');
     await YouTubeConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
     return res.json({success: true});
+  }
+
+  @Post(':workspaceId/social-channels/pinterest/connect')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async connectPinterest(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const parsed = connectBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    const config = pinterestConfig();
+    if (!config) throw new NotFound('Pinterest integration');
+    // Pinterest offers no account chooser, so switchAccount adds nothing to the consent URL.
+    const account = parsed.data.accountId ? await prisma.socialAccount.findFirst({where: {id: parsed.data.accountId, workspaceId, platform: 'PINTEREST'}}) : null;
+    const url = await PinterestConnection.start(res, config, {userId, workspaceId, accountId: account?.id ?? null});
+    return res.json({success: true, data: {url}});
+  }
+
+  @Get(':workspaceId/social-channels/pinterest/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async pinterestOffer(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    if (!pinterestConfig()) throw new NotFound('Pinterest integration');
+    const data = await PinterestConnection.view(req.params.ticket as string, {userId, workspaceId});
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/pinterest/connections/:ticket')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async finishPinterest(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    const userId: string = res.locals.auth.userId;
+    await requireFreshAdmin(userId, workspaceId);
+    const config = pinterestConfig();
+    if (!config) throw new NotFound('Pinterest integration');
+    const parsed = finishBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid Pinterest profile selection');
+    const data = await PinterestConnection.finish(config, req.params.ticket as string, {userId, workspaceId}, parsed.data.identities);
+    return res.json({success: true, data});
+  }
+
+  @Get(':workspaceId/social-channels/:accountId/pinterest/boards')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async pinterestBoards(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await MembershipService.requireAccess(res.locals.auth.userId, workspaceId);
+    const data = await PinterestBoards.list(workspaceId, req.params.accountId as string, req.query.refresh === 'true');
+    return res.set('Cache-Control', 'no-store').json({success: true, data});
+  }
+
+  @Post(':workspaceId/social-channels/:accountId/pinterest/boards')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async createPinterestBoard(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await MembershipService.requireAccess(res.locals.auth.userId, workspaceId);
+    const parsed = boardBody.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError([{field: 'name', message: 'Enter a board name of up to 50 characters.', code: 'invalid_name'}], 'Enter a board name of up to 50 characters.');
+    const data = await PinterestBoards.create(workspaceId, req.params.accountId as string, parsed.data.name);
+    return res.status(201).json({success: true, data});
   }
 
   @Put(':workspaceId/social-channels/:accountId/automation')

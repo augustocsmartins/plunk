@@ -11,7 +11,7 @@ import {
   Input,
   Skeleton,
 } from '@plunk/ui';
-import {AtSign, ExternalLink, Instagram, Link2, Music2, Plus, RefreshCw, Unplug, Youtube} from 'lucide-react';
+import {AtSign, ExternalLink, Instagram, LayoutGrid, Link2, Music2, Pin, Plus, RefreshCw, Unplug, Youtube} from 'lucide-react';
 import {useRouter} from 'next/router';
 import {useEffect, useRef, useState} from 'react';
 
@@ -19,6 +19,7 @@ import {useInstagramConnectionOffer, useSocialChannels} from '../lib/hooks/useSo
 import {useTranslation} from '../lib/i18n';
 import {INSTAGRAM_METHODS, InstagramConnectDialog} from './InstagramConnectDialog';
 import {InstagramConnectionFinish} from './InstagramConnectionFinish';
+import {PinterestBoardsDialog} from './PinterestBoardsDialog';
 
 const STATUS: Record<SocialChannelStatus, {label: string; variant: 'success' | 'warning' | 'neutral'}> = {
   CONNECTED: {label: 'Connected', variant: 'success'},
@@ -42,18 +43,19 @@ function webhookLabel(account: SocialChannelDto) {
   return account.webhookSubscribed ? 'Webhook active' : 'Webhook pending';
 }
 
-export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true}: {
-  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[]; facebookEnabled?: boolean; threadsEnabled?: boolean; tiktokEnabled?: boolean; youtubeEnabled?: boolean;
+export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAGRAM_METHODS, facebookEnabled = true, threadsEnabled = true, tiktokEnabled = true, youtubeEnabled = true, pinterestEnabled = true}: {
+  workspaceId: string; canManage: boolean; methods?: readonly InstagramLoginMethod[]; facebookEnabled?: boolean; threadsEnabled?: boolean; tiktokEnabled?: boolean; youtubeEnabled?: boolean; pinterestEnabled?: boolean;
 }) {
   const {t, locale} = useTranslation();
   const router = useRouter();
-  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer, connectYouTube, finishYouTubeOffer} = useSocialChannels(workspaceId);
+  const {channels, error, isLoading, mutate, connect, disconnect, setAutomation, finishOffer, connectFacebook, finishFacebookOffer, connectThreads, finishThreadsOffer, connectTikTok, finishTikTokOffer, connectYouTube, finishYouTubeOffer, connectPinterest, finishPinterestOffer} = useSocialChannels(workspaceId);
   const [automationPending, setAutomationPending] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [connecting, setConnecting] = useState<{accountId?: string} | null>(null);
   const [search, setSearch] = useState('');
   const [connectionError, setConnectionError] = useState<string>();
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
+  const [boardsFor, setBoardsFor] = useState<SocialChannelDto | null>(null);
   const [notice, setNotice] = useState<{message: string; error: boolean} | null>(null);
   const mounted = useRef(false);
   const oauthResult = readOAuthResult(router.query.socialResult);
@@ -66,9 +68,10 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const isThreads = router.query.socialPlatform === 'THREADS';
   const isTikTok = router.query.socialPlatform === 'TIKTOK';
   const isYouTube = router.query.socialPlatform === 'YOUTUBE';
+  const isPinterest = router.query.socialPlatform === 'PINTEREST';
   const {data: offer, isLoading: loadingOffer, error: offerError, mutate: refreshOffer} = useInstagramConnectionOffer(
-    workspaceId, ticket, isFacebook ? 'facebook' : isThreads ? 'threads' : isTikTok ? 'tiktok' : isYouTube ? 'youtube' : 'instagram');
-  const flowResult = ticket ? 'select' : returnsHere && (returnMethod || isFacebook || isThreads || isTikTok || isYouTube) && (oauthResult === 'error' || oauthResult === 'cancelled')
+    workspaceId, ticket, isFacebook ? 'facebook' : isThreads ? 'threads' : isTikTok ? 'tiktok' : isYouTube ? 'youtube' : isPinterest ? 'pinterest' : 'instagram');
+  const flowResult = ticket ? 'select' : returnsHere && (returnMethod || isFacebook || isThreads || isTikTok || isYouTube || isPinterest) && (oauthResult === 'error' || oauthResult === 'cancelled')
     ? oauthResult : undefined;
   const failure = typeof router.query.socialFailure === 'string' ? router.query.socialFailure : undefined;
   const offerExpired = offerError?.status === 404;
@@ -169,6 +172,19 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     }
   }
 
+  async function handlePinterestConnect(accountId?: string, switchAccount?: boolean) {
+    setConnectionError(undefined);
+    setIsConnecting(true);
+    try {
+      const {data} = await connectPinterest({...accountId && {accountId}, ...switchAccount && {switchAccount}});
+      if (mounted.current) window.location.assign(data.url);
+    } catch {
+      if (mounted.current) setConnectionError('Could not connect Pinterest. Try again.');
+    } finally {
+      if (mounted.current) setIsConnecting(false);
+    }
+  }
+
   function closeOffer() {
     setConnectionError(undefined);
     void router.replace('/settings?tab=social', undefined, {shallow: true});
@@ -179,12 +195,13 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     setIsConnecting(true);
     setConnectionError(undefined);
     try {
-      await (isFacebook ? finishFacebookOffer(ticket, ids) : isThreads ? finishThreadsOffer(ticket, ids) : isTikTok ? finishTikTokOffer(ticket, ids) : isYouTube ? finishYouTubeOffer(ticket, ids) : finishOffer(ticket, ids));
+      await (isFacebook ? finishFacebookOffer(ticket, ids) : isThreads ? finishThreadsOffer(ticket, ids) : isTikTok ? finishTikTokOffer(ticket, ids) : isYouTube ? finishYouTubeOffer(ticket, ids) : isPinterest ? finishPinterestOffer(ticket, ids) : finishOffer(ticket, ids));
       if (mounted.current) {
         setNotice(isFacebook ? {message: 'Facebook connected.', error: false}
           : isThreads ? {message: 'Threads connected.', error: false}
           : isTikTok ? {message: 'TikTok connected.', error: false}
-          : isYouTube ? {message: 'YouTube connected.', error: false} : OAUTH_NOTICE.connected);
+          : isYouTube ? {message: 'YouTube connected.', error: false}
+          : isPinterest ? {message: 'Pinterest connected.', error: false} : OAUTH_NOTICE.connected);
         closeOffer();
         void mutate();
       }
@@ -193,7 +210,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) {
           void refreshOffer().catch(() => undefined);
         } else {
-          setConnectionError(isFacebook ? 'Could not connect Facebook. Try again.' : isThreads ? 'Could not connect Threads. Try again.' : isTikTok ? 'Could not connect TikTok. Try again.' : isYouTube ? 'Could not connect YouTube. Try again.' : OAUTH_NOTICE.error.message);
+          setConnectionError(isFacebook ? 'Could not connect Facebook. Try again.' : isThreads ? 'Could not connect Threads. Try again.' : isTikTok ? 'Could not connect TikTok. Try again.' : isYouTube ? 'Could not connect YouTube. Try again.' : isPinterest ? 'Could not connect Pinterest. Try again.' : OAUTH_NOTICE.error.message);
         }
       }
     } finally {
@@ -208,7 +225,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     try {
       await disconnect(disconnectId);
       void mutate();
-      if (mounted.current) setNotice({message: platform === 'FACEBOOK' ? 'Facebook disconnected.' : platform === 'THREADS' ? 'Threads disconnected.' : platform === 'TIKTOK' ? 'TikTok disconnected.' : platform === 'YOUTUBE' ? 'YouTube disconnected.' : 'Instagram disconnected.', error: false});
+      if (mounted.current) setNotice({message: platform === 'FACEBOOK' ? 'Facebook disconnected.' : platform === 'THREADS' ? 'Threads disconnected.' : platform === 'TIKTOK' ? 'TikTok disconnected.' : platform === 'YOUTUBE' ? 'YouTube disconnected.' : platform === 'PINTEREST' ? 'Pinterest disconnected.' : 'Instagram disconnected.', error: false});
     } catch {
       if (mounted.current) setNotice({message: 'Could not disconnect. Try again.', error: true});
     }
@@ -233,7 +250,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const query = search.trim().toLocaleLowerCase(locale).replace(/^@/, '');
   const filtered = channels.filter(account => [account.displayName, account.username, account.platform]
     .some(value => value?.toLocaleLowerCase(locale).includes(query)));
-  const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled || tiktokEnabled || youtubeEnabled);
+  const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled || tiktokEnabled || youtubeEnabled || pinterestEnabled);
   const formatter = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const renderDate = (date: string | null) =>
     date ? <time dateTime={date}>{formatter.format(new Date(date))}</time> : '—';
@@ -303,6 +320,12 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
             <ul className="space-y-3">
               {filtered.map(account => {
                 const {label, variant} = STATUS[account.status];
+                // Members of the workspace can read and create boards; only admins change the connection.
+                const boardsButton = account.platform === 'PINTEREST' && account.status === 'CONNECTED' && (
+                  <Button variant="outline" size="sm" disabled={actionPending} onClick={() => setBoardsFor(account)}>
+                    <LayoutGrid className="size-4" />{t('Boards')}
+                  </Button>
+                );
                 return (
                   <li key={account.id} className="space-y-4 rounded-lg border border-neutral-200 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -317,7 +340,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                           />
                         ) : (
                           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">
-                            {account.platform === 'THREADS' ? <AtSign className="h-5 w-5" /> : account.platform === 'TIKTOK' ? <Music2 className="h-5 w-5" /> : account.platform === 'YOUTUBE' ? <Youtube className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}
+                            {account.platform === 'THREADS' ? <AtSign className="h-5 w-5" /> : account.platform === 'TIKTOK' ? <Music2 className="h-5 w-5" /> : account.platform === 'YOUTUBE' ? <Youtube className="h-5 w-5" /> : account.platform === 'PINTEREST' ? <Pin className="h-5 w-5" /> : <Instagram className="h-5 w-5" />}
                           </div>
                         )}
                         <div className="min-w-0">
@@ -336,6 +359,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         <a href={account.platform === 'THREADS'
                           ? `https://www.threads.net/@${encodeURIComponent(account.username)}`
                           : account.platform === 'TIKTOK' ? `https://www.tiktok.com/@${encodeURIComponent(account.username)}`
+                          : account.platform === 'PINTEREST' ? `https://www.pinterest.com/${encodeURIComponent(account.username)}/`
                           : account.platform === 'YOUTUBE' ? `https://www.youtube.com/${account.username === account.platformUserId ? 'channel/' : '@'}${encodeURIComponent(account.username)}`
                           : `https://www.${account.platform === 'FACEBOOK' ? 'facebook' : 'instagram'}.com/${encodeURIComponent(account.username)}/`}
                           target="_blank" rel="noopener noreferrer" title={t('View profile')} aria-label={t('View profile')}
@@ -379,9 +403,10 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                         ) : <span className="text-sm text-neutral-600">{t({OFF: 'Off', SHADOW: 'Shadow mode', ACTIVE: 'Active'}[account.automation.mode])}</span>}
                       </div>
                     )}
+                    {!canManage && boardsButton && <div className="flex flex-wrap gap-2">{boardsButton}</div>}
                     {canManage && (
                       <div className="flex flex-wrap gap-2">
-                        {(account.platform === 'FACEBOOK' || (account.platform === 'THREADS' && threadsEnabled) || (account.platform === 'TIKTOK' && tiktokEnabled) || (account.platform === 'YOUTUBE' && youtubeEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM'))) && (
+                        {(account.platform === 'FACEBOOK' || (account.platform === 'THREADS' && threadsEnabled) || (account.platform === 'TIKTOK' && tiktokEnabled) || (account.platform === 'YOUTUBE' && youtubeEnabled) || (account.platform === 'PINTEREST' && pinterestEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM'))) && (
                           <Button
                             variant="outline"
                             size="sm"
@@ -389,12 +414,14 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                             onClick={() => void (account.platform === 'FACEBOOK' ? handleFacebookConnect(account.id)
                               : account.platform === 'THREADS' ? handleThreadsConnect(account.id)
                               : account.platform === 'TIKTOK' ? handleTikTokConnect(account.id)
-                              : account.platform === 'YOUTUBE' ? handleYouTubeConnect(account.id) : handleConnect(account.id, account.metaLogin))}
+                              : account.platform === 'YOUTUBE' ? handleYouTubeConnect(account.id)
+                              : account.platform === 'PINTEREST' ? handlePinterestConnect(account.id) : handleConnect(account.id, account.metaLogin))}
                           >
                             <RefreshCw className="h-4 w-4" />
                             {t(account.status === 'CONNECTED' ? 'Refresh connection' : 'Reconnect')}
                           </Button>
                         )}
+                        {boardsButton}
                         {account.platform === 'INSTAGRAM' && account.status === 'CONNECTED' && account.metaLogin === 'INSTAGRAM' && methods.includes('UNIFIED') && (
                           <Button variant="outline" size="sm" disabled={actionPending} onClick={() => openConnect(account.id)}>
                             <Link2 className="size-4" />{t('Link to a Facebook Page')}
@@ -421,31 +448,34 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
         )}
       </CardContent>
       {canManage && connecting && (
-        <InstagramConnectDialog facebookEnabled={facebookEnabled} threadsEnabled={threadsEnabled} tiktokEnabled={tiktokEnabled} youtubeEnabled={youtubeEnabled} methods={methods} linking={!!connecting.accountId} pending={isConnecting}
+        <InstagramConnectDialog facebookEnabled={facebookEnabled} threadsEnabled={threadsEnabled} tiktokEnabled={tiktokEnabled} youtubeEnabled={youtubeEnabled} pinterestEnabled={pinterestEnabled} methods={methods} linking={!!connecting.accountId} pending={isConnecting}
           error={connectionError} onClose={() => setConnecting(null)}
-          onFacebook={() => void handleFacebookConnect()} onThreads={() => void handleThreadsConnect()} onTikTok={() => void handleTikTokConnect()} onYouTube={() => void handleYouTubeConnect()} onConnect={method => void handleConnect(connecting.accountId, method)} />
+          onFacebook={() => void handleFacebookConnect()} onThreads={() => void handleThreadsConnect()} onTikTok={() => void handleTikTokConnect()} onYouTube={() => void handleYouTubeConnect()} onPinterest={() => void handlePinterestConnect()} onConnect={method => void handleConnect(connecting.accountId, method)} />
       )}
-      {flowResult && (returnMethod || isFacebook || isThreads || isTikTok || isYouTube) && (
-        <InstagramConnectionFinish facebook={isFacebook} threads={isThreads} tiktok={isTikTok} youtube={isYouTube} key={ticket ?? flowResult} method={returnMethod ?? 'UNIFIED'}
+      {flowResult && (returnMethod || isFacebook || isThreads || isTikTok || isYouTube || isPinterest) && (
+        <InstagramConnectionFinish facebook={isFacebook} threads={isThreads} tiktok={isTikTok} youtube={isYouTube} pinterest={isPinterest} key={ticket ?? flowResult} method={returnMethod ?? 'UNIFIED'}
           loading={loadingOffer} offer={offer?.data} result={offerError && !offerExpired ? 'error' : flowResult} expired={offerExpired}
           failure={failure}
           pending={isConnecting} notice={connectionError} onClose={closeOffer}
           onRetry={switchAccount => void (isFacebook ? handleFacebookConnect(offer?.data.accountId ?? returnAccount, switchAccount)
             : isThreads ? handleThreadsConnect(offer?.data.accountId ?? returnAccount, switchAccount)
             : isTikTok ? handleTikTokConnect(offer?.data.accountId ?? returnAccount, switchAccount)
-            : isYouTube ? handleYouTubeConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
+            : isYouTube ? handleYouTubeConnect(offer?.data.accountId ?? returnAccount, switchAccount)
+            : isPinterest ? handlePinterestConnect(offer?.data.accountId ?? returnAccount, switchAccount) : handleConnect(offer?.data.accountId ?? returnAccount, returnMethod, switchAccount))}
           onFinish={ids => void handleFinish(ids)} />
       )}
+      {boardsFor && <PinterestBoardsDialog workspaceId={workspaceId} account={boardsFor} onClose={() => setBoardsFor(null)} />}
       <ConfirmDialog
         open={canManage && !!disconnectId}
         onOpenChange={open => !open && setDisconnectId(null)}
         onConfirm={handleDisconnect}
-        title={t(disconnectPlatform === 'FACEBOOK' ? 'Disconnect Facebook?' : disconnectPlatform === 'THREADS' ? 'Disconnect Threads?' : disconnectPlatform === 'TIKTOK' ? 'Disconnect TikTok?' : disconnectPlatform === 'YOUTUBE' ? 'Disconnect YouTube?' : 'Disconnect Instagram?')}
+        title={t(disconnectPlatform === 'FACEBOOK' ? 'Disconnect Facebook?' : disconnectPlatform === 'THREADS' ? 'Disconnect Threads?' : disconnectPlatform === 'TIKTOK' ? 'Disconnect TikTok?' : disconnectPlatform === 'YOUTUBE' ? 'Disconnect YouTube?' : disconnectPlatform === 'PINTEREST' ? 'Disconnect Pinterest?' : 'Disconnect Instagram?')}
         description={t(disconnectPlatform === 'FACEBOOK'
           ? 'This workspace will no longer be connected to this Facebook Page.'
           : disconnectPlatform === 'THREADS' ? 'This workspace will no longer be connected to this Threads profile.'
           : disconnectPlatform === 'TIKTOK' ? 'This workspace will no longer be connected to this TikTok account.'
           : disconnectPlatform === 'YOUTUBE' ? 'This workspace will no longer be connected to this YouTube channel.'
+          : disconnectPlatform === 'PINTEREST' ? 'This workspace will no longer be connected to this Pinterest profile.'
           : 'This workspace will stop receiving Instagram updates for this account.')}
         confirmText={t('Disconnect')}
         loadingText={t('Disconnecting…')}

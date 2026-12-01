@@ -279,6 +279,17 @@ Connect YouTube channels as channels. Create an OAuth client (Web application) i
 | `YOUTUBE_CLIENT_SECRET` | When enabled | The client secret of your Google OAuth client.                                                                                                                                                               | —              |
 | `YOUTUBE_SCOPES`        | No           | Comma- or space-separated Google OAuth scope override; a YouTube upload scope and a YouTube read scope are always requested. Drop `https://www.googleapis.com/auth/yt-analytics.readonly` without the Analytics API. | Plunk defaults |
 
+## Pinterest
+
+Connect Pinterest profiles as channels. Create an app in the [Pinterest developer portal](https://developers.pinterest.com/apps/) and register `${API_URI}/pinterest/callback` as a redirect URI. Plunk renews the 30-day access token with the refresh token, and lists, searches and creates boards for each connected profile. Pinterest tokens are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY`.
+
+| Variable                 | Required     | Description                                                                                                                                                       | Default        |
+| ------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `PINTEREST_ENABLED`      | No           | Lists Pinterest as a channel. Connections require valid credentials.                                                                                              | `true`         |
+| `PINTEREST_CLIENT_ID`    | When enabled | The app ID of your Pinterest app.                                                                                                                                 | —              |
+| `PINTEREST_CLIENT_SECRET`| When enabled | The app secret of your Pinterest app.                                                                                                                             | —              |
+| `PINTEREST_SCOPES`       | No           | Comma- or space-separated Pinterest OAuth scope override; `boards:read`, `boards:write`, `user_accounts:read` and `pins:write` are always requested.              | Plunk defaults |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

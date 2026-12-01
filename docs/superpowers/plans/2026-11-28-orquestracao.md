@@ -108,3 +108,5 @@ Início: 28/11/2026 23:25
 - 30/11 19:57 ciclo: Sonnet porta TikTok.
 - 30/11 20:18 TikTok fechado (148/2949, tsc 0). Pendente transversal: aviso de permissões faltantes por canal. Commit enviado ao PR #2.
 - 30/11 20:57 ciclo: Sonnet porta YouTube.
+- 30/11 21:19 YouTube fechado (150/3094, tsc 0). Desvios: credenciais próprias YOUTUBE_* (TryPost usa o app Google), sem google_user_id. Commit enviado ao PR #2.
+- 30/11 21:57 ciclo: Sonnet porta Pinterest.

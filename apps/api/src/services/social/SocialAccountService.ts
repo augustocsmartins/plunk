@@ -16,6 +16,8 @@ import {
 import type {InstagramOAuthPayload} from './InstagramOAuthState.js';
 import {THREADS_INSIGHTS_SCOPE, THREADS_PUBLISH_SCOPE} from './ThreadsAdapter.js';
 import {TIKTOK_INSIGHTS_SCOPE, TIKTOK_PUBLISH_SCOPE} from './TikTokAdapter.js';
+import {PinterestBoards} from './PinterestBoards.js';
+import {PINTEREST_FEATURE_SCOPES, PINTEREST_PUBLISH_SCOPE} from './PinterestAdapter.js';
 import {YOUTUBE_SCOPE} from './YouTubeAdapter.js';
 import {toSocialChannelDto, type SocialConnection} from './SocialAdapter.js';
 import {encryptSocialToken} from './socialTokenCrypto.js';
@@ -88,6 +90,21 @@ function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeA
       automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
     };
   }
+  if (account.platform === 'PINTEREST') {
+    const scopes = scopesOf(account.scopes);
+    return {
+      id: account.id, platform: 'PINTEREST', platformUserId: account.platformUserId,
+      username: account.username, displayName: account.displayName, avatarUrl: account.avatarUrl,
+      status: account.status, connectedAt: account.connectedAt?.toISOString() ?? null,
+      tokenExpiresAt: account.tokenExpiresAt?.toISOString() ?? null, lastVerifiedAt: account.lastVerifiedAt?.toISOString() ?? null,
+      webhookSubscribed: false,
+      capabilities: {
+        refresh: true, webhooks: false,
+        publish: scopes.includes(PINTEREST_PUBLISH_SCOPE), insights: PINTEREST_FEATURE_SCOPES.post_insights.every(scope => scopes.includes(scope)),
+      },
+      automation: {mode: 'OFF', available: false, draining: false, activatedAt: null},
+    };
+  }
   const channel = account.automationChannel;
   const local =
     channel?.workspaceId === account.workspaceId && channel.platformUserId === account.platformUserId ? channel : null;
@@ -114,7 +131,7 @@ export class SocialAccountService {
   /** All accounts of the Workspace, disconnected ones included. */
   static async list(workspaceId: string): Promise<SocialChannelDto[]> {
     const accounts = await prisma.socialAccount.findMany({
-      where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE']}},
+      where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST']}},
       orderBy: [{position: 'asc'}, {createdAt: 'asc'}],
       include: includeAutomation,
     });
@@ -281,12 +298,13 @@ export class SocialAccountService {
 
   /** Idempotent local disconnect that preserves the shared Meta subscription. */
   static async disconnect(workspaceId: string, accountId: string): Promise<void> {
-    const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE']}}});
+    const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST']}}});
     if (page) {
       await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId, platform: page.platform}, data: {
         status: 'DISCONNECTED', accessToken: null, refreshToken: null, tokenExpiresAt: null,
         webhookSubscribed: false, errorMessage: null, disconnectedAt: new Date(),
       }});
+      if (page.platform === 'PINTEREST') await PinterestBoards.forget(page.id);
       return;
     }
     await disconnectInstagramAutomationAccount(workspaceId, accountId);

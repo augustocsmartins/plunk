@@ -102,6 +102,27 @@ describe('Instagram configuration', () => {
     expect(JSON.stringify(body)).not.toContain('youtube-secret-value');
   });
 
+  it.each([true, false])('lists Pinterest independently of the other networks (%s) in /config', async pinterestEnabled => {
+    vi.stubEnv('PINTEREST_ENABLED', String(pinterestEnabled));
+    vi.stubEnv('PINTEREST_CLIENT_ID', 'pinterest-app');
+    vi.stubEnv('PINTEREST_CLIENT_SECRET', 'pinterest-secret-value');
+    vi.stubEnv('SOCIAL_TOKEN_ENCRYPTION_KEY', env.SOCIAL_TOKEN_ENCRYPTION_KEY);
+    vi.stubEnv('API_URI', 'https://api.example.com');
+    vi.stubEnv('DASHBOARD_URI', 'https://app.example.com');
+    vi.stubEnv('INSTAGRAM_ENABLED', 'false');
+    vi.stubEnv('INSTAGRAM_FACEBOOK_ENABLED', 'false');
+    vi.stubEnv('FACEBOOK_ENABLED', 'false');
+    vi.stubEnv('THREADS_ENABLED', 'false');
+    vi.stubEnv('TIKTOK_ENABLED', 'false');
+    vi.stubEnv('YOUTUBE_ENABLED', 'false');
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({json});
+    await new Config().getConfig({} as Request, {status} as unknown as Response);
+    const body = json.mock.calls[0]?.[0];
+    expect(body.features.socialChannels).toMatchObject({enabled: pinterestEnabled, pinterestEnabled, youtubeEnabled: false, threadsEnabled: false, tiktokEnabled: false, facebookEnabled: false});
+    expect(JSON.stringify(body)).not.toContain('pinterest-secret-value');
+  });
+
   it.each([true, false])('exposes methods independently of readiness (%s) in /config', async enabled => {
     for (const [key, value] of Object.entries(env)) {
       vi.stubEnv(key, value);
@@ -115,7 +136,7 @@ describe('Instagram configuration', () => {
 
     expect(status).toHaveBeenCalledWith(200);
     const body = json.mock.calls[0]?.[0];
-    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, threadsEnabled: true, tiktokEnabled: true, youtubeEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
+    expect(body.features.socialChannels).toEqual({enabled, facebookEnabled: true, threadsEnabled: true, tiktokEnabled: true, youtubeEnabled: true, pinterestEnabled: true, instagramMethods: ['INSTAGRAM', 'UNIFIED']});
     for (const secret of [
       env.INSTAGRAM_APP_SECRET,
       env.FACEBOOK_APP_SECRET,
