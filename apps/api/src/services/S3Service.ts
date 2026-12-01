@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   CreateBucketCommand,
   DeleteObjectCommand,
   GetObjectCommand,
@@ -323,5 +324,16 @@ export async function readObject(key: string): Promise<StoredObjectBody | null> 
     const status = (error as {$metadata?: {httpStatusCode?: number}} | null)?.$metadata?.httpStatusCode;
     if (status === 404 || (error as {name?: string} | null)?.name === 'NoSuchKey') return null;
     throw error;
+  }
+}
+
+/** Copies a stored object to another key inside the bucket (a media item reused by a second post). */
+export async function copyObject(sourceKey: string, targetKey: string): Promise<boolean> {
+  if (!s3Client) throw new Error('S3 is not enabled');
+  try {
+    await s3Client.send(new CopyObjectCommand({Bucket: S3_BUCKET, Key: targetKey, CopySource: encodeURI(`${S3_BUCKET}/${sourceKey}`)}));
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -12,6 +12,8 @@ import type {ChannelScheduleSource, ChannelSettingsDto, PostingDay, SocialChanne
 
 import {prisma} from '../../database/prisma.js';
 import {type FieldError, NotFound, ValidationError} from '../../exceptions/index.js';
+import {withChannelLocks} from '../posts/QueueLock.js';
+import {reflowLocked} from '../posts/ReflowQueue.js';
 import {toDto} from './SocialAccountService.js';
 
 export const CHANNEL_REORDER_STALE = 'Your channels changed since you loaded the page. Refresh and try again.';
@@ -122,8 +124,18 @@ export class ChannelSettings {
     return this.save(workspaceId, accountId, {postingSchedule: schedule as unknown as Prisma.InputJsonValue});
   }
 
+  /**
+   * Saves the settings and reflows the channel's queue in one transaction under the channel lock (TryPost
+   * `UpdatePostingSchedule`): queued posts keep their slot while it still exists, move with a time zone change to the same
+   * local clock time, and a busy queue fails the whole change instead of leaving posts on the old zone.
+   */
   private static async save(workspaceId: string, accountId: string, data: Prisma.SocialAccountUpdateManyMutationInput): Promise<SocialChannelDto> {
-    await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId}, data});
+    await withChannelLocks([accountId], async tx => {
+      const before = await tx.socialAccount.findFirst({where: {id: accountId, workspaceId}, select: {timezone: true}});
+      if (!before) throw new NotFound('Social channel');
+      await tx.socialAccount.updateMany({where: {id: accountId, workspaceId}, data});
+      await reflowLocked(tx, accountId, {previousTimezone: before.timezone});
+    });
     return toDto(await load(workspaceId, accountId));
   }
 

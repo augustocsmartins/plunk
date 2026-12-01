@@ -7,6 +7,7 @@ import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 import {ConflictError, NotFound} from '../../exceptions/index.js';
 import {newChannelDefaults} from './ChannelDefaults.js';
+import {deleteChannelPosts} from '../posts/DeletePost.js';
 import {ChannelPermissions} from './ChannelPermissions.js';
 import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES, INSTAGRAM_REQUEST_TIMEOUT_MS, instagramAdapterForAccount} from './InstagramAdapter.js';
 import {
@@ -329,6 +330,9 @@ export class SocialAccountService {
   static async disconnect(workspaceId: string, accountId: string): Promise<void> {
     const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM']}}});
     if (page) {
+      // Posts go first, under the channel queue lock: a busy queue fails the disconnect before anything changes, and a
+      // failure half way leaves the channel connected so the retry finishes the job (the deletion is idempotent).
+      await deleteChannelPosts(page.id);
       await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId, platform: page.platform}, data: {
         status: 'DISCONNECTED', accessToken: null, refreshToken: null, tokenExpiresAt: null,
         webhookSubscribed: false, errorMessage: null, disconnectedAt: new Date(),
@@ -336,6 +340,8 @@ export class SocialAccountService {
       if (page.platform === 'PINTEREST') await PinterestBoards.forget(page.id);
       return;
     }
+    const instagram = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId}, select: {id: true}});
+    if (instagram) await deleteChannelPosts(instagram.id);
     await disconnectInstagramAutomationAccount(workspaceId, accountId);
   }
 }

@@ -16,3 +16,4 @@ export * from './user.js';
 export * from './verification.js';
 export * from './workflow.js';
 export * from './whatsapp.js';
+export * from './post.js';

@@ -1,0 +1,58 @@
+import type {RuleViolation} from '@plunk/shared';
+
+import {ConflictError, type FieldError, ValidationError} from '../../exceptions/index.js';
+
+/** English text of the translation keys the post services raise (keys are the TryPost `lang/en` keys). */
+export const POST_MESSAGES: Record<string, string> = {
+  'posts.errors.queue_order_stale': 'The queue changed since you opened it. Refresh and try again.',
+  'posts.errors.queue_requires_schedule': 'This channel has no posting times yet. Add posting times in the channel settings to use the queue.',
+  'posts.errors.queue_with_scheduled_at': 'Choose either a queue position or a date and time, not both.',
+  'posts.errors.queue_busy': 'The queue is being updated. Please try again.',
+  'posts.errors.choose_channel': 'Choose a channel before scheduling or publishing this post.',
+  'posts.errors.media_expired': 'This upload expired. Add the file again.',
+  'posts.errors.media_not_public': 'This media is not reachable from the internet, so the networks cannot fetch it. Check the public storage URL (S3_PUBLIC_URL).',
+  'posts.errors.cover_not_image': 'The cover must be a still image.',
+  'posts.errors.network_not_supported': 'Publishing to this network is not available yet.',
+  'posts.flash.cannot_delete_published': 'Sent posts cannot be deleted.',
+  'posts.edit.compliance.requires_content_or_media': 'Add text or media before scheduling or publishing.',
+  'calendar.reschedule.errors.pending': 'This post is waiting for approval and cannot be moved.',
+  'calendar.reschedule.errors.publishing_soon': 'This post is about to be published and cannot be moved.',
+  'calendar.reschedule.errors.slot_taken': 'That posting time was taken. Pick another one.',
+  'calendar.reschedule.errors.past': 'Pick a time in the future.',
+  'calendar.reschedule.errors.too_far': 'Pick an earlier date.',
+  'validation.required': 'This field is required.',
+  'validation.exists': 'The selected value is invalid.',
+  'validation.in': 'The selected value is invalid.',
+  'validation.date': 'This is not a valid date.',
+  'validation.after': 'The date must be in the future.',
+  'validation.before': 'The date is too far in the future.',
+  'validation.distinct': 'This value is repeated.',
+  'validation.prohibited': 'This field is not allowed.',
+  'validation.prohibits': 'This field cannot be combined with the other one.',
+  'validation.prohibited_unless': 'This field is only allowed when scheduling.',
+  'validation.string': 'This must be text.',
+  'validation.array': 'This must be a list.',
+  'validation.uuid': 'This is not a valid id.',
+  'validation.min.array': 'Add at least one item.',
+};
+
+export const EDIT_BLOCKED_MESSAGE = 'This post can no longer be edited.';
+export const PUBLISHING_MESSAGE = 'This post is being published and cannot be changed.';
+
+export const messageFor = (code: string): string => POST_MESSAGES[code] ?? code;
+
+export const fieldError = (field: string, code: string): FieldError => ({field, message: messageFor(code), code});
+
+export const violationErrors = (violations: ReadonlyArray<Pick<RuleViolation, 'field' | 'code'>>): FieldError[] =>
+  violations.map(violation => fieldError(violation.field, violation.code));
+
+/** A 422 with one field error whose code is a TryPost translation key. */
+export const postValidation = (field: string, code: string): ValidationError => new ValidationError([fieldError(field, code)], messageFor(code));
+
+/** Raised when the channel queue lock stays busy past its wait (409). */
+export class QueueBusyError extends ConflictError {
+  constructor() {
+    super(POST_MESSAGES['posts.errors.queue_busy']!, undefined);
+    this.name = 'QueueBusyError';
+  }
+}
