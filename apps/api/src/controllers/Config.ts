@@ -22,6 +22,7 @@ import {
   WIKI_URI,
 } from '../app/constants.js';
 import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
+import {isAiEnabled} from '../services/ai/AiService.js';
 import {facebookConfig} from '../services/social/FacebookConnection.js';
 import {threadsConfig} from '../services/social/ThreadsConnection.js';
 import {tiktokConfig} from '../services/social/TikTokConnection.js';
@@ -80,6 +81,9 @@ export class Config {
           pinterestEnabled: process.env.PINTEREST_ENABLED !== 'false',
           telegramEnabled: process.env.TELEGRAM_ENABLED !== 'false',
           instagramMethods: instagramLoginMethods(),
+        },
+        ai: {
+          enabled: isAiEnabled(),
         },
         smtp: {
           enabled: SMTP_ENABLED,

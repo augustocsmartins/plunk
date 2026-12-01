@@ -200,3 +200,15 @@ export const mediaUploadRateLimit = rateLimit({
   burst: RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE,
   workspaceOf: req => (typeof req.params.workspaceId === 'string' ? req.params.workspaceId : undefined),
 });
+
+/**
+ * The AI endpoints keep TryPost's `throttle:10,1` (ten requests a minute), charged to the workspace in the path (the model
+ * is paid per call). Each endpoint has its own budget, like each TryPost route.
+ */
+const AI_PER_MINUTE = 10;
+const workspaceInPath = (req: Request) => (typeof req.params.workspaceId === 'string' ? req.params.workspaceId : undefined);
+const aiBucket = (name: string) => rateLimit({name, refillPerSecond: AI_PER_MINUTE / 60, burst: AI_PER_MINUTE, workspaceOf: workspaceInPath});
+
+export const aiAssistRateLimit = aiBucket('ai:assist');
+export const aiAltTextRateLimit = aiBucket('ai:alt-text');
+export const aiIdeasRateLimit = aiBucket('ai:ideas');

@@ -37,6 +37,8 @@ import {Domains} from './controllers/Domains.js';
 import {Emails} from './controllers/Emails.js';
 import {Events} from './controllers/Events.js';
 import {InstagramAudio} from './controllers/InstagramAudio.js';
+import {IdeasAi} from './controllers/IdeasAi.js';
+import {PostAi} from './controllers/PostAi.js';
 import {Invitations} from './controllers/Invitations.js';
 import {Oauth} from './controllers/Oauth/index.js';
 import {Workspaces} from './controllers/Workspaces.js';
@@ -202,6 +204,8 @@ const server = new (class extends Server {
       new PostsPublishPage(),
       new ComposerData(),
       new InstagramAudio(),
+      new PostAi(),
+      new IdeasAi(),
       new Webhooks(),
       new WhatsApp(),
       new WhatsAppActions(),

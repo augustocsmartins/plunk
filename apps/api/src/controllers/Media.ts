@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {BadRequest, NotFound} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {mediaUploadRateLimit} from '../middleware/rateLimit.js';
+import {requireWorkspaceMember} from '../middleware/workspaceMember.js';
 import {MembershipService} from '../services/MembershipService.js';
 import {completeUpload, requestUpload} from '../services/media/MediaUploads.js';
 import * as S3Service from '../services/S3Service.js';
@@ -22,16 +23,6 @@ const uploadBody = z
     duration: z.number().positive().max(86_400).optional(),
   })
   .strict();
-
-/** Membership is checked before the rate limit, so outsiders can never spend a workspace's upload budget. */
-const requireWorkspaceMember = async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    await MembershipService.requireAccess(res.locals.auth?.userId, req.params.workspaceId as string);
-    next();
-  } catch (error) {
-    next(error);
-  }
-};
 
 /**
  * Direct media upload for the composer. The browser asks for a presigned URL, PUTs the file to the bucket itself
