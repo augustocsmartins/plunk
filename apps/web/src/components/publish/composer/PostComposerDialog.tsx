@@ -82,7 +82,7 @@ export interface ComposerSlots {
   /** D4: the settings of the open network (Instagram's options). */
   networkSettings?: (context: ComposerSlotContext & {group: NetworkGroup}) => ReactNode;
   /** D6: the templates panel (shows the "Templates" button when given). */
-  templatesPanel?: (context: ComposerSlotContext & {close: () => void}) => ReactNode;
+  templatesPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void}) => ReactNode;
   /** D6: the writing assistant panel (shows the assistant button when given and `aiEnabled`). */
   assistantPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void; replace: (text: string) => void}) => ReactNode;
   /** D5: files pasted or dropped on a text box; true when the card's tray took them. */
@@ -442,8 +442,11 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
 
   const showSidePanel = (panel: 'templates' | 'assistant' | 'preview') => {
     setSidePanel(panel);
-    if (panel === 'preview') setMobileView('preview');
+    // On a phone every panel takes the editor's place (TryPost opens a sheet); the Edit button brings the editor back.
+    setMobileView('preview');
   };
+  /** The text a panel adds goes after what the open card (or the shared step) already says, one blank line apart. */
+  const appendToCard = (text: string) => writeContent(sharedStep ? null : currentGroup, contentOf(sharedStep ? null : currentGroup).trim() ? `${contentOf(sharedStep ? null : currentGroup)}\n\n${text}` : text);
   const previewAccount = selected.find(account => account.id === previewAccountId) ?? selected[0];
   const previewDestination = previewAccount ? resolvedDestination(state, previewAccount) : null;
   const panelButton = (panel: 'templates' | 'assistant' | 'preview', testId: string, icon: ReactNode, label: string, extra = '') => (
@@ -648,8 +651,8 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
             </div>
 
             <aside data-testid="composer-preview-panel" className={`w-[min(420px,40%)] shrink-0 overflow-y-auto border-l bg-neutral-50 p-4 ${mobileView === 'edit' ? 'max-lg:hidden' : 'max-lg:w-full max-lg:border-l-0'} ${sidePanel === 'preview' ? '' : 'lg:block'}`}>
-              {sidePanel === 'templates' && slots.templatesPanel?.({...slotContext(currentGroup), close: () => showSidePanel('preview')})}
-              {sidePanel === 'assistant' && aiEnabled && slots.assistantPanel?.({...slotContext(currentGroup), close: () => showSidePanel('preview'), insert: text => writeContent(sharedStep ? null : currentGroup, contentOf(sharedStep ? null : currentGroup).trim() ? `${contentOf(sharedStep ? null : currentGroup)}\n\n${text}` : text), replace: text => writeContent(sharedStep ? null : currentGroup, text)})}
+              {sidePanel === 'templates' && slots.templatesPanel?.({...slotContext(sharedStep ? null : currentGroup), close: () => showSidePanel('preview'), insert: appendToCard})}
+              {sidePanel === 'assistant' && aiEnabled && slots.assistantPanel?.({...slotContext(sharedStep ? null : currentGroup), close: () => showSidePanel('preview'), insert: appendToCard, replace: text => writeContent(sharedStep ? null : currentGroup, text)})}
               {sidePanel === 'preview' && (
                 <div data-testid="composer-previews-scroll" className="space-y-3">
                   <h2 className="text-sm font-semibold" data-testid="composer-preview-label">{previewAccount ? t('{network} preview', {network: NETWORK_LABELS[previewAccount.platform]}) : t('Post previews')}</h2>

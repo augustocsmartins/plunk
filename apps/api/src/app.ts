@@ -49,6 +49,7 @@ import {Media} from './controllers/Media.js';
 import {Posts} from './controllers/Posts.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
 import {WorkspaceLabels} from './controllers/WorkspaceLabels.js';
+import {PostTemplates} from './controllers/PostTemplates.js';
 import {WorkspaceSignatures} from './controllers/WorkspaceSignatures.js';
 import {PostsCalendar} from './controllers/PostsCalendar.js';
 import {PostsPublishPage} from './controllers/PostsPublishPage.js';
@@ -207,6 +208,7 @@ const server = new (class extends Server {
       new ComposerData(),
       new WorkspaceLabels(),
       new WorkspaceSignatures(),
+      new PostTemplates(),
       new InstagramAudio(),
       new PostAi(),
       new IdeasAi(),

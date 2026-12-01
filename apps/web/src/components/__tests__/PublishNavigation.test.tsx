@@ -38,6 +38,12 @@ const pageData = {
   counts: {queue: 3, drafts: 2, sent: 1}, posts: {data: [], nextCursor: null}, queue: {days: [], pending: [], publishing: [], queueDays: 7, maxQueueDays: 30},
 };
 
+/** What `GET publish/calendar` answers (a month with one day holding two posts is enough for the grid). */
+const calendarData = {
+  ...pageData, view: 'week', currentDay: '2026-12-01', currentWeekStart: '2026-11-30', currentMonth: '2026-12-01', displayTimezone: 'UTC', weekStartsOn: 'monday',
+  posts: {}, filterAccounts: [], filters: {labels: [], untagged: false, channels: [], status: 'all', type: 'all'},
+};
+
 beforeEach(() => {
   installDomShims();
   window.localStorage.clear();
@@ -46,7 +52,7 @@ beforeEach(() => {
   mocks.router.replace.mockReset();
   mocks.config = {features: {socialChannels: {enabled: true}, sponsor: {enabled: false}}};
   mocks.fetch.mockReset();
-  mocks.fetch.mockResolvedValue({success: true, data: pageData});
+  mocks.fetch.mockImplementation(async (_method: string, path: string) => ({success: true, data: path.includes('/publish/calendar') ? calendarData : pageData}));
 });
 afterEach(() => {
   cleanup();
@@ -140,10 +146,12 @@ describe('Publish pages', () => {
     unmount();
     mocks.fetch.mockClear();
     mocks.router.query = {view: 'month'};
-    mocks.fetch.mockResolvedValue({success: true, data: {...pageData, view: 'month', currentDay: '2026-12-01', posts: {'2026-12-01': [{}, {}]}}});
+    mocks.fetch.mockResolvedValue({success: true, data: {...calendarData, view: 'month'}});
     const calendar = render(<PublishPage kind="calendar" />, {wrapper});
-    expect((await screen.findByTestId('publish-summary')).textContent).toBe('2026-12-012');
+    // The calendar is the real one (D7): the month grid of the data the page asked for.
+    expect(await screen.findByTestId('calendar-month-grid')).toBeTruthy();
     expect(mocks.fetch.mock.calls[0]![1]).toContain('/workspaces/studio/publish/calendar?view=month');
+    expect(screen.getAllByTestId(/^calendar-day-/).length).toBeGreaterThanOrEqual(28);
     calendar.unmount();
     mocks.fetch.mockClear();
     mocks.fetch.mockResolvedValue({success: true, data: {...pageData, boardColumns: [{key: 'draft', type: 'status'}], columns: {draft: {total: 4, posts: {data: [], nextCursor: null}}}}});
@@ -162,9 +170,15 @@ describe('Publish pages', () => {
     expect(screen.getByTestId('publish-view-board').getAttribute('href')).toBe('/publish/board');
     await user.click(screen.getByTestId('posts-label-filter'));
     await user.click(await screen.findByTestId('posts-label-checkbox-l1'));
-    expect(decodeURIComponent(mocks.router.replace.mock.calls.at(-1)![0])).toBe('/publish/calendar?labels[]=l1');
-    await user.click(screen.getByTestId('publish-new-post'));
-    expect(mocks.router.replace).toHaveBeenLastCalledWith({pathname: '/publish/calendar', query: {compose: '1'}}, undefined, {shallow: true});
+    expect(decodeURIComponent(mocks.router.replace.mock.calls.at(-1)![0])).toBe('/publish/calendar?labels[]=l1&view=week');
+    // The calendar has its own New Post in its toolbar; the other views keep the one of the page header.
+    expect(screen.queryByTestId('publish-new-post')).toBeNull();
+    expect(await screen.findByTestId('calendar-new-post')).toBeTruthy();
+    cleanup();
+    mocks.router.pathname = '/publish/queue';
+    render(<PublishPage kind="queue" />, {wrapper});
+    await user.click(await screen.findByTestId('publish-new-post'));
+    expect(mocks.router.replace).toHaveBeenLastCalledWith({pathname: '/publish/queue', query: {compose: '1'}}, undefined, {shallow: true});
   });
 
   it('says so when the posts cannot be loaded', async () => {

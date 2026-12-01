@@ -10,6 +10,8 @@ import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useTranslation} from '../../lib/i18n';
 import {publishHref, type PublishView, usePublishView} from '../../lib/publishView';
 import {publishSearch, readPublishQuery} from '../../lib/publishFilters';
+import {calendarApiSearch, calendarPageSearch, readCalendarQuery} from '../../lib/calendar/query';
+import {browserZone, calendarWeekStart, CalendarRoute, useShowPostingSlots} from './calendar/CalendarRoute';
 import {LabelFilterPopover} from './LabelFilterPopover';
 
 export type PublishKind = PublishTab | 'calendar' | 'board';
@@ -19,7 +21,7 @@ const VIEW_OF: Record<PublishKind, PublishView> = {queue: 'list', drafts: 'list'
 /**
  * The layout of every Publish view (stage 4, task D1): header with the view switcher and the "New post" shortcut, the list tabs, the label
  * filter and the page data the API already returns (`publish/list`, `publish/calendar`, `publish/board`, per workspace or per channel with
- * `?channel=`). PLACEHOLDER BODY: the real list, calendar and board replace the plain summary below in D7 (calendar) and D8 (list and board);
+ * `?channel=`). The calendar body is the real one (D7). PLACEHOLDER BODY: the list and the board replace the plain summary below in D8;
  * the composer behind "New post" (`?compose=1`) is the `GlobalPostComposer` that `DashboardLayout` mounts (D3). Everything around the body is final.
  */
 export function PublishPage({kind}: {kind: PublishKind}) {
@@ -32,7 +34,12 @@ export function PublishPage({kind}: {kind: PublishKind}) {
   const what = kind === 'calendar' ? 'calendar' : kind === 'board' ? 'board' : 'list';
   const view = typeof router.query.view === 'string' ? router.query.view : undefined;
   const scope = filters.channel ? `/workspaces/${workspaceId}/social-channels/${encodeURIComponent(filters.channel)}/publish/${what}` : `/workspaces/${workspaceId}/publish/${what}`;
-  const search = publishSearch(filters, {tab: what === 'list' ? kind : undefined, view: kind === 'calendar' ? view : undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone});
+  const {locale} = useTranslation();
+  const [showSlots] = useShowPostingSlots();
+  const search =
+    kind === 'calendar'
+      ? calendarApiSearch(filters, readCalendarQuery(router.query as Record<string, string | string[] | undefined>, false), {slots: showSlots, timezone: typeof router.query.tz === 'string' ? router.query.tz : browserZone(), weekStartsOn: calendarWeekStart(locale)})
+      : publishSearch(filters, {tab: what === 'list' ? kind : undefined, tz: Intl.DateTimeFormat().resolvedOptions().timeZone});
   const {data, error, isLoading} = useSWR<{success: true; data: PublishPageDto | CalendarPageDto | BoardPageDto}>(workspaceId && router.isReady ? `${scope}?${search}` : null, {keepPreviousData: true});
 
   useEffect(() => rememberPublishView(VIEW_OF[kind]), [kind, rememberPublishView]);
@@ -41,8 +48,8 @@ export function PublishPage({kind}: {kind: PublishKind}) {
   const labels: PostCardLabel[] = page?.labels ?? [];
   const keep = (extra: Record<string, string | undefined> = {}) => publishSearch(filters, extra, {withChannel: true});
   const go = (next: Partial<{labels: string[]; untagged: boolean}>) => {
-    const query = keep();
-    const merged = publishSearch({...filters, ...next}, kind === 'calendar' && view ? {view} : {}, {withChannel: true});
+    const query = kind === 'calendar' ? calendarPageSearch(filters, readCalendarQuery(router.query as Record<string, string | string[] | undefined>, false)) : keep();
+    const merged = kind === 'calendar' ? calendarPageSearch({...filters, ...next}, readCalendarQuery(router.query as Record<string, string | string[] | undefined>, false)) : publishSearch({...filters, ...next}, {}, {withChannel: true});
     if (query !== merged) void router.replace(`${router.pathname}${merged ? `?${merged}` : ''}`, undefined, {shallow: true});
   };
 
@@ -59,9 +66,9 @@ export function PublishPage({kind}: {kind: PublishKind}) {
           <h1 className="text-2xl font-bold text-neutral-900 sm:text-3xl">{t('Publish')}</h1>
           <p className="mt-1 text-sm text-neutral-500">{t('Plan, schedule and review your posts.')}</p>
         </div>
-        <Button data-testid="publish-new-post" onClick={() => void router.replace({pathname: router.pathname, query: {...router.query, compose: '1'}}, undefined, {shallow: true})}>
+        {kind !== 'calendar' && <Button data-testid="publish-new-post" onClick={() => void router.replace({pathname: router.pathname, query: {...router.query, compose: '1'}}, undefined, {shallow: true})}>
           <Plus className="size-4" />{t('New post')}
-        </Button>
+        </Button>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -101,6 +108,8 @@ export function PublishPage({kind}: {kind: PublishKind}) {
         <EmptyState icon={CalendarDays} title={t('Could not load your posts. Try again.')} />
       ) : !page && isLoading ? (
         <Skeleton className="h-40 w-full" />
+      ) : page && kind === 'calendar' && 'currentDay' in page ? (
+        <div className="flex h-[calc(100dvh-16rem)] min-h-[560px] flex-col"><CalendarRoute data={page} swrKey={`${scope}?${search}`} scopePath={scope} search={search} /></div>
       ) : page ? (
         <Summary kind={kind} page={page} />
       ) : null}

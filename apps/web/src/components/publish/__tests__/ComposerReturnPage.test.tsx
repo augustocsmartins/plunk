@@ -139,10 +139,18 @@ describe('global post composer', () => {
 
   it('the AI assistant button follows ai.enabled of the config', async () => {
     mocks.ai = true;
+    const on = mount();
+    act(() => openPostComposer());
+    await screen.findByTestId('post-composer-dialog');
+    // D6 adds the panel: the button is there when the server has an AI key and the Templates button too.
+    expect(screen.getByTestId('composer-ai-assistant')).toBeTruthy();
+    expect(screen.getByTestId('composer-templates-toggle')).toBeTruthy();
+    act(() => closePostComposer());
+    on.unmount();
+    mocks.ai = false;
     mount();
     act(() => openPostComposer());
     await screen.findByTestId('post-composer-dialog');
-    // D6 adds the panel; until then the shell has nothing to open, so no button is shown even with the AI on.
     expect(screen.queryByTestId('composer-ai-assistant')).toBeNull();
   });
 });

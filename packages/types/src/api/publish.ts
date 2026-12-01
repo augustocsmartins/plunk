@@ -220,3 +220,41 @@ export interface LibraryPageDto<T> extends CursorPage<T> {
   hasData: boolean;
   filters: {search: string};
 }
+
+export type TemplateVisibility = 'personal' | 'team';
+
+/** A built-in template (TryPost `LibraryTemplate`), its copy already resolved to the reader's language. */
+export interface LibraryTemplateDto {
+  key: string;
+  emoji: string;
+  type: string;
+  audiences: string[];
+  format: string;
+  goal: string;
+  featured: boolean;
+  title: string;
+  description: string;
+  body: string;
+}
+
+/** A template of the workspace (TryPost `PostTemplate` as the picker resource returns it). */
+export interface PostTemplateDto {
+  id: string;
+  emoji: string | null;
+  title: string;
+  description: string | null;
+  body: string;
+  visibility: TemplateVisibility;
+  author: string | null;
+  canEdit: boolean;
+  canChangeVisibility: boolean;
+  createdAt: string | null;
+}
+
+/** `GET post-templates/picker`: the library, the team's and the reader's own templates (the first page of each, capped) and whether more exist. */
+export interface TemplatePickerDto {
+  library: LibraryTemplateDto[];
+  team: PostTemplateDto[];
+  personal: PostTemplateDto[];
+  hasMore: {team: boolean; personal: boolean};
+}
