@@ -10,7 +10,7 @@ import type {NetworkPublisherFactory} from './NetworkPublisher.js';
 import {PINTEREST_FACTORY} from './PinterestPublisher.js';
 import {TELEGRAM_FACTORY} from './TelegramPublisher.js';
 import {THREADS_FACTORY} from './ThreadsPublisher.js';
-import {TIKTOK_FACTORY} from './TikTokPublisher.js';
+import {TIKTOK_FACTORY} from './TikTokFactory.js';
 import {YOUTUBE_FACTORY} from './YouTubePublisher.js';
 
 export {networkOf, PUBLISH_NETWORKS} from './PublishNetworks.js';

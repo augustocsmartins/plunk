@@ -2,7 +2,7 @@ import type {SocialNetwork} from '@plunk/shared';
 import type {ComponentType} from 'react';
 
 import type {ComposerIssue} from '../../../../lib/composer/validation';
-import type {ComposerAccount} from '../../../../lib/composer/types';
+import type {ComposerAccount, MediaItem} from '../../../../lib/composer/types';
 
 /** What every network's option panel receives (TryPost `ComposerNetworkSettings`'s props). */
 export interface NetworkSettingsProps {
@@ -12,6 +12,8 @@ export interface NetworkSettingsProps {
   /** Every channel of the card (one network's channels share a card); `account` is the first. */
   accounts?: ComposerAccount[];
   contentType: string;
+  /** The media of the card (TikTok reads the video's length against what its creator may post). */
+  media?: MediaItem[];
   meta: Record<string, unknown>;
   /** The rule violations of this card's channel; `meta.<key>` fields are shown under their row. */
   issues: ComposerIssue[];

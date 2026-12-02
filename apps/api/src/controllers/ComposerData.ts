@@ -19,7 +19,7 @@ const dateParam = (value: unknown, field: string): Date => {
 /**
  * Data the composer reads on open: the workspace bundle (sent again only when its key changed) and the instants already taken on a channel
  * on a picked day. Session only; every member reads. Ported from TryPost `ComposerLiveDataController` and `ComposerAccountDataController::takenSlots`.
- * Pinterest boards already have their route; TikTok creator info comes with stage 5.
+ * Pinterest boards and TikTok creator info have their routes in `SocialChannels`.
  */
 @Controller('workspaces')
 export class ComposerData {

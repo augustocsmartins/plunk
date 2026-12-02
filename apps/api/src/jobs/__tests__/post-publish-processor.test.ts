@@ -239,7 +239,8 @@ describe('the channel and the media are checked before the network', () => {
   });
 
   it('fails a channel of another network without calling Instagram', async () => {
-    const {post} = await seed({account: {platform: 'TIKTOK'}});
+    // A network whose publisher is still a skeleton (the ported ones have their own factory in the registry).
+    const {post} = await seed({account: {platform: 'TELEGRAM'}});
     const h = harness();
     await runPostPublish(post.id, h.deps);
     expect(h.publish).not.toHaveBeenCalled();

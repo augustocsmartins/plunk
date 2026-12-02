@@ -1,3 +1,4 @@
+import {derivesFromMedia} from '@plunk/shared';
 import type {PostCardLabel, SignatureDto} from '@plunk/types';
 import {Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover, PopoverContent, PopoverTrigger} from '@plunk/ui';
 import {ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ChevronUp, Eye, Loader2, Maximize2, Minimize2, Pin, Plus, Send, Star, Tag, LayoutTemplate, Wand2, X} from 'lucide-react';
@@ -416,7 +417,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
         platform={group?.platform}
         content={group ? (destination?.content ?? '') : state.content}
         contentType={destination?.content_type}
-        contentTypeOptions={group?.anchor.content_types}
+        contentTypeOptions={group && derivesFromMedia(group.platform) ? undefined : group?.anchor.content_types}
         remaining={left ?? undefined}
         issues={[...new Set(issues)]}
         onContent={value => writeContent(group, value)}

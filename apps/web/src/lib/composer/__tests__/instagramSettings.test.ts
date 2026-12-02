@@ -88,8 +88,10 @@ describe('music and share to feed', () => {
     expect(trackDetails({...audio, duration_ms: 65000})).toBe('1:05 · Band');
   });
 
-  it('has the AI label on every Instagram type', () => {
-    expect(Object.keys(AI_GENERATED_ROWS)).toEqual(['instagram_feed', 'instagram_reel', 'instagram_story']);
+  it('has the AI label on every Instagram type, and on the TikTok video (`is_aigc`)', () => {
+    expect(Object.keys(AI_GENERATED_ROWS)).toEqual(expect.arrayContaining(['instagram_feed', 'instagram_reel', 'instagram_story']));
+    expect(AI_GENERATED_ROWS.tiktok_video).toEqual({metaKey: 'is_aigc', testId: 'tiktok-ai-generated'});
+    expect(AI_GENERATED_ROWS.tiktok_photo).toBeUndefined();
   });
 });
 

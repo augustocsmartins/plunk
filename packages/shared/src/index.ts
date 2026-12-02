@@ -14,7 +14,7 @@ export * from './post-networks-enabled.js';
 export * from './post-network-rules.js';
 export * from './post-poll-rules.js';
 export * from './post-sanitizer.js';
-export {TIKTOK_PRIVACY_LEVELS} from './post-network-rules/tiktok.js';
+export {isTikTokPrivacyLevel, TIKTOK_BRANDED_CONTENT_POLICY_URL, TIKTOK_MUSIC_USAGE_URL, TIKTOK_PRIVACY_LEVELS, type TikTokPrivacyLevel} from './post-network-rules/tiktok.js';
 export {PINTEREST_LINK_MAX, PINTEREST_TITLE_MAX} from './post-network-rules/pinterest.js';
 export {isThreadsTopicTag, THREADS_TOPIC_MAX, threadsTopicTag} from './post-network-rules/threads.js';
 export {

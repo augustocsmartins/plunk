@@ -12,6 +12,7 @@ export * from './email.js';
 export * from './invitation.js';
 export * from './membership.js';
 export * from './social.js';
+export * from './tiktok.js';
 export * from './user.js';
 export * from './verification.js';
 export * from './workflow.js';

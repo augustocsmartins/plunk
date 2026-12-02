@@ -154,3 +154,5 @@ Início: 28/11/2026 23:25
 - 02/12 06:45 usuário aceitou as recomendações da etapa 5 (D5 endurecida). Lançados: agente 1 (base A1-A5, plunk) e agente 2 (Worker do Story, plunk-canais branch etapa-5-story).
 - 02/12 09:20 base da etapa 5 + Worker do Story juntos (6017/6018; perf passa sozinho; tsc 0; build web ok). Lançados: Facebook (plunk) e Threads (plunk-canais, etapa-5-threads).
 - 02/12 09:47 etapa1-pg caiu por memória (duas suítes completas ao mesmo tempo; Docker 7,7 GB) e ficou em recuperação. clever_wing (suíte do Threads) segue rodando; encerramento negado ao subagente, aguardando autorização do usuário. Lição: nunca duas suítes completas em paralelo; paralelismo só em código, suíte uma por vez.
+- 02/12 11:12 Facebook+Threads juntos (6388+teste corrigido). Trava de suíte: /private/tmp/claude-501/suite.sh. Lançados: TikTok (plunk) e YouTube (plunk-canais, etapa-5-youtube).
+- 02/12 12:56 YouTube feito em etapa-5-youtube (336/6602, tsc 0, build ok). Juntar quando o TikTok terminar.

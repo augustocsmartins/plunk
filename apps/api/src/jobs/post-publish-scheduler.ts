@@ -21,6 +21,7 @@ import {finalizePublication, isFinished, writePublication} from '../services/pub
 import {COMMENT_UNCONFIRMED_MESSAGE} from '../services/publishing/InstagramErrors.js';
 import {contextOf, instagramCommentIsUnconfirmed, limitRetriesSoFar, UNIQUE_ATTEMPT_OFFSET} from '../services/publishing/PublishCheckpoint.js';
 
+import {sweepTikTokVideoIds, TIKTOK_VIDEO_ID_SWEEP_EVERY_MS, TIKTOK_VIDEO_ID_SWEEP_JOB, TIKTOK_VIDEO_ID_SWEEP_SCHEDULER_ID} from './tiktok-video-id.js';
 import {
   checkUpcomingPostConnections,
   enqueueUpcomingVerification,
@@ -152,6 +153,7 @@ export async function processPostPublishSchedule(job: Pick<Job, 'name'> & {data?
     return {claimed, released};
   }
   if (job.name === POST_RECOVER_JOB) return {recovered: await recoverStuckPosts()};
+  if (job.name === TIKTOK_VIDEO_ID_SWEEP_JOB) return {queued: await sweepTikTokVideoIds()};
   if (job.name === UPCOMING_SWEEP_JOB) return {workspaces: await checkUpcomingPostConnections(enqueueUpcomingVerification(sharedPostControlQueue()))};
   if (job.name === UPCOMING_VERIFY_JOB) {
     const workspaceId = (job.data as {workspaceId?: unknown} | undefined)?.workspaceId;
@@ -169,6 +171,7 @@ export async function syncPostPublishSchedulers(queue: Queue, enabled: boolean):
     {id: POST_SWEEP_SCHEDULER_ID, name: POST_SWEEP_JOB, every: POST_SWEEP_EVERY_MS},
     {id: POST_RECOVER_SCHEDULER_ID, name: POST_RECOVER_JOB, every: POST_RECOVER_EVERY_MS},
     {id: UPCOMING_SWEEP_SCHEDULER_ID, name: UPCOMING_SWEEP_JOB, every: UPCOMING_SWEEP_EVERY_MS},
+    {id: TIKTOK_VIDEO_ID_SWEEP_SCHEDULER_ID, name: TIKTOK_VIDEO_ID_SWEEP_JOB, every: TIKTOK_VIDEO_ID_SWEEP_EVERY_MS},
   ];
   await Promise.all(schedules.map(({id, name, every}) => (enabled ? queue.upsertJobScheduler(id, {every}, {name, opts: options}) : queue.removeJobScheduler(id))));
 }

@@ -39,6 +39,13 @@ export const hasCheckpoint = (context: PostContext | null | undefined, key: stri
 /** TikTok's checkpoint reads (`PublishCheckpoint::tiktokPublishId`, `tiktokStatus`): a non-empty string, else null. */
 export const tiktokPublishId = (context: PostContext | null | undefined): string | null => nonEmptyString(context?.[TIKTOK_PUBLISH_ID]);
 export const tiktokStatus = (context: PostContext | null | undefined): string | null => nonEmptyString(context?.[TIKTOK_STATUS]);
+/** When TikTok accepted the publish (`PublishCheckpoint::tiktokInitAt`): the moment its status checks are timed from; null when absent or unreadable. */
+export function tiktokInitAt(context: PostContext | null | undefined): Date | null {
+  const value = nonEmptyString(context?.[TIKTOK_INIT_AT]);
+  if (value === null) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 /** X's media checkpoint (`PublishCheckpoint::xMedia`): the scalar ids that are not empty, as strings; an empty list when it is not a list. */
 export const xMedia = (context: PostContext | null | undefined): string[] => {
