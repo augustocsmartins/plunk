@@ -3105,5 +3105,10 @@
   "Your YouTube channel isn't verified yet. To publish with your own cover, verify it at {url}": "Seu canal do YouTube ainda não foi verificado. Para publicar com a sua própria capa, verifique-o em {url}",
   "Your channel reached YouTube's daily limit of custom covers. Your posts take their covers again tomorrow, and you can set this one in YouTube Studio.": "Seu canal atingiu o limite diário de capas personalizadas do YouTube. Amanhã suas publicações voltam a usar as capas escolhidas, e você pode definir esta no YouTube Studio.",
   "YouTube couldn't read your cover image. You can set another one in YouTube Studio.": "O YouTube não conseguiu ler a imagem da sua capa. Você pode definir outra no YouTube Studio.",
-  "YouTube didn't apply your cover image. You can set it in YouTube Studio.": "O YouTube não aplicou a imagem da sua capa. Você pode defini-la no YouTube Studio."
+  "YouTube didn't apply your cover image. You can set it in YouTube Studio.": "O YouTube não aplicou a imagem da sua capa. Você pode defini-la no YouTube Studio.",
+  "Add a title for your Pin": "Adicione um título para o seu Pin",
+  "Destination link (https://...)": "Link de destino (https://...)",
+  "Pinning to": "Fixar em",
+  "Select a board": "Selecione uma pasta",
+  "Create board": "Criar pasta"
 }
