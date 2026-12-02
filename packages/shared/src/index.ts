@@ -19,11 +19,14 @@ export {PINTEREST_LINK_MAX, PINTEREST_TITLE_MAX} from './post-network-rules/pint
 export {isThreadsTopicTag, THREADS_TOPIC_MAX, threadsTopicTag} from './post-network-rules/threads.js';
 export {
   YOUTUBE_CATEGORIES,
+  YOUTUBE_CATEGORY_LABELS,
   YOUTUBE_DEFAULT_CATEGORY,
   YOUTUBE_DESCRIPTION_MAX_BYTES,
   YOUTUBE_LICENSES,
   YOUTUBE_PRIVACY_STATUSES,
   YOUTUBE_TITLE_MAX,
+  youtubeDescription,
+  youtubeDescriptionBytes,
   youtubeDescriptionViolation,
   youtubeMissingTitleViolation,
   youtubeTitleViolation,

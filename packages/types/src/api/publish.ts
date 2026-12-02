@@ -60,6 +60,8 @@ export interface PostCardDto extends PostDto {
   instagramCommentSkipped: boolean;
   /** A Facebook video kept Facebook's own cover instead of the one picked for it (the post is published). */
   facebookCoverWarning: boolean;
+  /** Why YouTube kept its own thumbnail instead of the cover picked for the video (the post is published). */
+  youtubeThumbnailWarning: 'forbidden' | 'daily_limit' | 'invalid_image' | 'failed' | null;
   /** The instant the calendar places the card at: when it went out for a sent post, else when it is scheduled. */
   calendarAt: string | null;
 }

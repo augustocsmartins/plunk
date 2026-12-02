@@ -89,7 +89,7 @@ describe('music and share to feed', () => {
   });
 
   it('has the AI label on every Instagram type', () => {
-    expect(Object.keys(AI_GENERATED_ROWS)).toEqual(['instagram_feed', 'instagram_reel', 'instagram_story']);
+    expect(Object.keys(AI_GENERATED_ROWS)).toEqual(['instagram_feed', 'instagram_reel', 'instagram_story', 'youtube_short', 'youtube_video']);
   });
 });
 

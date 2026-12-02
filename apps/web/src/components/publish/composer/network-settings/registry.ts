@@ -12,6 +12,8 @@ export interface NetworkSettingsProps {
   /** Every channel of the card (one network's channels share a card); `account` is the first. */
   accounts?: ComposerAccount[];
   contentType: string;
+  /** The text of the card (HTML as the editor keeps it); YouTube's title follows its first line. */
+  content?: string;
   meta: Record<string, unknown>;
   /** The rule violations of this card's channel; `meta.<key>` fields are shown under their row. */
   issues: ComposerIssue[];

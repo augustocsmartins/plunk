@@ -52,6 +52,8 @@ export interface RelayOptions {
   blockBytes?: number;
   retries?: number;
   retryDelayMs?: number;
+  /** Where to begin, for an upload that resumes (YouTube's session already holds the first bytes); the blocks still end at the object's size. */
+  from?: number;
 }
 
 /** `Content-Range` of a block, as YouTube's resumable upload takes it: `bytes 0-10485759/25165824`. */
@@ -69,7 +71,7 @@ export async function* streamObjectBlocks(key: string, options: RelayOptions = {
   const total = await reader.size(key);
   if (total === null) throw new MediaRelayError('media_missing', 'The stored media does not exist');
 
-  for (let start = 0; start < total; start += blockBytes) {
+  for (let start = Math.min(Math.max(0, Math.trunc(options.from ?? 0)), total); start < total; start += blockBytes) {
     const end = Math.min(start + blockBytes, total) - 1;
     let data: Buffer | null = null;
     for (let attempt = 0; data === null; attempt++) {
