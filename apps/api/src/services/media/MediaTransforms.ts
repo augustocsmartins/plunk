@@ -8,6 +8,8 @@
  * - Story image outside 9:16: composed on a blurred copy of itself by a Cloudflare Worker (`MEDIA_STORY_COMPOSER_URL`),
  *   reached through {@link StoryComposer}. A ratio-correct Story image is only scaled and re-encoded by Cloudflare Images.
  */
+import type {SocialNetwork} from '@plunk/shared';
+
 import {publicUrlFor} from '../S3Service.js';
 
 export interface MediaTransformConfig {
@@ -48,7 +50,7 @@ export function currentUrl(file: MediaFile): string {
 export interface Variant {
   url: string;
   /** Set when the file went out as it was because the transformation is not configured. */
-  warning?: 'story_not_composed' | 'story_not_scaled' | 'cover_not_converted' | 'heic_not_converted';
+  warning?: 'story_not_composed' | 'story_not_scaled' | 'cover_not_converted' | 'heic_not_converted' | 'image_not_resized';
 }
 
 /** The Worker side of the Story background, behind an interface: the Worker project is a separate deliverable (plan B4). */
@@ -81,6 +83,27 @@ export function isHeicFile(file: MediaFile): boolean {
 const HEIC_JPEG_OPTIONS = 'format=jpeg,quality=90,fit=scale-down,width=1440';
 
 export const COVER_MAX_BYTES = 8 * 1024 * 1024;
+/** A Facebook video thumbnail is a JPEG of up to 10 MB (`thumb` of the video upload). */
+export const FACEBOOK_COVER_MAX_BYTES = 10 * 1024 * 1024;
+
+const MB = 1024 * 1024;
+
+/**
+ * The width and byte budget each network takes an image at (TryPost `MediaOptimizer::getImageConfig`; the networks Plunk has). The
+ * byte budget is what the network refuses above: Cloudflare Images cannot promise a byte count, so it is documented here and a
+ * refusal comes back from the network as its own error (stage 5 plan, risk (a)).
+ */
+export const IMAGE_LIMITS: Record<SocialNetwork, {width: number; bytes: number}> = {
+  INSTAGRAM: {width: 1440, bytes: 8 * MB},
+  THREADS: {width: 1440, bytes: 8 * MB},
+  FACEBOOK: {width: 2048, bytes: 4 * MB},
+  TIKTOK: {width: 1080, bytes: 20 * MB},
+  PINTEREST: {width: 1000, bytes: 20 * MB},
+  YOUTUBE: {width: 1920, bytes: 2 * MB},
+  TELEGRAM: {width: 2048, bytes: 10 * MB},
+};
+
+const isGif = (file: MediaFile): boolean => (file.mime_type ?? '').split(';')[0]!.trim().toLowerCase() === 'image/gif' || /\.gif$/i.test(file.path ?? '');
 
 export class MediaTransforms {
   constructor(
@@ -105,6 +128,40 @@ export class MediaTransforms {
     if (!isHeicFile(file)) return {url};
     const converted = this.imageUrl(HEIC_JPEG_OPTIONS, url);
     return converted === null ? {url, warning: 'heic_not_converted'} : {url: converted};
+  }
+
+  /**
+   * The URL an image is published with on a network (TryPost `MediaOptimizer::optimizeImage`): scaled down to the network's width and
+   * re-encoded as JPEG by Cloudflare Images, whatever the original format (HEIC, WebP, PNG). A GIF goes as it is. Without the
+   * transformation configured the original goes and the post records `image_not_resized`.
+   */
+  imageFor(network: SocialNetwork, file: MediaFile): Variant {
+    const url = currentUrl(file);
+    if (isGif(file)) return {url};
+    const converted = this.imageUrl(`format=jpeg,quality=90,fit=scale-down,width=${IMAGE_LIMITS[network].width}`, url);
+    return converted === null ? {url, warning: 'image_not_resized'} : {url: converted};
+  }
+
+  /**
+   * A video cover as its network takes it; null when it must be converted and cannot be, or the network takes none. Instagram: the
+   * Reel cover rule. Facebook: a JPEG of up to 10 MB. YouTube: JPEG or PNG as they are, any other format as JPEG.
+   */
+  cover(network: SocialNetwork, file: MediaFile): Variant | null {
+    const url = currentUrl(file);
+    const mime = (file.mime_type ?? '').split(';')[0]!.trim().toLowerCase();
+    const known = typeof file.size === 'number' && file.size > 0;
+    if (network === 'INSTAGRAM') return this.reelCover(file);
+    if (network === 'FACEBOOK') {
+      if (mime === 'image/jpeg' && known && file.size! <= FACEBOOK_COVER_MAX_BYTES) return {url};
+      const converted = this.imageUrl('format=jpeg,quality=90,fit=scale-down,width=1440', url);
+      return converted === null ? null : {url: converted};
+    }
+    if (network === 'YOUTUBE') {
+      if (mime === 'image/jpeg' || mime === 'image/png') return {url};
+      const converted = this.imageUrl('format=jpeg,quality=90,fit=scale-down,width=1920', url);
+      return converted === null ? null : {url: converted};
+    }
+    return null;
   }
 
   /**

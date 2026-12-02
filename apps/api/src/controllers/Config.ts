@@ -1,4 +1,5 @@
 import {Controller, Get} from '@overnightjs/core';
+import {NETWORKS_ENABLED} from '@plunk/shared';
 import type {Request, Response} from 'express';
 
 import {
@@ -87,6 +88,28 @@ export class Config {
           pinterestEnabled: process.env.PINTEREST_ENABLED !== 'false',
           telegramEnabled: process.env.TELEGRAM_ENABLED !== 'false',
           instagramMethods: instagramLoginMethods(),
+        },
+        socialPublishing: {
+          // Per network: whether this install has its integration (keys, encryption key, public URLs) ...
+          configured: {
+            instagram: loadInstagramConfig() !== null,
+            facebook: facebookConfig() !== null,
+            threads: threadsConfig() !== null,
+            tiktok: tiktokConfig() !== null,
+            youtube: youtubeConfig() !== null,
+            pinterest: pinterestConfig() !== null,
+            telegram: telegramConfig() !== null,
+          },
+          // ... and whether it publishes: configured and turned on (`NETWORKS_ENABLED`, flipped network by network in stage 5).
+          publishing: {
+            instagram: NETWORKS_ENABLED.INSTAGRAM && loadInstagramConfig() !== null,
+            facebook: NETWORKS_ENABLED.FACEBOOK && facebookConfig() !== null,
+            threads: NETWORKS_ENABLED.THREADS && threadsConfig() !== null,
+            tiktok: NETWORKS_ENABLED.TIKTOK && tiktokConfig() !== null,
+            youtube: NETWORKS_ENABLED.YOUTUBE && youtubeConfig() !== null,
+            pinterest: NETWORKS_ENABLED.PINTEREST && pinterestConfig() !== null,
+            telegram: NETWORKS_ENABLED.TELEGRAM && telegramConfig() !== null,
+          },
         },
         ai: {
           enabled: isAiEnabled(),

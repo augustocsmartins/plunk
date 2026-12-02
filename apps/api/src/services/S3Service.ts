@@ -282,6 +282,17 @@ export async function readObjectHead(key: string, bytes = 32): Promise<Buffer> {
   return Buffer.from((await body?.transformToByteArray?.()) ?? []);
 }
 
+/**
+ * One range of an object, `start` to `end` inclusive (HTTP `Range: bytes=start-end`), as bytes in memory: the relay of a video to a network
+ * that wants the bytes reads these blocks one by one (stage 5, decision D2). Nothing is written to disk.
+ */
+export async function readObjectRange(key: string, start: number, end: number): Promise<Buffer> {
+  if (!s3Client) throw new Error('S3 is not enabled');
+  const response = await s3Client.send(new GetObjectCommand({Bucket: S3_BUCKET, Key: key, Range: `bytes=${start}-${end}`}));
+  const body = response.Body as {transformToByteArray?: () => Promise<Uint8Array>} | undefined;
+  return Buffer.from((await body?.transformToByteArray?.()) ?? []);
+}
+
 /** Stores bytes the server downloaded from a media source (storage only: nothing is decoded or transformed). */
 export async function putObject(key: string, body: Buffer | Readable, contentType: string, contentLength?: number): Promise<void> {
   if (!s3Client) throw new Error('S3 is not enabled');

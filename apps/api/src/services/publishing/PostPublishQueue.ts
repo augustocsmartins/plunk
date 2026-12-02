@@ -2,15 +2,21 @@ import {type JobsOptions, Queue} from 'bullmq';
 import type {RedisOptions} from 'ioredis';
 import signale from 'signale';
 
+import type {SocialNetwork} from '@plunk/shared';
+
 import {REDIS_URL} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {parseRedisUrl} from '../../utils/redis.js';
 import {setPublishDispatcher} from '../posts/PublishDispatch.js';
 import {registerPostNotifications} from './PostNotifications.js';
 import {finalizePublication} from './PublicationState.js';
+import {networkOf} from './PublishNetworks.js';
 
-/** One queue per network in TryPost (`social-<platform>`); Instagram is the only network that publishes in this stage. */
-export const POST_PUBLISH_QUEUE = 'social-instagram';
+/** One queue per network (`social-<network>`, TryPost's `social-<platform>`): a network's slow or failing API never holds another's posts. */
+export const postPublishQueueName = (network: SocialNetwork = 'INSTAGRAM'): string => `social-${network.toLowerCase()}`;
+export const POST_PUBLISH_QUEUE = postPublishQueueName('INSTAGRAM');
+/** The minute sweep, the stuck-post recovery and the upcoming-connection checks run on one queue of their own, whichever networks are on. */
+export const POST_CONTROL_QUEUE = 'social-publish-control';
 export const POST_PUBLISH_JOB = 'publish';
 /** Every minute: due scheduled posts are claimed and handed to the queue, due limit retries are released (`posts:process-scheduled`). */
 export const POST_SWEEP_JOB = 'sweep-scheduled';
@@ -38,15 +44,25 @@ export const publishJobId = (postId: string, uniqueAttempt: number): string => `
 
 const connection = (): RedisOptions => ({maxRetriesPerRequest: null, enableReadyCheck: false, ...parseRedisUrl(REDIS_URL)});
 
-export function createPostPublishQueue(): Queue {
-  return new Queue(POST_PUBLISH_QUEUE, {connection: connection()});
+export function createPostPublishQueue(network: SocialNetwork = 'INSTAGRAM'): Queue {
+  return new Queue(postPublishQueueName(network), {connection: connection()});
 }
 
-let shared: Queue | undefined;
-/** The process-wide producer of the publish queue (the sweep hands per-workspace jobs to it). */
-export function sharedPostPublishQueue(): Queue {
-  shared ??= createPostPublishQueue();
-  return shared;
+export const createPostControlQueue = (): Queue => new Queue(POST_CONTROL_QUEUE, {connection: connection()});
+
+const shared = new Map<string, Queue>();
+/** The process-wide producer of a network's publish queue. */
+export function sharedPostPublishQueue(network: SocialNetwork = 'INSTAGRAM'): Queue {
+  let queue = shared.get(network);
+  if (queue === undefined) shared.set(network, (queue = createPostPublishQueue(network)));
+  return queue;
+}
+
+/** The process-wide producer of the control queue (the sweep hands per-workspace verification jobs to it). */
+export function sharedPostControlQueue(): Queue {
+  let queue = shared.get(POST_CONTROL_QUEUE);
+  if (queue === undefined) shared.set(POST_CONTROL_QUEUE, (queue = createPostControlQueue()));
+  return queue;
 }
 
 export const publishJobOptions = (uniqueAttempt: number, postId: string, delayMs = 0): JobsOptions => ({
@@ -61,9 +77,8 @@ export const publishJobOptions = (uniqueAttempt: number, postId: string, delayMs
  * Hands a post to the publish worker. The job id is `<post>.<attempt>`, so a second dispatch of the same attempt is
  * dropped while the first is queued or recent (TryPost `ShouldBeUnique`).
  */
-export async function enqueuePostPublish(postId: string, uniqueAttempt = 0, delayMs = 0, queue?: Queue): Promise<void> {
-  shared ??= createPostPublishQueue();
-  await (queue ?? shared).add(POST_PUBLISH_JOB, {postId, uniqueAttempt} satisfies PostPublishJobData, publishJobOptions(uniqueAttempt, postId, delayMs));
+export async function enqueuePostPublish(postId: string, uniqueAttempt = 0, delayMs = 0, queue?: Queue, network: SocialNetwork = 'INSTAGRAM'): Promise<void> {
+  await (queue ?? sharedPostPublishQueue(network)).add(POST_PUBLISH_JOB, {postId, uniqueAttempt} satisfies PostPublishJobData, publishJobOptions(uniqueAttempt, postId, delayMs));
 }
 
 /** Connects scheduling to publishing: a post written as `publishing` is queued after its transaction commits. */
@@ -72,17 +87,27 @@ export function registerPostPublishing(): void {
   registerPostNotifications();
 }
 
-/** `PublishPost`: a post with a channel goes to the queue, one without is settled at once. */
-export async function startPublish(postId: string, enqueue: (postId: string) => Promise<void> = id => enqueuePostPublish(id)): Promise<void> {
-  const post = await prisma.post.findUnique({where: {id: postId}, select: {socialAccountId: true, status: true}});
+/** The network of a stored platform, defaulting to Instagram for a value no network claims (the job refuses such a post itself). */
+const queueNetwork = (platform: string | null | undefined): SocialNetwork => networkOf(platform ?? '') ?? 'INSTAGRAM';
+
+/** Queues an attempt of a post on its network's queue, read from the post's channel (a delayed retry and a released limit wait use this). */
+export async function enqueuePostPublishFor(postId: string, uniqueAttempt = 0, delayMs = 0): Promise<void> {
+  const post = await prisma.post.findUnique({where: {id: postId}, select: {socialAccount: {select: {platform: true}}}});
+  await enqueuePostPublish(postId, uniqueAttempt, delayMs, undefined, queueNetwork(post?.socialAccount?.platform));
+}
+
+/** `PublishPost`: a post with a channel goes to its network's queue, one without is settled at once. */
+export async function startPublish(postId: string, enqueue?: (postId: string) => Promise<void>, uniqueAttempt = 0): Promise<void> {
+  const post = await prisma.post.findUnique({where: {id: postId}, select: {socialAccountId: true, status: true, socialAccount: {select: {platform: true}}}});
   if (!post) return;
+  const send = enqueue ?? ((id: string) => enqueuePostPublish(id, uniqueAttempt, 0, undefined, queueNetwork(post.socialAccount?.platform)));
   if (post.status === 'scheduled') await prisma.post.updateMany({where: {id: postId, status: 'scheduled'}, data: {status: 'publishing'}});
   if (post.socialAccountId === null) {
     await finalizePublication(postId);
     return;
   }
   try {
-    await enqueue(postId);
+    await send(postId);
   } catch {
     // `PublishPost::failed()`: the post stays open while its publication is unfinished; a finished one settles.
     await finalizePublication(postId);
@@ -91,4 +116,4 @@ export async function startPublish(postId: string, enqueue: (postId: string) => 
 }
 
 /** A manual retry of a failed post: a fresh attempt number, so a finished job of the same post kept for the unique window never swallows it. */
-export const startManualRetry = (post: {id: string}): Promise<void> => startPublish(post.id, id => enqueuePostPublish(id, Date.now()));
+export const startManualRetry = (post: {id: string}): Promise<void> => startPublish(post.id, undefined, Date.now());

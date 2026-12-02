@@ -41,6 +41,7 @@ export function composerAccounts(channels: SocialChannelDto[], bundle: ComposerD
         timezone: data.timezone,
         posting_schedule: data.postingSchedule,
         live: data.live,
+        waits_for_live_data: data.waitsForLiveData ?? false,
         meta_login: channel.platform === 'INSTAGRAM' ? (channel.metaLogin === 'UNIFIED' ? 'FACEBOOK' : 'INSTAGRAM') : null,
         max_content_length: data.platformConfig.maxContentLength,
         max_hashtags: data.platformConfig.maxHashtags,

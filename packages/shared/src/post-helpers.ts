@@ -133,12 +133,45 @@ const decodeReference = (reference: string, hex?: string, decimal?: string, name
   return Number.isFinite(codePoint) && isDecodable(codePoint) ? String.fromCodePoint(codePoint) : reference;
 };
 
+/** `html_entity_decode()`: the references of the text decoded once. */
+export const decodeHtmlEntities = (text: string): string =>
+  text.replace(HTML_REFERENCE, (reference, hex, decimal, name) => decodeReference(reference, hex, decimal, name));
+
+/** A `<` that opens no tag is typed text: written as `&lt;` before any tag is read (`ContentSanitizer::escapeTypedBrackets()`). */
+export const escapeTypedBrackets = (text: string): string => text.replace(TYPED_BRACKET, '&lt;');
+
+/** Rich-editor blocks as lines (`ContentSanitizer::blocksToLines()`): paragraphs and breaks end a line, list items start with a dash. */
+export const blocksToLines = (html: string): string => BLOCK_MARKUP.reduce((text, [markup, line]) => text.replace(markup, line), html);
+
+/** `strip_tags()` without an allowlist. */
+export const stripTags = (html: string): string => html.replace(TAG, '');
+
 /**
  * The text a network receives for plain-text content, as the reader counts it: TryPost's
  * `ContentSanitizer::plainText()` step by step, then `displayText()`. Decoding is by the server's rules (PHP
  * `html_entity_decode`), without a DOM, so the API and the browser agree.
  */
-export const plainText = (text: string): string => {
-  const lines = BLOCK_MARKUP.reduce((html, [markup, line]) => html.replace(markup, line), text.replace(TYPED_BRACKET, '&lt;'));
-  return displayText(lines.replace(TAG, '').replace(HTML_REFERENCE, (reference, hex, decimal, name) => decodeReference(reference, hex, decimal, name)));
+export const plainText = (text: string): string => displayText(decodeHtmlEntities(stripTags(blocksToLines(escapeTypedBrackets(text)))));
+
+/** Hosts a Facebook page feed will not take as a link preview: its own (`FacebookLinkPreview::OWNED_HOSTS`). */
+const FACEBOOK_OWNED_HOST = /(?:^|\.)(?:facebook\.com|fb\.com|fb\.me)$/i;
+
+const isFacebookOwned = (url: string): boolean => {
+  try {
+    return FACEBOOK_OWNED_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 };
+
+/**
+ * The link a Facebook post carries as its preview card (`FacebookLinkPreview::url`): the first http(s) link of the text that is not
+ * Facebook's own, trailing punctuation dropped; null when there is none and the post goes out as plain text.
+ */
+export function facebookLinkPreviewUrl(text: string): string | null {
+  for (const match of text.matchAll(new RegExp(URL_PATTERN.source, 'gu'))) {
+    const candidate = trimTrailingUrlPunctuation(match[0]);
+    if (!isFacebookOwned(candidate)) return candidate;
+  }
+  return null;
+}

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 
-import {altTextMaxLength, CONTENT_TYPES, contentTypeNetwork, isContentTypeEnabled, maxContentLength, maxHashtags, type SocialNetwork} from '@plunk/shared';
+import {altTextMaxLength, CONTENT_TYPES, contentTypeNetwork, isContentTypeEnabled, maxContentLength, maxHashtags, NETWORKS_ENABLED, type SocialNetwork} from '@plunk/shared';
 import type {ComposerBundle, ComposerDataDto, ComposerTakenSlotsDto, PostCardLabel} from '@plunk/types';
 
 import {prisma} from '../../database/prisma.js';
@@ -15,6 +15,9 @@ export const MAX_TAKEN_SLOTS_HOURS = 48;
 const TAKEN_SLOTS_LIMIT = 500;
 
 const ACCOUNT_SELECT = {id: true, platform: true, timezone: true, postingSchedule: true, metaLogin: true, scopes: true} as const;
+/** The networks whose settings read live data of the channel (TikTok creator info, Pinterest boards): `waitsForLiveData` in TryPost's `ComposerNetworkSettings.vue`. */
+export const NETWORKS_WITH_LIVE_DATA: readonly SocialNetwork[] = ['TIKTOK', 'PINTEREST'];
+
 const connected = (workspaceId: string) => ({workspaceId, status: {not: 'DISCONNECTED' as const}});
 
 /**
@@ -52,7 +55,8 @@ export async function composerBundle(workspaceId: string): Promise<ComposerBundl
             timezone: account.timezone,
             postingSchedule: Array.isArray(account.postingSchedule) ? account.postingSchedule : null,
             hasPostingSchedule: hasPostingSchedule({schedule: readSchedule(account.postingSchedule)}),
-            live: network === 'INSTAGRAM',
+            live: NETWORKS_ENABLED[network],
+            waitsForLiveData: NETWORKS_WITH_LIVE_DATA.includes(network),
             platformConfig: {
               platform: account.platform as SocialNetwork,
               contentTypes: CONTENT_TYPES.filter(type => contentTypeNetwork(type) === network && isContentTypeEnabled(type)),

@@ -119,3 +119,27 @@ export function PreviewStoryHeader({account, name}: {account: PreviewAccount; na
     </div>
   );
 }
+
+/**
+ * The default chrome of a network that has no preview of its own yet (stage 5 skeletons): the channel's avatar and name, the text and the
+ * media. A network block replaces its skeleton's body with the network's real look; its test id (`<network>-preview`) stays.
+ */
+export function PlainNetworkPreview({socialAccount, content, media, testId}: PreviewProps & {testId: string}) {
+  return (
+    <div className="flex flex-col gap-3 p-4" data-testid={testId}>
+      <div className="flex items-center gap-2">
+        <PreviewAvatar account={socialAccount} className="size-8" />
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-sm font-medium">{socialAccount.display_label}</p>
+          <p className="truncate text-xs text-neutral-500">{socialAccount.handle_label}</p>
+        </div>
+      </div>
+      {content.trim() !== '' && <p className="text-sm" data-testid={`${testId}-text`}><PreviewText text={content} /></p>}
+      {media.length > 0 && (
+        <div className="relative aspect-square overflow-hidden rounded-lg bg-neutral-100">
+          <PostMediaPreview media={media} />
+        </div>
+      )}
+    </div>
+  );
+}

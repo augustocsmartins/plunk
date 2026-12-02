@@ -171,8 +171,10 @@ export interface ComposerChannelData {
   timezone: string;
   postingSchedule: unknown;
   hasPostingSchedule: boolean;
-  /** Only Instagram publishes in stage 4; the other networks come with stage 5. */
+  /** Whether the network publishes (`NETWORKS_ENABLED`): Instagram only until each stage 5 network is turned on. */
   live: boolean;
+  /** TikTok and Pinterest settings read the channel's own account data (creator info, boards): the composer waits for it before it enables them. */
+  waitsForLiveData?: boolean;
   platformConfig: {
     platform: SocialPlatform;
     contentTypes: string[];

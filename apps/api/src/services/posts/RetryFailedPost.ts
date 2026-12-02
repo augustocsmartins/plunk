@@ -12,6 +12,8 @@ import {
   instagramWorkflow,
   type PostContext,
   publishedSegments,
+  PUBLISH_STEPS,
+  publishSteps,
   THREAD_PROGRESS,
 } from '../publishing/PublishCheckpoint.js';
 import {writePublication} from '../publishing/PublicationState.js';
@@ -24,7 +26,8 @@ export const isRetryable = (post: Pick<Post, 'status' | 'publishStatus' | 'socia
 
 /**
  * What a retry keeps of the failed attempt (TryPost `RetryFailedPost::contextForRetry`): the live segments of a thread, always
- * (they are never posted twice), and the Instagram container checkpoint only when the failure left it resumable. A confirmed
+ * (they are never posted twice), the steps the network already accepted (D5: a retry never publishes twice), and the Instagram
+ * container checkpoint only when the failure left it resumable. A confirmed
  * remote failure starts over, and so does a blank checkpoint.
  */
 export function contextForRetry(context: PostContext | null): PostContext | null {
@@ -32,8 +35,10 @@ export function contextForRetry(context: PostContext | null): PostContext | null
   const threadProgress = Array.isArray(segments) && segments.length > 0 ? segments : null;
   const category = typeof context?.category === 'string' ? context.category : null;
   const workflow = category !== null && RESUMABLE.includes(category) ? instagramWorkflow(context) : null;
+  const steps = publishSteps(context);
   const kept: PostContext = {
     ...(threadProgress ? {[THREAD_PROGRESS]: threadProgress} : {}),
+    ...(Object.keys(steps).length > 0 ? {[PUBLISH_STEPS]: steps} : {}),
     ...(workflow ? {[INSTAGRAM_WORKFLOW]: workflow} : {}),
   };
   return Object.keys(kept).length > 0 ? kept : null;

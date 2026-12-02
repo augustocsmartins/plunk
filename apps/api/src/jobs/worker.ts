@@ -19,10 +19,11 @@ import {
 import {createMediaQueue} from '../services/media/MediaFileQueue.js';
 import {createMediaWorker, syncMediaScheduler} from './media-processor.js';
 import {createMediaImportWorker} from './media-import-processor.js';
-import {createPostPublishWorker} from './post-publish-processor.js';
+import {createPostControlWorker, createPostPublishWorker} from './post-publish-processor.js';
 import {syncPostPublishSchedulers} from './post-publish-scheduler.js';
 import {registerPostNotifications} from '../services/publishing/PostNotifications.js';
-import {createPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
+import {createPostControlQueue, createPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
+import {defaultPublisherRegistry} from '../services/publishing/PublisherRegistry.js';
 import {createApiRequestCleanupWorker} from './api-request-cleanup-processor.js';
 import {buildBackgroundIndexes} from './background-index-builder.js';
 import {createIdempotencyKeyCleanupWorker} from './idempotency-key-cleanup-processor.js';
@@ -164,12 +165,19 @@ async function startWorkers() {
     // Media sources: downloads of what the pickers hand over and the export of Canva designs
     workers.push({name: 'media-imports', worker: createMediaImportWorker()});
 
-    // Publishing: the Instagram publish worker and the minute sweep of due scheduled posts
+    // Publishing: one worker per network queue (`social-<network>`), the control worker (the minute sweep of due scheduled posts, the
+    // stuck-post recovery, the upcoming-connection checks), and the schedulers of the control queue
     registerPostNotifications();
     workers.push({name: 'post-publish', worker: createPostPublishWorker()});
+    const stageNetworks = defaultPublisherRegistry().configuredNetworks().filter(network => network !== 'INSTAGRAM');
+    for (const network of stageNetworks) workers.push({name: `post-publish-${network.toLowerCase()}`, worker: createPostPublishWorker(undefined, network)});
+    workers.push({name: 'post-control', worker: createPostControlWorker()});
+    const postControlQueue = createPostControlQueue();
     const postPublishQueue = createPostPublishQueue();
-    queues.push(postPublishQueue);
-    await syncPostPublishSchedulers(postPublishQueue, loadInstagramConfig() !== null);
+    queues.push(postControlQueue, postPublishQueue);
+    // The schedulers used to live on the Instagram queue: drop them there so a sweep never runs twice.
+    await syncPostPublishSchedulers(postPublishQueue, false);
+    await syncPostPublishSchedulers(postControlQueue, loadInstagramConfig() !== null || stageNetworks.length > 0);
 
     // Social channels: webhook fan-out, token maintenance and their fixed-id schedulers
     const socialWebhookWorker = createSocialWebhookWorker();

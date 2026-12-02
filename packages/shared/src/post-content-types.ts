@@ -1,3 +1,5 @@
+import {NETWORKS_ENABLED} from './post-networks-enabled.js';
+
 /**
  * Post content types and their media rules, ported from TryPost's `App\Enums\PostPlatform\ContentType`.
  *
@@ -24,6 +26,7 @@ export const CONTENT_TYPES = [
   'tiktok_video',
   'tiktok_photo',
   'youtube_short',
+  'youtube_video',
   'threads_post',
   'threads_ghost_post',
   'threads_poll',
@@ -61,7 +64,7 @@ interface Bounds {
 interface ContentTypeDefinition {
   network: SocialNetwork;
   label: string;
-  /** Stage 4 enables Instagram only; the rest are declared for the listing and flipped in stage 5. */
+  /** Read from `post-networks-enabled.ts`: Instagram only until each network is turned on (stage 5, task H1). */
   enabled: boolean;
   maxMedia: number;
   minMedia?: number;
@@ -94,23 +97,24 @@ const PORTRAIT = {width: 1080, height: 1350};
 const STORY = {width: 1080, height: 1920};
 
 const DEFINITIONS: Record<ContentType, ContentTypeDefinition> = {
-  instagram_feed: {network: 'INSTAGRAM', label: 'Feed Post', enabled: true, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 60, maxImageBytes: 8 * MB, maxVideoBytes: 100 * MB, imageAspect: {min: 0.75, max: 1.91}, videoAspect: {min: 0.01, max: 10}, aspectRatio: '4:5', preferredImage: PORTRAIT, cropPresets: ['3:4', '4:5', '1:1', '1.91:1'], userTags: true, videoCover: true},
-  instagram_reel: {network: 'INSTAGRAM', label: 'Reel', enabled: true, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 15 * 60, maxVideoBytes: 300 * MB, videoAspect: {min: 0.01, max: 10}, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], videoCover: true, customVideoCover: true, coverCropPreset: '9:16'},
-  instagram_story: {network: 'INSTAGRAM', label: 'Story', enabled: true, maxMedia: 1, video: true, image: true, mixedMedia: true, requiresMedia: true, captionless: true, maxVideoDurationSec: 60, maxImageBytes: 8 * MB, maxVideoBytes: 100 * MB, videoAspect: {min: 0.1, max: 10}, aspectRatio: '9:16', preferredImage: STORY, cropPresets: ['9:16'], autoFitsImage: true},
-  instagram_comment: {network: 'INSTAGRAM', label: 'Comment', enabled: true, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, comment: true, preferredImage: PORTRAIT, cropPresets: DEFAULT_CROP_PRESETS},
-  facebook_post: {network: 'FACEBOOK', label: 'Post', enabled: false, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, maxVideoDurationSec: 240 * 60, maxImageBytes: 4 * MB, maxVideoBytes: 10 * GB, preferredImage: {width: 1080, height: 1080}, cropPresets: ['1:1', '1.91:1'], customVideoCover: true, coverCropPreset: 'original'},
-  facebook_reel: {network: 'FACEBOOK', label: 'Reel', enabled: false, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 90, maxVideoBytes: 1 * GB, videoAspect: {min: 0.5, max: 0.6}, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16']},
-  facebook_story: {network: 'FACEBOOK', label: 'Story', enabled: false, maxMedia: 1, video: true, image: true, mixedMedia: true, requiresMedia: true, captionless: true, maxVideoDurationSec: 60, maxImageBytes: 10 * MB, maxVideoBytes: 1 * GB, videoAspect: {min: 0.5, max: 0.6}, aspectRatio: '9:16', preferredImage: STORY, cropPresets: ['9:16'], autoFitsImage: true},
-  tiktok_video: {network: 'TIKTOK', label: 'Video', enabled: false, maxMedia: 1, video: true, image: false, mixedMedia: false, requiresMedia: true, maxVideoDurationSec: 10 * 60, maxVideoBytes: 4 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], videoCover: true},
-  tiktok_photo: {network: 'TIKTOK', label: 'Photo carousel', enabled: false, maxMedia: 35, minMedia: 1, video: false, image: true, mixedMedia: false, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '1:1', preferredImage: PORTRAIT, cropPresets: ['4:3', '16:9', '9:16', '1:1']},
-  youtube_short: {network: 'YOUTUBE', label: 'Short', enabled: false, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 3 * 60, maxVideoBytes: 256 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], customVideoCover: true, coverCropPreset: '9:16'},
-  threads_post: {network: 'THREADS', label: 'Thread', enabled: false, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, maxVideoDurationSec: 5 * 60, maxImageBytes: 8 * MB, maxVideoBytes: 1 * GB, imageAspect: {min: 0.1, max: 10}, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
-  threads_ghost_post: {network: 'THREADS', label: 'Ghost post', enabled: false, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
-  threads_poll: {network: 'THREADS', label: 'Poll', enabled: false, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, poll: true, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
-  pinterest_pin: {network: 'PINTEREST', label: 'Pin', enabled: false, maxMedia: 1, video: false, image: true, mixedMedia: true, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '2:3', preferredImage: {width: 1000, height: 1500}, cropPresets: ['2:3', '1:1']},
-  pinterest_video_pin: {network: 'PINTEREST', label: 'Video Pin', enabled: false, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 15 * 60, maxVideoBytes: 2 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['2:3'], videoCover: true},
-  pinterest_carousel: {network: 'PINTEREST', label: 'Carousel', enabled: false, maxMedia: 5, minMedia: 2, video: false, image: true, mixedMedia: true, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '2:3', preferredImage: PORTRAIT, cropPresets: ['2:3', '1:1']},
-  telegram_post: {network: 'TELEGRAM', label: 'Post', enabled: false, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, acceptsGif: true, maxImageBytes: 5 * MB, maxVideoBytes: 20 * MB, imageAspect: {min: 0.05, max: 20}, preferredImage: PORTRAIT, cropPresets: DEFAULT_CROP_PRESETS},
+  instagram_feed: {network: 'INSTAGRAM', label: 'Feed Post', enabled: NETWORKS_ENABLED.INSTAGRAM, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 60, maxImageBytes: 8 * MB, maxVideoBytes: 100 * MB, imageAspect: {min: 0.75, max: 1.91}, videoAspect: {min: 0.01, max: 10}, aspectRatio: '4:5', preferredImage: PORTRAIT, cropPresets: ['3:4', '4:5', '1:1', '1.91:1'], userTags: true, videoCover: true},
+  instagram_reel: {network: 'INSTAGRAM', label: 'Reel', enabled: NETWORKS_ENABLED.INSTAGRAM, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 15 * 60, maxVideoBytes: 300 * MB, videoAspect: {min: 0.01, max: 10}, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], videoCover: true, customVideoCover: true, coverCropPreset: '9:16'},
+  instagram_story: {network: 'INSTAGRAM', label: 'Story', enabled: NETWORKS_ENABLED.INSTAGRAM, maxMedia: 1, video: true, image: true, mixedMedia: true, requiresMedia: true, captionless: true, maxVideoDurationSec: 60, maxImageBytes: 8 * MB, maxVideoBytes: 100 * MB, videoAspect: {min: 0.1, max: 10}, aspectRatio: '9:16', preferredImage: STORY, cropPresets: ['9:16'], autoFitsImage: true},
+  instagram_comment: {network: 'INSTAGRAM', label: 'Comment', enabled: NETWORKS_ENABLED.INSTAGRAM, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, comment: true, preferredImage: PORTRAIT, cropPresets: DEFAULT_CROP_PRESETS},
+  facebook_post: {network: 'FACEBOOK', label: 'Post', enabled: NETWORKS_ENABLED.FACEBOOK, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, maxVideoDurationSec: 240 * 60, maxImageBytes: 4 * MB, maxVideoBytes: 10 * GB, preferredImage: {width: 1080, height: 1080}, cropPresets: ['1:1', '1.91:1'], customVideoCover: true, coverCropPreset: 'original'},
+  facebook_reel: {network: 'FACEBOOK', label: 'Reel', enabled: NETWORKS_ENABLED.FACEBOOK, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 90, maxVideoBytes: 1 * GB, videoAspect: {min: 0.5, max: 0.6}, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16']},
+  facebook_story: {network: 'FACEBOOK', label: 'Story', enabled: NETWORKS_ENABLED.FACEBOOK, maxMedia: 1, video: true, image: true, mixedMedia: true, requiresMedia: true, captionless: true, maxVideoDurationSec: 60, maxImageBytes: 10 * MB, maxVideoBytes: 1 * GB, videoAspect: {min: 0.5, max: 0.6}, aspectRatio: '9:16', preferredImage: STORY, cropPresets: ['9:16'], autoFitsImage: true},
+  tiktok_video: {network: 'TIKTOK', label: 'Video', enabled: NETWORKS_ENABLED.TIKTOK, maxMedia: 1, video: true, image: false, mixedMedia: false, requiresMedia: true, maxVideoDurationSec: 10 * 60, maxVideoBytes: 4 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], videoCover: true},
+  tiktok_photo: {network: 'TIKTOK', label: 'Photo carousel', enabled: NETWORKS_ENABLED.TIKTOK, maxMedia: 35, minMedia: 1, video: false, image: true, mixedMedia: false, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '1:1', preferredImage: PORTRAIT, cropPresets: ['4:3', '16:9', '9:16', '1:1']},
+  youtube_short: {network: 'YOUTUBE', label: 'Short', enabled: NETWORKS_ENABLED.YOUTUBE, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 3 * 60, maxVideoBytes: 256 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['9:16'], customVideoCover: true, coverCropPreset: '9:16'},
+  youtube_video: {network: 'YOUTUBE', label: 'Video', enabled: NETWORKS_ENABLED.YOUTUBE, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoBytes: 256 * GB, aspectRatio: '16:9', preferredImage: {width: 1920, height: 1080}, cropPresets: ['16:9'], customVideoCover: true, coverCropPreset: '16:9'},
+  threads_post: {network: 'THREADS', label: 'Thread', enabled: NETWORKS_ENABLED.THREADS, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, maxVideoDurationSec: 5 * 60, maxImageBytes: 8 * MB, maxVideoBytes: 1 * GB, imageAspect: {min: 0.1, max: 10}, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
+  threads_ghost_post: {network: 'THREADS', label: 'Ghost post', enabled: NETWORKS_ENABLED.THREADS, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
+  threads_poll: {network: 'THREADS', label: 'Poll', enabled: NETWORKS_ENABLED.THREADS, maxMedia: 0, video: false, image: false, mixedMedia: true, requiresMedia: false, poll: true, preferredImage: PORTRAIT, cropPresets: ['1:1', '4:5', '1.91:1']},
+  pinterest_pin: {network: 'PINTEREST', label: 'Pin', enabled: NETWORKS_ENABLED.PINTEREST, maxMedia: 1, video: false, image: true, mixedMedia: true, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '2:3', preferredImage: {width: 1000, height: 1500}, cropPresets: ['2:3', '1:1']},
+  pinterest_video_pin: {network: 'PINTEREST', label: 'Video Pin', enabled: NETWORKS_ENABLED.PINTEREST, maxMedia: 1, video: true, image: false, mixedMedia: true, requiresMedia: true, maxVideoDurationSec: 15 * 60, maxVideoBytes: 2 * GB, aspectRatio: '9:16', preferredImage: PORTRAIT, cropPresets: ['2:3'], videoCover: true},
+  pinterest_carousel: {network: 'PINTEREST', label: 'Carousel', enabled: NETWORKS_ENABLED.PINTEREST, maxMedia: 5, minMedia: 2, video: false, image: true, mixedMedia: true, requiresMedia: true, maxImageBytes: 20 * MB, aspectRatio: '2:3', preferredImage: PORTRAIT, cropPresets: ['2:3', '1:1']},
+  telegram_post: {network: 'TELEGRAM', label: 'Post', enabled: NETWORKS_ENABLED.TELEGRAM, maxMedia: 10, video: true, image: true, mixedMedia: true, requiresMedia: false, acceptsGif: true, maxImageBytes: 5 * MB, maxVideoBytes: 20 * MB, imageAspect: {min: 0.05, max: 20}, preferredImage: PORTRAIT, cropPresets: DEFAULT_CROP_PRESETS},
 };
 
 export const DEFAULT_CROP_PRESET_LIST: readonly CropPreset[] = DEFAULT_CROP_PRESETS;

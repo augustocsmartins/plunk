@@ -16,7 +16,7 @@ import {
   POST_SWEEP_SCHEDULER_ID,
   startPublish,
 } from '../services/publishing/PostPublishQueue.js';
-import {enqueuePostPublish, sharedPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
+import {enqueuePostPublishFor, sharedPostControlQueue} from '../services/publishing/PostPublishQueue.js';
 import {finalizePublication, isFinished, writePublication} from '../services/publishing/PublicationState.js';
 import {COMMENT_UNCONFIRMED_MESSAGE} from '../services/publishing/InstagramErrors.js';
 import {contextOf, instagramCommentIsUnconfirmed, limitRetriesSoFar, UNIQUE_ATTEMPT_OFFSET} from '../services/publishing/PublishCheckpoint.js';
@@ -40,14 +40,14 @@ export interface SweepDeps {
   now: () => Date;
   /** Hands a claimed post to the publisher (`PublishPost`). */
   start: (postId: string) => Promise<void>;
-  /** Queues a released limit retry under the scheduler's own attempt number. */
+  /** Queues a released limit retry under the scheduler's own attempt number, on the queue of the post's network. */
   enqueueRetry: (postId: string, uniqueAttempt: number) => Promise<void>;
 }
 
 export const defaultSweepDeps = (): SweepDeps => ({
   now: () => new Date(),
   start: postId => startPublish(postId),
-  enqueueRetry: (postId, uniqueAttempt) => enqueuePostPublish(postId, uniqueAttempt),
+  enqueueRetry: (postId, uniqueAttempt) => enqueuePostPublishFor(postId, uniqueAttempt),
 });
 
 /** Claims every scheduled post that is due and starts it. Returns how many this run claimed. */
@@ -152,7 +152,7 @@ export async function processPostPublishSchedule(job: Pick<Job, 'name'> & {data?
     return {claimed, released};
   }
   if (job.name === POST_RECOVER_JOB) return {recovered: await recoverStuckPosts()};
-  if (job.name === UPCOMING_SWEEP_JOB) return {workspaces: await checkUpcomingPostConnections(enqueueUpcomingVerification(sharedPostPublishQueue()))};
+  if (job.name === UPCOMING_SWEEP_JOB) return {workspaces: await checkUpcomingPostConnections(enqueueUpcomingVerification(sharedPostControlQueue()))};
   if (job.name === UPCOMING_VERIFY_JOB) {
     const workspaceId = (job.data as {workspaceId?: unknown} | undefined)?.workspaceId;
     if (typeof workspaceId !== 'string') throw new Error('The verification job has no workspace');

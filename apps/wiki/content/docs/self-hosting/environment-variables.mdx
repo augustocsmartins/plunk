@@ -236,6 +236,7 @@ Register `${API_URI}/webhooks/incoming/meta` for the **Instagram** webhook objec
 | `FACEBOOK_ENABLED` | No | Lists Facebook Pages as a channel. | `true` |
 | `FACEBOOK_SCOPES` | No | Comma-separated Facebook Pages OAuth scope override; required publishing scopes are always included. Dropping `read_insights` disables extended insights; dropping `pages_read_user_content` or `pages_manage_engagement` disables Reel covers. | `public_profile,business_management,pages_show_list,pages_read_engagement,pages_manage_posts,read_insights,pages_read_user_content,pages_manage_engagement` |
 | `FACEBOOK_GRAPH_API_VERSION` | No | Graph API version used for Facebook Pages. | `v25.0` |
+| `FACEBOOK_RUPLOAD_HOST` | No | Host the Facebook Reel video bytes are uploaded to, as a bare host name. The upload URL Facebook returns must be `https` and on this host, or the upload is refused. | `rupload.facebook.com` |
 | `FACEBOOK_APP_ID`                | For Facebook Login | App ID from **App Settings → Basic**. Register `${API_URI}/instagram/facebook/callback` and `${API_URI}/facebook/callback` as OAuth redirects. | — |
 | `FACEBOOK_APP_SECRET`            | For Facebook Login | App secret from **App Settings → Basic**, also accepted for webhook signatures.                | —       |
 | `INSTAGRAM_FACEBOOK_CONFIG_ID`   | No           | Facebook Login for Business configuration ID issuing a User access token with the Plunk permissions. Omit to send OAuth scopes explicitly. | — |
