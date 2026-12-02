@@ -47,26 +47,32 @@ const hsvToRgb = ([h, s, v]: Rgb): Rgb => {
 };
 
 /** A color field: a swatch that opens a picker (saturation, hue, hex text, presets) next to the hex input (TryPost `HexColorInput`). */
+/** The hue, saturation and value of a hex colour; a grey keeps the hue it had. */
+function hsvOf(hex: string | null | undefined, previous: Rgb): Rgb {
+  const rgb = hex && HEX_RE.test(hex) ? hexToRgb(hex) : null;
+  if (!rgb) return previous;
+  const next = rgbToHsv(rgb);
+  return [next[1] > 0 ? next[0] : previous[0], next[1], next[2]];
+}
+
 export function HexColorInput({value, onChange, name, placeholder = '#000000', disabled = false}: {
   value: string | null | undefined; onChange: (value: string | null) => void; name?: string; placeholder?: string; disabled?: boolean;
 }) {
   const [text, setText] = useState(value ?? '');
-  const [hsv, setHsv] = useState<Rgb>([0, 1, 1]);
+  const [hsv, setHsv] = useState<Rgb>(() => hsvOf(value, [0, 1, 1]));
   const svRef = useRef<HTMLDivElement>(null);
   const hueRef = useRef<HTMLDivElement>(null);
   const valid = text === '' || HEX_RE.test(text);
 
-  const syncFrom = (hex: string) => {
-    const rgb = hexToRgb(hex);
-    if (!rgb) return;
-    const next = rgbToHsv(rgb);
-    setHsv(previous => [next[1] > 0 ? next[0] : previous[0], next[1], next[2]]);
-  };
+  const syncFrom = (hex: string) => setHsv(previous => hsvOf(hex, previous));
 
-  useEffect(() => {
+  // A new value from outside refreshes the text and the picker (state adjusted while rendering, not in an effect).
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
     setText(value ?? '');
-    if (value && HEX_RE.test(value)) syncFrom(value);
-  }, [value]);
+    if (value) syncFrom(value);
+  }
 
   const emit = (next: Rgb) => {
     setHsv(next);

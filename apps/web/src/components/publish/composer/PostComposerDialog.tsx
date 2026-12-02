@@ -3,7 +3,7 @@ import {Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter
 import {ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ChevronUp, Eye, Loader2, Maximize2, Minimize2, Pin, Plus, Send, Star, Tag, LayoutTemplate, Wand2, X} from 'lucide-react';
 import Link from 'next/link';
 import {useRouter} from 'next/router';
-import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
+import {type ReactNode, useCallback, useEffect, useState} from 'react';
 
 import {
   AUTOSAVE_VERSION,
@@ -165,9 +165,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
     if (!initialPost) for (const id of props.initialAccountIds ?? []) initial = toggleAccount(initial, socialAccounts, id);
     return initial;
   });
-  const accountsRef = useRef(socialAccounts);
-  accountsRef.current = socialAccounts;
-  const update = useCallback((fn: (current: CompositionState, accounts: ComposerAccount[]) => CompositionState) => setStateRaw(current => fn(current, accountsRef.current)), []);
+  const update = useCallback((fn: (current: CompositionState, accounts: ComposerAccount[]) => CompositionState) => setStateRaw(current => fn(current, socialAccounts)), [socialAccounts]);
   const setScheduledAt = useCallback((scheduledAt: string) => setStateRaw(current => ({...current, scheduledAt})), []);
 
   const selected = selectedOf(state, socialAccounts);
@@ -198,17 +196,29 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
   const [availableLabels, setAvailableLabels] = useState<PostCardLabel[]>(labels);
   const [availableSignatures, setAvailableSignatures] = useState<SignatureDto[]>(signatures);
-  useEffect(() => setAvailableLabels(labels), [labels]);
-  useEffect(() => setAvailableSignatures(signatures), [signatures]);
+  // New labels or signatures from outside replace the lists (state adjusted while rendering, not in an effect).
+  const [seenLabels, setSeenLabels] = useState(labels);
+  if (seenLabels !== labels) {
+    setSeenLabels(labels);
+    setAvailableLabels(labels);
+  }
+  const [seenSignatures, setSeenSignatures] = useState(signatures);
+  if (seenSignatures !== signatures) {
+    setSeenSignatures(signatures);
+    setAvailableSignatures(signatures);
+  }
 
   useEffect(() => trackComposerOpen(open), [open]);
 
   // The open card follows the selection: a removed network hands it to the first one left.
   const currentGroup = groups.find(group => group.key === openGroupKey) ?? groups[0] ?? null;
-  useEffect(() => {
+  const selectionKey = `${state.selectedAccountIds.join(',')}|${socialAccounts.length}`;
+  const [seenSelection, setSeenSelection] = useState<string | null>(null);
+  if (seenSelection !== selectionKey) {
+    setSeenSelection(selectionKey);
     if (!groups.some(group => group.key === openGroupKey)) setOpenGroupKey(groups[0]?.key ?? null);
     if (!currentGroup?.accounts.some(account => account.id === previewAccountId)) setPreviewAccountId(currentGroup?.anchor.id ?? null);
-  }, [state.selectedAccountIds.join(','), socialAccounts.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const openNetwork = (key: string, accountId: string | null = null) => {
     setOpenGroupKey(key);
@@ -359,9 +369,12 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   const TriggerIcon = schedule.mode === 'custom' && state.scheduledAt ? Pin : schedule.isQueueMode ? CalendarClock : Send;
   const triggerIconName = schedule.mode === 'custom' && state.scheduledAt ? 'pin' : schedule.isQueueMode ? 'calendar-clock' : 'send';
 
-  useEffect(() => {
+  // Opening the schedule menu starts on the picker when a moment is already set (state adjusted while rendering).
+  const [wasMenuOpen, setWasMenuOpen] = useState(scheduleMenuOpen);
+  if (wasMenuOpen !== scheduleMenuOpen) {
+    setWasMenuOpen(scheduleMenuOpen);
     if (scheduleMenuOpen) setSchedulePanel(schedule.mode === 'custom' && state.scheduledAt ? 'picker' : 'menu');
-  }, [scheduleMenuOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
 
   const linkFacebook = (account: ComposerAccount) => {
     if (!uploading && !uploadFailed) {

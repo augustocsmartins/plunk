@@ -2,7 +2,7 @@ import {AI_GENERATED_ROWS} from '../../../../lib/composer/instagramSettings';
 import {AiGeneratedRow} from './AiGeneratedRow';
 import {FirstCommentField} from './FirstCommentField';
 import './registerNetworks';
-import {type NetworkSettingsProps, networkSettingsFor} from './registry';
+import {type NetworkSettingsProps, NetworkSettingsPanel} from './registry';
 
 /**
  * Everything under a card's editor that belongs to its network (TryPost `ComposerNetworkSettings.vue`): the panel registered for
@@ -10,11 +10,10 @@ import {type NetworkSettingsProps, networkSettingsFor} from './registry';
  */
 export function ComposerNetworkSettings(props: NetworkSettingsProps) {
   const {account, contentType, meta, disabled, onMeta} = props;
-  const Panel = networkSettingsFor(account.platform);
   const aiRow = AI_GENERATED_ROWS[contentType] ?? null;
   return (
     <div className="contents" data-testid="composer-network-settings">
-      {Panel && <Panel {...props} />}
+      <NetworkSettingsPanel {...props} />
       {account.platform === 'INSTAGRAM' && <FirstCommentField {...props} />}
       {aiRow && <AiGeneratedRow testId={aiRow.testId} checked={meta[aiRow.metaKey] === true} disabled={disabled} onChange={value => onMeta({...meta, [aiRow.metaKey]: value})} />}
     </div>

@@ -41,16 +41,22 @@ export function TelegramConnectStep({reconnectId, onStart, onStatus, onConnected
   const mounted = useRef(true);
   const attempt = useRef(0);
   const callbacks = useRef({onStart, onStatus, onConnected});
-  callbacks.current = {onStart, onStatus, onConnected};
+  useEffect(() => { callbacks.current = {onStart, onStatus, onConnected}; });
 
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
 
-  const begin = useCallback(async () => {
-    const mine = ++attempt.current;
+  // A new channel to reconnect starts over (state adjusted while rendering, not in an effect).
+  const [forReconnect, setForReconnect] = useState(reconnectId);
+  if (forReconnect !== reconnectId) {
+    setForReconnect(reconnectId);
     setPhase('loading'); setMessage(''); setNotice(''); setCopied(false); setStart(null);
+  }
+
+  const fetchStart = useCallback(async () => {
+    const mine = ++attempt.current;
     try {
       const next = await callbacks.current.onStart(reconnectId);
       if (!mounted.current || mine !== attempt.current) return;
@@ -63,7 +69,13 @@ export function TelegramConnectStep({reconnectId, onStart, onStatus, onConnected
     }
   }, [reconnectId]);
 
-  useEffect(() => { void begin(); }, [begin]);
+  /** A fresh code on request: back to loading, then the same fetch. */
+  const begin = () => {
+    setPhase('loading'); setMessage(''); setNotice(''); setCopied(false); setStart(null);
+    return fetchStart();
+  };
+
+  useEffect(() => { void fetchStart(); }, [fetchStart]);
 
   // Expiry: the code stops working at the moment the server said, so the dialog says so too.
   useEffect(() => {

@@ -35,8 +35,6 @@ export function makeServer(initial: PostCardDto[], zone = 'UTC', extra: Partial<
 
 export function Harness({server, state = baseState(), zone = 'UTC', now = NOW, isDesktop = true, onState = vi.fn(), pageKey = 'week-1', overrides = {}}: {server: ReturnType<typeof makeServer>; state?: CalendarQuery; zone?: string; now?: Date; isDesktop?: boolean; onState?: CalendarPageProps['onState']; pageKey?: string; overrides?: Partial<CalendarPageProps>}) {
   const [data, setData] = useState(() => server.view());
-  const dataRef = useRef(data);
-  dataRef.current = data;
   const composed = useRef<unknown[]>([]);
   return (
     <CalendarPage

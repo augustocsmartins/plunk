@@ -1,5 +1,5 @@
 import {ChevronLeft, ChevronRight, Image as ImageIcon, Play} from 'lucide-react';
-import {type ComponentType, type ReactNode, useEffect, useState} from 'react';
+import {type ComponentType, type ReactNode, useState} from 'react';
 
 import type {ComposerAccount, MediaItem} from '../../../../lib/composer/types';
 import {videoFrameUrl} from '../../../../lib/media/videoCover';
@@ -64,7 +64,8 @@ export function PreviewVideo({item, className, onPlay, onPause}: {item: MediaIte
 /** The media of a preview with arrows and dots for several items (`PostMediaPreview`). */
 export function PostMediaPreview({media, placeholderIcon: Placeholder = ImageIcon, showArrows = true, showDots = true, mediaClass = 'h-full w-full object-cover', placeholderClass = 'flex h-full w-full items-center justify-center bg-neutral-100', onVideoPlay, onVideoPause}: {media: MediaItem[]; placeholderIcon?: ComponentType<{className?: string}>; showArrows?: boolean; showDots?: boolean; mediaClass?: string; placeholderClass?: string; onVideoPlay?: (video: HTMLVideoElement) => void; onVideoPause?: () => void}) {
   const [index, setIndex] = useState(0);
-  useEffect(() => setIndex(current => Math.min(current, Math.max(0, media.length - 1))), [media.length]);
+  const lastIndex = Math.max(0, media.length - 1);
+  if (index > lastIndex) setIndex(lastIndex);
   if (media.length === 0) return <div className={placeholderClass}><Placeholder className="size-12 text-neutral-400" /></div>;
   const item = media[index] ?? media[0]!;
   return (

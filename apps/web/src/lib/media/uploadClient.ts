@@ -183,8 +183,13 @@ export class MediaUploadQueue {
   private snapshot = {entries: [] as UploadEntry[], imports: [] as PendingImport[], busy: false, failed: false};
   private readonly pumpBound = () => this.pump();
 
-  constructor(private readonly options: MediaUploadQueueOptions) {
+  constructor(private options: MediaUploadQueueOptions) {
     slots.waiting.add(this.pumpBound);
+  }
+
+  /** Points the queue at the options of the latest render (its limits, upload and ready callbacks). */
+  setOptions(options: MediaUploadQueueOptions): void {
+    this.options = options;
   }
 
   subscribe = (listener: () => void): (() => void) => {

@@ -1,5 +1,5 @@
 import {TooltipProvider} from '@plunk/ui';
-import type {ReactNode} from 'react';
+import {type ReactNode, type Ref, useImperativeHandle} from 'react';
 
 import type {CalendarDragEngine} from '../../../lib/calendar/dragEngine';
 import {useCustomTimeDialog} from './CalendarCustomTimeDialog';
@@ -14,8 +14,8 @@ export function CalendarContextProviders({env, engine, moving, children}: {env: 
 }
 
 /** Mounts the custom time question and hands its `confirm` to the page (the moves ask it while a drop is settling). */
-export function CalendarCustomTimeDialogHost({userId, now, handle}: {userId: string | undefined; now?: () => Date; handle: {confirm: (from: string, to: string, timezone: string) => Promise<boolean>}}) {
+export function CalendarCustomTimeDialogHost({userId, now, handle}: {userId: string | undefined; now?: () => Date; handle: Ref<{confirm: (from: string, to: string, timezone: string) => Promise<boolean>}>}) {
   const {confirm, dialog} = useCustomTimeDialog(userId, now);
-  handle.confirm = confirm;
+  useImperativeHandle(handle, () => ({confirm}), [confirm]);
   return <>{dialog}</>;
 }

@@ -100,7 +100,9 @@ export function useComposerSchedule(init: ComposerScheduleInit) {
   const available = queueAvailable(accounts);
   // Reacts to the channels gaining or losing posting times only, never to the star or a click (TryPost watches `queueAvailable`).
   const latest = useRef({defaultAction, accounts, chosen});
-  latest.current = {defaultAction, accounts, chosen};
+  useEffect(() => {
+    latest.current = {defaultAction, accounts, chosen};
+  });
   useEffect(() => {
     if (initialPost) return;
     const {defaultAction: action, accounts: current, chosen: picked} = latest.current;
@@ -122,7 +124,7 @@ export function useComposerSchedule(init: ComposerScheduleInit) {
       setChosen(true);
       setMode('custom');
     },
-    [timezone, setScheduledAt],
+    [timezone, setScheduledAt, setChosen, setMode],
   );
 
   const selectMode = useCallback(
@@ -132,7 +134,7 @@ export function useComposerSchedule(init: ComposerScheduleInit) {
       setMode(next);
       return true;
     },
-    [queueBlocked],
+    [queueBlocked, setChosen, setMode],
   );
 
   /** The star: saves the default posting action without selecting the option; clicking it fast keeps only the last one. */
@@ -142,7 +144,7 @@ export function useComposerSchedule(init: ComposerScheduleInit) {
       setDefaultAction(action);
       writeUserItem(userId, DEFAULT_ACTION_KEY, action);
     },
-    [userId],
+    [userId, setDefaultAction],
   );
 
   const scheduledInstant = useMemo(() => (scheduledAt ? wallClockToUtc(scheduledAt, timezone) : ''), [scheduledAt, timezone]);

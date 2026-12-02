@@ -250,7 +250,7 @@ export function CalendarPage(props: CalendarPageProps) {
         </div>
         <span id={DRAG_HINT_ID} hidden data-testid="calendar-drag-hint">{t('Drag to reschedule')}</span>
         <div role="status" aria-live="assertive" aria-atomic="true" className="sr-only" data-testid="calendar-drag-announcer">{announcement}</div>
-        <CalendarCustomTimeDialogHost userId={props.userId} now={props.now} handle={customTime.current} />
+        <CalendarCustomTimeDialogHost userId={props.userId} now={props.now} handle={customTime} />
         {props.renderDetails ? props.renderDetails(openPost, () => setOpenPost(null)) : <CalendarPostDetails post={openPost} timezone={timezone} onOpenChange={open => !open && setOpenPost(null)} />}
       </div>
     </CalendarContextProviders>

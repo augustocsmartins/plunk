@@ -91,8 +91,14 @@ export function CalendarTimeGrid({days, posts, slots}: {days: string[]; posts: P
     [days, posts, slots, env.timezone, today.date],
   );
 
-  useEffect(() => {
+  // A new first day closes what was expanded (adjusted while rendering, not in an effect).
+  const [firstDay, setFirstDay] = useState(days[0]);
+  if (firstDay !== days[0]) {
+    setFirstDay(days[0]);
     setExpanded([]);
+  }
+
+  useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = today.hour * ROW_HEIGHT;
   }, [days[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -175,7 +181,11 @@ export function CalendarMonthGrid({weeks, month, posts, slots}: {weeks: string[]
   const env = useCalendarEnv();
   const [expanded, setExpanded] = useState<string[]>([]);
   const toggle = (key: string) => setExpanded(current => (current.includes(key) ? current.filter(day => day !== key) : [...current, key]));
-  useEffect(() => setExpanded([]), [month]);
+  const [shownMonth, setShownMonth] = useState(month);
+  if (shownMonth !== month) {
+    setShownMonth(month);
+    setExpanded([]);
+  }
   return (
     <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain" data-calendar-scroller data-testid="calendar-month-grid">
       <div className="sticky top-0 z-10 grid grid-cols-7 border-b bg-white">
