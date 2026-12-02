@@ -178,7 +178,8 @@ export async function syncOwnedMedia(
   }
 
   const kept = new Set([...keptIds, ...final.map(item => String(item.id)), ...final.map(item => (isRecord((item.meta as Json | undefined)?.cover) ? String(((item.meta as Json).cover as Json).id) : ''))]);
-  const owned = {[column]: post.id} as Prisma.MediaWhereInput;
+  // The media of the thread's replies are a collection of their own, kept by `syncReplyMedia`.
+  const owned = {[column]: post.id, collection: {not: 'thread_reply'}} as Prisma.MediaWhereInput;
   const release = (await tx.media.findMany({where: {...owned, id: {notIn: [...kept]}}, select: {id: true}})).map(row => row.id);
   await ctx.deleter.forRows(release, owned);
   if (owner === 'idea') await tx.idea.update({where: {id: post.id}, data: {media: final as Prisma.InputJsonValue}});

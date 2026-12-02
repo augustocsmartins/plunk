@@ -10,6 +10,7 @@ import {postValidation} from './PostErrors.js';
 import {type PostTx, postTransaction} from './PostTransaction.js';
 import {resolveComposition, type ResolvedComposition, type ResolvedPostDestination} from './PostComposition.js';
 import {syncOwnedMedia} from './PostMedia.js';
+import {syncReplyMedia} from './ThreadReplyMedia.js';
 import {dispatchPublish} from './PublishDispatch.js';
 import {enqueue, isFreeSlot, loadQueueChannel, type QueuePositionValue} from './ReflowQueue.js';
 
@@ -60,6 +61,7 @@ export async function createChannelPost(ctx: PostTx, userId: string | null, work
     },
   });
   await syncOwnedMedia(ctx, post, write.destination.media, {errorKey: write.destination.mediaErrorKey, legacyItems: write.legacyMedia});
+  await syncReplyMedia(ctx, post, metaForChannel(write.destination.meta), write.destination.mediaErrorKey.replace(/media$/, 'meta'));
   await assertPostMediaPublic(tx, post.id, write.status);
   if (write.labelIds.length > 0) await tx.postLabel.createMany({data: write.labelIds.map(labelId => ({postId: post.id, labelId})), skipDuplicates: true});
   if (write.queue !== null) await enqueue(tx, account.id, post.id, write.queue, write.now);

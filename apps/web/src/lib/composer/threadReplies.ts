@@ -9,6 +9,8 @@ export interface ThreadReply {
   key?: string;
   text: string;
   media: unknown[];
+  /** A Threads reply can be a poll: its choices (the question is the text). */
+  poll?: {options: string[]};
 }
 
 let sequence = 0;
@@ -21,12 +23,18 @@ export function threadRepliesOf(meta: Record<string, unknown> | null | undefined
   return replies.map((reply, index): ThreadReply => {
     if (typeof reply === 'string') return {key: `stored-${index}`, text: reply, media: []};
     const record = reply !== null && typeof reply === 'object' ? (reply as Record<string, unknown>) : {};
-    return {key: typeof record.key === 'string' ? record.key : `stored-${index}`, text: typeof record.text === 'string' ? record.text : '', media: Array.isArray(record.media) ? record.media : []};
+    const parsed: ThreadReply = {key: typeof record.key === 'string' ? record.key : `stored-${index}`, text: typeof record.text === 'string' ? record.text : '', media: Array.isArray(record.media) ? record.media : []};
+    const poll = record.poll;
+    if (poll !== null && typeof poll === 'object' && !Array.isArray(poll)) {
+      const options = (poll as Record<string, unknown>).options;
+      parsed.poll = {...(poll as object), options: Array.isArray(options) ? options.map(option => (typeof option === 'string' ? option : '')) : []} as {options: string[]};
+    }
+    return parsed;
   });
 }
 
 /** What the server stores: the text and media only. */
-export const toStoredReplies = (replies: ThreadReply[]): Array<{text: string; media: unknown[]}> => replies.map(({text, media}) => ({text, media}));
+export const toStoredReplies = (replies: ThreadReply[]): Array<{text: string; media: unknown[]; poll?: {options: string[]}}> => replies.map(({text, media, poll}) => (poll ? {text, media, poll} : {text, media}));
 
 export const withReplies = (meta: Record<string, unknown>, replies: ThreadReply[]): Record<string, unknown> => {
   const next = {...meta};

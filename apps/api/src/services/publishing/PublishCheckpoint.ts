@@ -93,8 +93,15 @@ export function publishedSegments(context: PostContext | null | undefined): Thre
   return published;
 }
 
-/** sha1 of `[text, media ids]`, the identity of a segment across a retry (TryPost `ThreadProgress::hash`). */
-export const segmentHash = (text: string, mediaIds: string[] = []): string => createHash('sha1').update(JSON.stringify([text, mediaIds])).digest('hex');
+/**
+ * sha1 of `[text, media ids]`, the identity of a segment across a retry (TryPost `ThreadProgress::hash`). A segment with a poll adds it
+ * as a third member, so a segment without one keeps the hash it had before polls and a poll changes it.
+ */
+export const segmentHash = (text: string, mediaIds: string[] = [], poll: unknown = null): string => {
+  const segment: unknown[] = [text, mediaIds];
+  if (isFilled(poll)) segment.push(poll);
+  return createHash('sha1').update(JSON.stringify(segment)).digest('hex');
+};
 
 /** The published segments a retry keeps: the root always, then each reply whose hash is unchanged. */
 export function resumableSegments(context: PostContext | null | undefined, replyHashes: string[]): ThreadSegment[] {
@@ -134,3 +141,6 @@ export function nextLimitAttemptAt(retriesSoFar: number, networkResetAt: Date | 
   const ceiling = new Date(now.getTime() + MAX_DELAY_SECONDS * 1000);
   return networkResetAt > ceiling ? ceiling : networkResetAt;
 }
+
+/** The root is published when its segment has a remote id and a recorded hash (TryPost `ThreadProgress::hasPublishedRoot`). */
+export const hasPublishedRoot = (context: PostContext | null | undefined): boolean => segmentAt(context, 0) !== null;

@@ -15,6 +15,9 @@ export const isThreadsTopicTag = (value: string): boolean => {
   return tag !== '' && Array.from(tag).length <= THREADS_TOPIC_MAX && !/[.&]/.test(tag);
 };
 
+/** What a Threads poll stores: its choices, trimmed, and nothing else (a length or a switch another network takes is dropped). */
+export const threadsPollOf = (poll: PostMeta): PostMeta => ({options: normalizePoll(poll).options});
+
 /** Threads' settings: the topic and the poll (on `threads_poll`). Replies are `thread_replies`, shared with Instagram's first comment. */
 export const threadsRules: NetworkRules = {
   knownKeys: ['topic_tag', 'poll'],

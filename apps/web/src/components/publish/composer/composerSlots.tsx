@@ -32,6 +32,7 @@ export function composerSlots(options: {fetchLinkCard?: FetchLinkCard} = {}): Co
           disabled={context.disabled}
           canManageAccounts={context.canManageAccounts}
           onMeta={context.setMeta}
+          onContentType={context.setContentType}
           onLinkFacebook={() => context.linkFacebook(anchor)}
           onReconnect={() => context.linkFacebook(anchor)}
         />

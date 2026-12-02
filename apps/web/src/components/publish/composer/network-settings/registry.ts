@@ -17,6 +17,8 @@ export interface NetworkSettingsProps {
   issues: ComposerIssue[];
   disabled?: boolean;
   onMeta: (meta: Record<string, unknown>) => void;
+  /** Switches the post type of the card (removing a poll goes back to the plain post). */
+  onContentType?: (contentType: string) => void;
   /** Music needs the account connected through Facebook: save the post as a draft and open that connection. */
   onLinkFacebook?: () => void;
   /** Whoever manages channels gets a reconnect action on a permission warning; anyone else is told to ask. */

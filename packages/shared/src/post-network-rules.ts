@@ -20,11 +20,11 @@ import {facebookRules} from './post-network-rules/facebook.js';
 import {pinterestRules} from './post-network-rules/pinterest.js';
 import {isHttpUrl} from './post-network-rules/shared.js';
 import {telegramRules} from './post-network-rules/telegram.js';
-import {threadsRules, threadsTopicTag} from './post-network-rules/threads.js';
+import {threadsPollOf, threadsRules, threadsTopicTag} from './post-network-rules/threads.js';
 import {tiktokRules} from './post-network-rules/tiktok.js';
 import type {NetworkRules, PostMeta, RuleViolation} from './post-network-rules/types.js';
 import {youtubeMissingTitleViolation, youtubeRules} from './post-network-rules/youtube.js';
-import {normalizePoll, pollFirstViolation, pollFormatErrors} from './post-poll-rules.js';
+import {pollFirstViolation, pollFormatErrors} from './post-poll-rules.js';
 import {displayTextFor} from './post-sanitizer.js';
 
 export type {NetworkRules, PostMeta, RuleViolation};
@@ -98,7 +98,8 @@ export function sanitizeMeta(meta: PostMeta): PostMeta {
   const clean: PostMeta = {...onlyKnownMeta(meta)};
   if (typeof clean.category_id === 'number') clean.category_id = String(clean.category_id);
   if (isString(clean.topic_tag)) clean.topic_tag = threadsTopicTag(clean.topic_tag);
-  if (clean.poll !== null && typeof clean.poll === 'object' && !Array.isArray(clean.poll)) clean.poll = normalizePoll(clean.poll as PostMeta);
+  // Threads is the one network with polls, and a Threads poll is its choices only (no length, no switches).
+  if (clean.poll !== null && typeof clean.poll === 'object' && !Array.isArray(clean.poll)) clean.poll = threadsPollOf(clean.poll as PostMeta);
   if (Array.isArray(clean.collaborators)) clean.collaborators = instagramCollaborators(clean.collaborators);
   const audio = clean.audio;
   if (audio !== null && typeof audio === 'object' && !Array.isArray(audio)) {
@@ -241,7 +242,7 @@ export function threadRepliesOf(meta: PostMeta | null | undefined): ThreadReply[
       text: isString(record.text) ? record.text : '',
       media: Array.isArray(record.media) ? record.media.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item)) : [],
     };
-    if (filled(record.poll) && typeof record.poll === 'object' && !Array.isArray(record.poll)) normalized.poll = normalizePoll(record.poll as PostMeta);
+    if (filled(record.poll) && typeof record.poll === 'object' && !Array.isArray(record.poll)) normalized.poll = threadsPollOf(record.poll as PostMeta);
     return normalized;
   });
 }
@@ -265,7 +266,7 @@ function threadsReplyViolation(reply: ThreadReply, index: number, network: Socia
     const first = pollFirstViolation({poll: reply.poll});
     return first ? {...first, field: `${field}.${first.field}`} : null;
   }
-  if (isBlankText(reply.text)) return reply.media.length > 0 ? null : {field, code: 'posts.form.thread.reply_empty'};
+  if (isBlankText(displayTextFor(reply.text, network))) return reply.media.length > 0 ? null : {field, code: 'posts.form.thread.reply_empty'};
   return lengthViolation();
 }
 
