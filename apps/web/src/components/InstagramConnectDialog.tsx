@@ -325,13 +325,14 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
         {step === 'grid' ? (
           <>
             <DialogHeader className="px-8 text-center"><DialogTitle>{t('Connect a new channel')}</DialogTitle></DialogHeader>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4" data-testid="channel-platform-grid">
             {facebookEnabled && onFacebook && (
-              <button type="button" disabled={pending} onClick={onFacebook} className="mx-auto flex w-full max-w-64 flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
+              <button type="button" disabled={pending} onClick={onFacebook} className="flex w-full flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
                 <Facebook className="size-7" aria-hidden /><span className="font-medium">Facebook</span><span className="text-sm text-neutral-600">{t('Page')}</span>
               </button>
             )}
             {methods.length > 0 && (
-              <div className="relative mx-auto w-full max-w-64">
+              <div className="relative w-full">
                 <button type="button" onClick={() => setStep('methods')}
                   className="flex w-full flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
                   <Instagram className="size-7" aria-hidden />
@@ -348,7 +349,7 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
               if (!enabled || !connect) return null;
               const {Icon, name, subtitle, detailsLabel} = OAUTH_NETWORKS[id];
               return (
-                <div key={id} className="relative mx-auto w-full max-w-64">
+                <div key={id} className="relative w-full">
                   <button type="button" disabled={pending} onClick={connect}
                     className="flex w-full flex-col items-center gap-2 rounded-lg border border-neutral-200 px-6 py-7 hover:bg-neutral-50">
                     <Icon className="size-7" aria-hidden />
@@ -362,6 +363,7 @@ export function InstagramConnectDialog({methods, linking, pending, error, onClos
                 </div>
               );
             })}
+            </div>
           </>
         ) : step === 'telegram-connect' && telegram ? (
           <TelegramConnectStep reconnectId={telegramReconnectId} onStart={telegram.onStart} onStatus={telegram.onStatus} onConnected={telegram.onConnected} />

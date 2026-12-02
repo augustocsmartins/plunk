@@ -65,6 +65,15 @@ describe('Facebook Pages connection', () => {
     expect(stored.provider).toBe('FACEBOOK');
   });
 
+  it('requests read_insights and the reel cover scopes by default, as TryPost does', async () => {
+    const {user, workspace} = await factories.createUserWithWorkspace();
+    const response = await request(app).post(`/workspaces/${workspace.id}/social-channels/facebook/connect`)
+      .set('Cookie', cookie(user.id)).send({});
+    expect(response.status).toBe(200);
+    const scopes = new URL(response.body.data.url).searchParams.get('scope')?.split(',');
+    expect(scopes).toEqual(expect.arrayContaining(['public_profile', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'read_insights', 'business_management', 'pages_read_user_content', 'pages_manage_engagement']));
+  });
+
   it('requests only configured scopes plus required identity and publish scopes', async () => {
     vi.stubEnv('FACEBOOK_SCOPES', 'test.sentinel');
     const {user, workspace} = await factories.createUserWithWorkspace();

@@ -1,4 +1,4 @@
-import {CircleHelp, Trash2} from 'lucide-react';
+import {Check, CircleHelp, Copy, Trash2} from 'lucide-react';
 import type {LucideIcon} from 'lucide-react';
 import * as React from 'react';
 
@@ -63,6 +63,27 @@ export function ConfirmDialog({
   // caller doesn't pass `status`.
   const [pending, setPending] = React.useState(false);
   const inputId = React.useId();
+  const [copied, setCopied] = React.useState(false);
+  const copiedTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
+
+  // Copies the phrase for people who would rather paste it than type it (TryPost's confirm modal does the same).
+  const copyPhrase = async () => {
+    if (!confirmPhrase) return;
+    try {
+      await navigator.clipboard.writeText(confirmPhrase);
+    } catch {
+      return;
+    }
+    setCopied(true);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+  };
 
   // Never carry a previous answer into the next confirmation.
   React.useEffect(() => {
@@ -126,11 +147,21 @@ export function ConfirmDialog({
           {confirmPhrase && (
             <div className="mt-5 grid gap-2">
               <Label htmlFor={inputId} className="font-normal text-neutral-600">
-                Type{' '}
-                <span className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-medium text-neutral-900">
+                {uiT('Type the word')}{' '}
+                <span className="inline-flex items-center gap-1.5 rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-medium text-neutral-900">
                   {confirmPhrase}
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => void copyPhrase()}
+                    aria-label={copied ? uiT('Copied') : uiT('Copy to clipboard')}
+                    title={uiT('Copy to clipboard')}
+                    className="inline-flex shrink-0 cursor-pointer items-center rounded text-neutral-500 hover:text-neutral-900"
+                  >
+                    {copied ? <Check className="h-3 w-3 text-green-600" aria-hidden /> : <Copy className="h-3 w-3" aria-hidden />}
+                  </button>
                 </span>{' '}
-                to confirm
+                {uiT('to confirm')}
               </Label>
               <Input
                 id={inputId}

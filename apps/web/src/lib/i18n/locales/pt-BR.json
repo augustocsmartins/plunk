@@ -2894,5 +2894,12 @@
   "You haven't saved any drafts yet. Once you do, they will appear here.": "Você ainda não salvou nenhum rascunho. Quando salvar, ele aparecerá aqui.",
   "No sent posts": "Nenhum post enviado",
   "Posts you publish will appear here.": "Os posts que você publicar aparecerão aqui.",
-  "Label": "Etiqueta"
+  "Label": "Etiqueta",
+  "disconnect": "desconectar",
+  "Type the word": "Digite",
+  "to confirm": "para confirmar",
+  "Connect channels": "Conectar canais",
+  "New post on this channel": "Novo post neste canal",
+  "{name} submenu": "Submenu de {name}",
+  "Drag to reorder {name}": "Arraste para reordenar {name}"
 }
