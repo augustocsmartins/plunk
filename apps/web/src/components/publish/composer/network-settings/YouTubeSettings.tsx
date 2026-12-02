@@ -1,6 +1,6 @@
 import {Checkbox, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea} from '@plunk/ui';
 import {YOUTUBE_TITLE_MAX, youtubeDescriptionViolation} from '@plunk/shared';
-import {type ReactNode, useRef, useState} from 'react';
+import {type ReactNode, useEffect, useRef, useState} from 'react';
 
 import {violationMessage} from '../../../../lib/composer/postMessages';
 import {
@@ -37,7 +37,9 @@ function Flag({testId, label, checked, disabled, onChange}: {testId: string; lab
 export function YouTubeSettings({content = '', meta, issues, disabled = false, onMeta}: NetworkSettingsProps) {
   const {t} = useTranslation();
   const metaRef = useRef(meta);
-  metaRef.current = meta;
+  useEffect(() => {
+    metaRef.current = meta;
+  });
   const patch = (next: Record<string, unknown>) => onMeta({...metaRef.current, ...next});
   // The description row exists for a post that arrived with one (from the API or a copy); a post written here sends its text as the description.
   const [showsDescription] = useState(() => toNullableText(meta.description) !== null);

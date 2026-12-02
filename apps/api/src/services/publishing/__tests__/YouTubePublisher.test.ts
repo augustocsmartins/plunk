@@ -436,9 +436,11 @@ describe('a server error is retried only while the video cannot exist', () => {
     const size = 2 * MB;
     const relay: NonNullable<YouTubePublisherOptions['relay']> = {
       size: async () => size,
-      async *blocks() {
-        throw new MediaRelayError('media_changed', 'The stored media changed while it was being read');
-      },
+      blocks: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.reject(new MediaRelayError('media_changed', 'The stored media changed while it was being read')),
+        }),
+      }),
     };
     const {error} = await publish(makePost({media: [videoItem({size})]}), {}, {relay});
     expect(error).toMatchObject({category: 'server_error'});

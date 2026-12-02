@@ -2,7 +2,7 @@ import {TEMPLATE_BODY_MAX, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_EMOJI_MAX, TEMPLAT
 import type {LibraryTemplateDto, PostTemplateDto, TemplateVisibility} from '@plunk/types';
 import {Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea} from '@plunk/ui';
 import {Check, Copy, LayoutGrid, Loader2, Send, User} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 
 import {useTranslation} from '../../../lib/i18n';
 import {MAX_RECENT_EMOJIS, readRecentEmojis, rememberEmoji, type TemplateForm} from '../../../lib/templates/templatesApi';
@@ -19,8 +19,7 @@ function VisibilityLabel({value}: {value: TemplateVisibility}) {
 /** The emoji of a template: a field, the ones used before in this browser (most recent first) and a small set to pick from. */
 function EmojiField({value, onChange}: {value: string; onChange: (emoji: string) => void}) {
   const {t} = useTranslation();
-  const [recents, setRecents] = useState<string[]>([]);
-  useEffect(() => setRecents(readRecentEmojis()), []);
+  const [recents, setRecents] = useState<string[]>(() => readRecentEmojis());
   const pick = (emoji: string) => {
     setRecents(rememberEmoji(emoji));
     onChange(emoji);

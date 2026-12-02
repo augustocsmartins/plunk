@@ -25,7 +25,9 @@ export function useChannelOrder(options: {order: () => string[]; onReorder: (ids
   const [dragPreview, setDragPreview] = useState<ChannelDragPreview | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const latest = useRef(options);
-  latest.current = options;
+  useEffect(() => {
+    latest.current = options;
+  });
   const cleanup = useRef<(() => void) | null>(null);
 
   useEffect(() => () => cleanup.current?.(), []);

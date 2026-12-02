@@ -1,5 +1,5 @@
 import {PINTEREST_TITLE_MAX} from '@plunk/shared';
-import {useRef} from 'react';
+import {useEffect, useRef} from 'react';
 
 import {useTranslation} from '../../../../lib/i18n';
 import {PinterestBoardPicker} from './PinterestBoardPicker';
@@ -17,7 +17,9 @@ const nullable = (value: string): string | null => (value.trim() === '' ? null :
 export function PinterestSettings({workspaceId, account, meta, issues, disabled = false, onMeta}: NetworkSettingsProps) {
   const {t} = useTranslation();
   const metaRef = useRef(meta);
-  metaRef.current = meta;
+  useEffect(() => {
+    metaRef.current = meta;
+  });
   const patch = (next: Record<string, unknown>) => onMeta({...metaRef.current, ...next});
   const title = textOf(meta.title);
   const boardId = textOf(meta.board_id) === '' ? null : textOf(meta.board_id);
