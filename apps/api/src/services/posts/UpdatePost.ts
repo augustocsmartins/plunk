@@ -9,6 +9,7 @@ import {messageFor, postValidation, violationErrors} from './PostErrors.js';
 import {resolveComposition} from './PostComposition.js';
 import {syncOwnedMedia} from './PostMedia.js';
 import {type PostTx, postTransaction} from './PostTransaction.js';
+import {syncReplyMedia} from './ThreadReplyMedia.js';
 import {dispatchPublish} from './PublishDispatch.js';
 import {enqueue, hasPostingSchedule, loadQueueChannel} from './ReflowQueue.js';
 
@@ -140,6 +141,7 @@ async function updateChannelPost(ctx: PostTx, post: PostWithLabels, data: Json, 
     },
   });
   await syncOwnedMedia(ctx, post, destination.media);
+  await syncReplyMedia(ctx, post, metaForChannel(destination.meta), 'meta');
   await assertPostMediaPublic(tx, post.id, status);
   if (has(data, 'label_ids')) await syncLabels(ctx, post.id, (data.label_ids as string[]) ?? []);
   if (position !== null) await enqueue(tx, post.socialAccountId!, post.id, position, now);

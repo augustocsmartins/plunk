@@ -77,6 +77,12 @@ export async function resolveWorkspaceMedia(db: Db | PrismaClient, workspaceId: 
   return new Map(rows.map(row => [row.id, row]));
 }
 
+/** The meta with the media of its thread replies replaced by the stored rows' own file data (the client cannot invent one). */
+function withCanonicalReplyMedia(meta: Json, canonical: (items: Json[]) => Json[]): Json {
+  if (!Array.isArray(meta.thread_replies)) return meta;
+  return {...meta, thread_replies: meta.thread_replies.map(reply => (isRecord(reply) && Array.isArray(reply.media) ? {...reply, media: canonical(reply.media.filter(isRecord))} : reply))};
+}
+
 /** Alt text of a shared item reaches a destination's own copy when it has none (`inheritSharedAltText`). */
 function canonicalItem(item: Json, asset: Media | undefined): Json {
   if (!asset || asset.path !== item.path || S3Service.publicUrlFor(asset.path) !== item.url) return item;
@@ -154,7 +160,8 @@ export async function resolveComposition(workspaceId: string, input: Json, optio
 
   // Media items that name a stored row are replaced by the row's own file data (the client cannot invent one).
   const sharedMedia = arrayOfRecords(input.media);
-  const ids = [...sharedMedia, ...rawDestinations.flatMap(destination => arrayOfRecords(destination.media))].map(item => item.id).filter(isUuid);
+  const replyMediaOf = (meta: unknown): Json[] => (isRecord(meta) && Array.isArray(meta.thread_replies) ? meta.thread_replies.flatMap(reply => (isRecord(reply) ? arrayOfRecords(reply.media) : [])) : []);
+  const ids = [...sharedMedia, ...rawDestinations.flatMap(destination => [...arrayOfRecords(destination.media), ...replyMediaOf(destination.meta)])].map(item => item.id).filter(isUuid);
   const assets = await resolveWorkspaceMedia(prisma, workspaceId, ids);
   const canonical = (items: Json[]): Json[] => items.map(item => canonicalItem(item, typeof item.id === 'string' ? assets.get(item.id) : undefined));
 
@@ -170,7 +177,7 @@ export async function resolveComposition(workspaceId: string, input: Json, optio
       social_account_id: String(destination.social_account_id),
       content_type: (destination.content_type as string | null | undefined) ?? null,
       ...(destination.content !== undefined ? {content: destination.content as string | null} : {}),
-      meta: isRecord(destination.meta) ? onlyKnownMeta(destination.meta) : {},
+      meta: isRecord(destination.meta) ? withCanonicalReplyMedia(onlyKnownMeta(destination.meta), canonical) : {},
       ...(destination.media !== undefined ? {media: canonical(arrayOfRecords(destination.media)) as MediaItemInput[]} : {}),
     })),
   };
@@ -190,6 +197,19 @@ export async function resolveComposition(workspaceId: string, input: Json, optio
       else if (S3Service.publicUrlFor(asset.path) !== item.url) add(`${mediaErrorKey}.${position}.url`, 'validation.in');
     });
     return {socialAccountId: destination.social_account_id, network: destination.network, contentType: destination.content_type, content: destination.content, meta: destination.meta, media: destination.media, mediaErrorKey};
+  });
+
+  // A reply's media stands for a stored row of the workspace too, so a file that is gone fails on that reply item.
+  resolved.forEach((destination, index) => {
+    const replies = Array.isArray(destination.meta.thread_replies) ? destination.meta.thread_replies : [];
+    replies.forEach((reply, replyIndex) => {
+      arrayOfRecords(isRecord(reply) ? reply.media : []).forEach((item, position) => {
+        const asset = typeof item.id === 'string' ? assets.get(item.id) : undefined;
+        const key = `destinations.${index}.meta.thread_replies.${replyIndex}.media.${position}`;
+        if (!asset || asset.path !== item.path) add(`${key}.id`, !asset && filled(item.upload_token) ? 'posts.errors.media_expired' : 'validation.exists');
+        else if (S3Service.publicUrlFor(asset.path) !== item.url) add(`${key}.url`, 'validation.in');
+      });
+    });
   });
 
   if (status !== 'draft') {

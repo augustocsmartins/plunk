@@ -63,6 +63,8 @@ export interface ComposerSlotContext {
   setMedia: (items: MediaItem[]) => void;
   /** Writes the meta of the open network (every channel of its card). */
   setMeta: (meta: Record<string, unknown>) => void;
+  /** Writes the post type of the open network (every channel of its card). */
+  setContentType: (contentType: string) => void;
   /** The rule violations of the channels of the open card. */
   issues: ComposerIssue[];
   disabled: boolean;
@@ -385,6 +387,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
       destination: destination ? {content: destination.content, content_type: destination.content_type, meta: destination.meta, media: destination.media} : null,
       setMedia: items => update((current, accounts) => (group ? setGroupOverride(current, accounts, group.key, 'media', items) : {...current, media: items})),
       setMeta: meta => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'meta', meta)),
+      setContentType: contentType => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'content_type', contentType)),
       issues: owners.flatMap(account => validation.byAccount[account.id] ?? []),
       disabled: submitting,
       workspaceId,
