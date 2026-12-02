@@ -8,6 +8,7 @@
  * - Story image outside 9:16: composed on a blurred copy of itself by a Cloudflare Worker (`MEDIA_STORY_COMPOSER_URL`),
  *   reached through {@link StoryComposer}. A ratio-correct Story image is only scaled and re-encoded by Cloudflare Images.
  */
+import {createHmac} from 'node:crypto';
 import type {SocialNetwork} from '@plunk/shared';
 
 import {publicUrlFor} from '../S3Service.js';
@@ -15,8 +16,10 @@ import {publicUrlFor} from '../S3Service.js';
 export interface MediaTransformConfig {
   /** Origin that serves `/cdn-cgi/image/<options>/<source>` (normally the R2 public domain, `S3_PUBLIC_URL`). */
   transformBaseUrl: string | null;
-  /** Worker that composes a Story image over its own blurred copy: `GET <url>?src=&width=&height=`. */
+  /** Worker that composes a Story image over its own blurred copy: `GET <url>?src=&width=&height=&sig=`. */
   storyComposerUrl: string | null;
+  /** Shared secret the Worker verifies (`MEDIA_STORY_COMPOSER_SECRET`); null sends the Worker URL unsigned. */
+  storyComposerSecret?: string | null;
 }
 
 const httpsOrigin = (value: string | undefined): string | null => {
@@ -30,7 +33,11 @@ const httpsOrigin = (value: string | undefined): string | null => {
 };
 
 export function loadMediaTransformConfig(env: NodeJS.ProcessEnv = process.env): MediaTransformConfig {
-  return {transformBaseUrl: httpsOrigin(env.MEDIA_TRANSFORM_BASE_URL), storyComposerUrl: httpsOrigin(env.MEDIA_STORY_COMPOSER_URL)};
+  return {
+    transformBaseUrl: httpsOrigin(env.MEDIA_TRANSFORM_BASE_URL),
+    storyComposerUrl: httpsOrigin(env.MEDIA_STORY_COMPOSER_URL),
+    storyComposerSecret: env.MEDIA_STORY_COMPOSER_SECRET?.trim() || null,
+  };
 }
 
 export interface MediaFile {
@@ -59,13 +66,26 @@ export interface StoryComposer {
   compose(sourceUrl: string, canvas: {width: number; height: number}): string | null;
 }
 
+/**
+ * Builds the signed Worker URL (project in `infra/cloudflare/story-composer`). `sig` is the hex HMAC-SHA256, keyed with
+ * the shared secret, of `<src>\n<width>\n<height>`: the Worker refuses anything else, so it is not an open image proxy.
+ * It is deterministic, so the same image always gets the same URL (Cloudflare caches it; Meta may fetch it twice).
+ * Without a secret the URL goes unsigned, as before the Worker existed.
+ */
 export class WorkerStoryComposer implements StoryComposer {
-  constructor(private readonly workerUrl: string | null) {}
+  constructor(
+    private readonly workerUrl: string | null,
+    private readonly secret: string | null = null,
+  ) {}
 
   compose(sourceUrl: string, canvas: {width: number; height: number}): string | null {
     if (this.workerUrl === null) return null;
     const url = new URL(this.workerUrl);
-    url.search = new URLSearchParams({src: sourceUrl, width: String(canvas.width), height: String(canvas.height)}).toString();
+    const params = new URLSearchParams({src: sourceUrl, width: String(canvas.width), height: String(canvas.height)});
+    if (this.secret !== null) {
+      params.set('sig', createHmac('sha256', this.secret).update(`${sourceUrl}\n${canvas.width}\n${canvas.height}`).digest('hex'));
+    }
+    url.search = params.toString();
     return url.href;
   }
 }
@@ -108,7 +128,7 @@ const isGif = (file: MediaFile): boolean => (file.mime_type ?? '').split(';')[0]
 export class MediaTransforms {
   constructor(
     private readonly config: MediaTransformConfig = loadMediaTransformConfig(),
-    private readonly composer: StoryComposer = new WorkerStoryComposer(config.storyComposerUrl),
+    private readonly composer: StoryComposer = new WorkerStoryComposer(config.storyComposerUrl, config.storyComposerSecret ?? null),
   ) {}
 
   /** `/cdn-cgi/image/<options>/<source>` on the transform origin; null when it is not configured. */

@@ -1,0 +1,18 @@
+{
+  "name": "plunk-story-composer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Cloudflare Worker que compõe a imagem do Story (1080x1920) sobre uma cópia desfocada de si mesma",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.11",
+    "wrangler": "^4.0.0"
+  }
+}
