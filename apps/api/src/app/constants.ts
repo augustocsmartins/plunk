@@ -174,6 +174,9 @@ export const RATE_LIMIT_SEND_BURST = Number(validateEnv('RATE_LIMIT_SEND_BURST',
 export const RATE_LIMIT_CONTACTS_PER_SECOND = Number(validateEnv('RATE_LIMIT_CONTACTS_PER_SECOND', '50'));
 export const RATE_LIMIT_CONTACTS_BURST = Number(validateEnv('RATE_LIMIT_CONTACTS_BURST', '100'));
 
+// Media upload requests: POST /workspaces/:id/media/uploads (TryPost: 60 per workspace per minute)
+export const RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE = Number(validateEnv('RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE', '60'));
+
 // Email Verification & Password Reset
 export const TOKEN_EXPIRY_SECONDS = 3600; // 1 hour
 export const EMAIL_VERIFICATION_RATE_LIMIT = 3; // Max 3 emails per hour

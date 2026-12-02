@@ -25,6 +25,8 @@ import {NtfyService} from '../services/NtfyService.js';
 import {OutstandingInvoiceService} from '../services/OutstandingInvoiceService.js';
 import {SecurityService} from '../services/SecurityService.js';
 import {UserService} from '../services/UserService.js';
+import {withMediaDeletion} from '../services/media/DeleteMedia.js';
+import {createDefaultIdeaStages} from '../services/posts/IdeaStages.js';
 import {Keys} from '../services/keys.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import signale from 'signale';
@@ -233,6 +235,9 @@ export class Users {
         },
       },
     });
+
+    // Every workspace starts with the three default idea groups
+    await createDefaultIdeaStages(workspace.id);
 
     // Send notification about workspace creation
     await NtfyService.notifyWorkspaceCreated(workspace.name, workspace.id, auth.userId);
@@ -878,8 +883,11 @@ export class Users {
     }
 
     // Delete the workspace (cascading deletes will handle related data)
-    await prisma.workspace.delete({
-      where: {id},
+    // Media rows restrict their workspace (like TryPost), so they go first, in the same transaction; their files
+    // are removed after it commits.
+    await withMediaDeletion(async deleter => {
+      await deleter.forWorkspace(id);
+      await deleter.tx.workspace.delete({where: {id}});
     });
 
     // Send notification about workspace deletion

@@ -28,6 +28,29 @@ export interface InstagramAutomationState {
   activatedAt: string | null;
 }
 
+/** What Plunk does on a channel that needs the account to have granted a scope. */
+export type GatedFeature =
+  | 'publish'
+  | 'thread_replies'
+  | 'followers'
+  | 'post_insights'
+  | 'post_insights_extended'
+  | 'post_history'
+  | 'facebook_reel_cover';
+
+/** The copy a channel lacking a feature is shown: templates with a `{network}` placeholder, translated by the dashboard. */
+export interface ChannelPermissionMessage {
+  message: string;
+  memberMessage: string;
+}
+
+/** One day of a channel's weekly posting schedule: `day` is 0 (Sunday) to 6 (Saturday), `times` are local `HH:MM`. */
+export interface PostingDay {
+  day: number;
+  enabled: boolean;
+  times: string[];
+}
+
 export interface SocialChannelCapabilities {
   refresh: boolean;
   webhooks: boolean;
@@ -50,6 +73,38 @@ export interface SocialChannelDto {
   webhookSubscribed: boolean;
   capabilities: SocialChannelCapabilities;
   automation: InstagramAutomationState;
+  /** IANA zone the posting schedule is local to. */
+  timezone: string;
+  /** Posts per week the channel aims for (1 to 28), or null when none was set. */
+  postingGoal: number | null;
+  postingSchedule: PostingDay[] | null;
+  /** Order of the channel in the workspace, ascending. */
+  position: number;
+  /** Features that are on but the stored grant lacks a scope for, keyed by feature; empty when nothing is missing. */
+  missingPermissions: Partial<Record<GatedFeature, ChannelPermissionMessage>>;
+}
+
+/** Another channel of the workspace whose posting schedule can be copied. */
+export interface ChannelScheduleSource {
+  id: string;
+  platform: SocialPlatform;
+  displayName: string | null;
+  username: string | null;
+  avatarUrl: string | null;
+  slotCount: number;
+}
+
+/** `data` of GET /workspaces/:workspaceId/social-channels/:accountId/settings. */
+export interface ChannelSettingsDto {
+  channel: SocialChannelDto;
+  otherChannels: ChannelScheduleSource[];
+}
+
+/** Body of PUT .../settings. */
+export interface ChannelSettingsInput {
+  timezone: string;
+  postingGoal: number;
+  postingSchedule: PostingDay[];
 }
 
 /** `data` of POST /workspaces/:workspaceId/social-channels/instagram/connect (body `{}` or `{accountId}`). */

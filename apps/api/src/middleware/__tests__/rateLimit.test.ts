@@ -153,3 +153,20 @@ describe('Rate Limit Middleware', () => {
     expect(results.filter(error => error === undefined)).toHaveLength(5);
   });
 });
+
+describe('mediaUploadRateLimit', () => {
+  it('allows 60 presigned upload requests per workspace per minute and refuses the next, charging each workspace on its own', async () => {
+    const {mediaUploadRateLimit} = await import('../rateLimit.js');
+    const call = (workspaceId: string) =>
+      new Promise<unknown>(resolve => {
+        const {res} = createResponse();
+        void mediaUploadRateLimit({params: {workspaceId}} as unknown as Request, res, (error?: unknown) => resolve(error) as unknown as void);
+      });
+    const workspaceId = randomUUID();
+    for (let i = 0; i < 60; i++) expect(await call(workspaceId)).toBeUndefined();
+    const refused = await call(workspaceId);
+    expect(refused).toBeInstanceOf(HttpException);
+    expect((refused as HttpException).code).toBe(429);
+    expect(await call(randomUUID())).toBeUndefined();
+  });
+});

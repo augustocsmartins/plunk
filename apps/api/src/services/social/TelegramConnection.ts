@@ -7,6 +7,7 @@ import {prisma} from '../../database/prisma.js';
 import {redis} from '../../database/redis.js';
 import {BadRequest, NotFound} from '../../exceptions/index.js';
 import {isS3Enabled, uploadFile} from '../S3Service.js';
+import {newChannelDefaults} from './ChannelDefaults.js';
 import {TelegramApi} from './TelegramApi.js';
 import {decryptSocialToken, encryptSocialToken} from './socialTokenCrypto.js';
 
@@ -178,9 +179,10 @@ export const TelegramConnection = {
           meta: {chatId, username, type: typeof chat.type === 'string' ? chat.type : null, connectNonce: nonce},
           status: 'CONNECTED' as const, errorMessage: null, disconnectedAt: null, lastVerifiedAt: now,
         };
+        const fresh = old ? {} : await newChannelDefaults(tx, workspaceId, PLATFORM);
         const account = await tx.socialAccount.upsert({
           where,
-          create: {...data, avatarUrl, workspaceId, platform: PLATFORM, platformUserId: chatId, connectedAt: now},
+          create: {...data, ...fresh, avatarUrl, workspaceId, platform: PLATFORM, platformUserId: chatId, connectedAt: now},
           update: {...data, ...(old?.status === 'CONNECTED' ? {} : {connectedAt: now})},
         });
         return {account, created: !old && !reconnect};

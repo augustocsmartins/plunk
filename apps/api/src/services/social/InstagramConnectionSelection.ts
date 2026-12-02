@@ -15,6 +15,7 @@ import {decryptSocialToken, encryptSocialToken} from './socialTokenCrypto.js';
 
 const TTL_SECONDS = 15 * 60;
 const key = (ticket: string) => `social:oauth:instagram:selection:${ticket}`;
+const ownerKey = (owner: {userId: string; workspaceId: string}) => `social:oauth:instagram:owner:${owner.workspaceId}:${owner.userId}`;
 const consume = `
   if redis.call('GET', KEYS[1]) == ARGV[1] then
     return redis.call('DEL', KEYS[1])
@@ -68,7 +69,17 @@ export const InstagramConnectionSelection = {
     if (!eligible.length) throw new InstagramConnectionError(payload.accountId ? (method === 'UNIFIED' ? 'page_not_found' : 'wrong_account') : 'all_connected');
     const ticket = randomBytes(32).toString('hex');
     await redis.set(key(ticket), JSON.stringify(offer), 'EX', TTL_SECONDS);
+    // One open offer per admin and workspace: a newer login replaces whatever an abandoned one left.
+    const previous = await redis.get(ownerKey(payload));
+    if (previous && previous !== ticket) await redis.del(key(previous));
+    await redis.set(ownerKey(payload), ticket, 'EX', TTL_SECONDS);
     return ticket;
+  },
+
+  /** Forgets the identities and tokens an abandoned connection offered, when its owner starts a new one. */
+  async discard(owner: OfferOwner): Promise<void> {
+    const previous = await redis.get(ownerKey(owner));
+    if (previous) await redis.del(key(previous), ownerKey(owner));
   },
 
   async view(ticket: string, owner: OfferOwner): Promise<InstagramConnectionOffer> {

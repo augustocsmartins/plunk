@@ -117,6 +117,96 @@ describe('SocialChannels controller', () => {
     }
   });
 
+  describe('channel routes', () => {
+    it('admins see the channel list of the current workspace only', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const mine = await account(workspace.id);
+      await account((await factories.createUserWithWorkspace()).workspace.id);
+      const res = await request(app).get(`/workspaces/${workspace.id}/social-channels`).set('Cookie', session(user.id));
+      expect(res.status).toBe(200);
+      expect(res.body.data.map((d: {id: string}) => d.id)).toEqual([mine.id]);
+    });
+
+    it('members can read the channel list but cannot manage the channels', async () => {
+      // Deviation from TryPost, where members cannot open the list: Plunk members read it, and only admins change it.
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const a = await account(workspace.id);
+      await prisma.membership.updateMany({where: {userId: user.id}, data: {role: 'MEMBER'}});
+      const base = `/workspaces/${workspace.id}/social-channels`;
+      expect((await request(app).get(base).set('Cookie', session(user.id))).status).toBe(200);
+      expect((await request(app).delete(`${base}/${a.id}`).set('Cookie', session(user.id))).status).toBe(403);
+      expect((await request(app).get(`${base}/${a.id}/settings`).set('Cookie', session(user.id))).status).toBe(403);
+      expect((await request(app).put(`${base}/order`).set('Cookie', session(user.id)).send({ids: [a.id]})).status).toBe(403);
+    });
+
+    it('disconnect refuses another workspace channel', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const foreign = await account((await factories.createUserWithWorkspace()).workspace.id);
+      const res = await request(app).delete(`/workspaces/${workspace.id}/social-channels/${foreign.id}`).set('Cookie', session(user.id));
+      expect(res.status).toBe(404);
+      expect((await prisma.socialAccount.findUniqueOrThrow({where: {id: foreign.id}})).status).toBe('CONNECTED');
+    });
+
+    it('disconnecting leaves other channels and other workspaces alone', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const gone = await account(workspace.id, {postingGoal: 4});
+      const sibling = await account(workspace.id, {postingGoal: 5});
+      const elsewhere = await account((await factories.createUserWithWorkspace()).workspace.id);
+      expect((await request(app).delete(`/workspaces/${workspace.id}/social-channels/${gone.id}`).set('Cookie', session(user.id))).status).toBe(204);
+      const rows = await prisma.socialAccount.findMany({where: {id: {in: [gone.id, sibling.id, elsewhere.id]}}, orderBy: {postingGoal: 'asc'}});
+      expect(Object.fromEntries(rows.map(row => [row.id, row.status]))).toEqual({
+        [gone.id]: 'DISCONNECTED', [sibling.id]: 'CONNECTED', [elsewhere.id]: 'CONNECTED',
+      });
+      // Settings survive a disconnect, so reconnecting the same identity finds the schedule, goal and position it had.
+      expect(await prisma.socialAccount.findUniqueOrThrow({where: {id: gone.id}})).toMatchObject({postingGoal: 4, timezone: 'UTC'});
+      expect(await prisma.socialAccount.count({where: {workspaceId: workspace.id}})).toBe(2);
+    });
+
+    it('every connect and channel route points at an action its controller has', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const a = await account(workspace.id);
+      const base = `/workspaces/${workspace.id}/social-channels`;
+      const routes: Array<['get' | 'post' | 'put' | 'delete', string]> = [
+        ['get', ''], ['get', `/${a.id}/media`], ['post', '/instagram/connect'], ['get', '/instagram/connections/ticket'], ['post', '/instagram/connections/ticket'],
+        ['post', '/facebook/connect'], ['get', '/facebook/connections/ticket'], ['post', '/facebook/connections/ticket'],
+        ['post', '/threads/connect'], ['get', '/threads/connections/ticket'], ['post', '/threads/connections/ticket'],
+        ['post', '/tiktok/connect'], ['get', '/tiktok/connections/ticket'], ['post', '/tiktok/connections/ticket'],
+        ['post', '/youtube/connect'], ['get', '/youtube/connections/ticket'], ['post', '/youtube/connections/ticket'],
+        ['post', '/pinterest/connect'], ['get', '/pinterest/connections/ticket'], ['post', '/pinterest/connections/ticket'],
+        ['post', '/telegram/connect'], ['get', '/telegram/connections/nonce'],
+        ['get', `/${a.id}/pinterest/boards`], ['post', `/${a.id}/pinterest/boards`],
+        ['put', '/order'], ['get', `/${a.id}/settings`], ['put', `/${a.id}/settings`], ['post', `/${a.id}/settings/generate`], ['post', `/${a.id}/settings/copy`],
+        ['put', `/${a.id}/automation`], ['delete', `/${a.id}`],
+      ];
+      for (const [method, path] of routes) {
+        const res = await request(app)[method](`${base}${path}`).set('Cookie', session(user.id)).send({});
+        // A route nobody registered falls through to Express's HTML 404; a real action answers with the JSON envelope.
+        expect(res.status === 204 || typeof res.body?.success === 'boolean', `${method.toUpperCase()} ${path} -> ${res.status}`).toBe(true);
+      }
+    });
+
+    it('connect for a workspace the user does not belong to is not found, and a switch flag must be a boolean', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const other = (await factories.createUserWithWorkspace()).workspace;
+      const post = (workspaceId: string, body: unknown) => request(app).post(`/workspaces/${workspaceId}/social-channels/instagram/connect`).set('Cookie', session(user.id)).send(body as object);
+      expect((await post(other.id, {})).status).toBe(404);
+      expect((await post(workspace.id, {switchAccount: 'yes'})).status).toBe(400);
+      expect((await post(workspace.id, {switchAccount: 1})).status).toBe(400);
+      expect((await post(workspace.id, {unknown: true})).status).toBe(400);
+    });
+
+    it('the channel toggle routes no longer exist', async () => {
+      const {user, workspace} = await factories.createUserWithWorkspace();
+      const a = await account(workspace.id);
+      const base = `/workspaces/${workspace.id}/social-channels/${a.id}`;
+      for (const [method, path] of [['post', `${base}/toggle`], ['put', `${base}/toggle`], ['patch', `${base}/toggle`], ['post', `${base}/pause`], ['put', `${base}/active`], ['post', `${base}/disable`]] as const) {
+        const res = await request(app)[method](path).set('Cookie', session(user.id)).send({});
+        expect(res.status, `${method} ${path}`).toBe(404);
+      }
+      expect((await prisma.socialAccount.findUniqueOrThrow({where: {id: a.id}})).status).toBe('CONNECTED');
+    });
+  });
+
   describe('connect', () => {
     const connect = (workspaceId: string, userId: string, body: object = {}) =>
       request(app)

@@ -42,7 +42,9 @@ vi.mock('../../lib/hooks/useConfig', () => ({
 
 const studioPath = '/workspaces/studio/social-channels';
 const otherPath = '/workspaces/other/social-channels';
+const posting = {timezone: 'UTC', postingGoal: null, postingSchedule: null, position: 0, missingPermissions: {}} satisfies Pick<SocialChannelDto, 'timezone' | 'postingGoal' | 'postingSchedule' | 'position' | 'missingPermissions'>;
 const channel: SocialChannelDto = {
+  ...posting,
   id: 'local-instagram-id',
   platform: 'INSTAGRAM',
   platformUserId: '17841400000000001',
@@ -498,6 +500,7 @@ describe('Facebook Page confirmation', () => {
 
 describe('Threads profile channel', () => {
   const threadsChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'threads-profile', platform: 'THREADS', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
     avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
   };
@@ -796,6 +799,7 @@ describe('Threads profile confirmation', () => {
 
 describe('TikTok account channel', () => {
   const tiktokChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'tiktok-profile', platform: 'TIKTOK', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
     avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
   };
@@ -1106,6 +1110,7 @@ describe('TikTok account confirmation', () => {
 
 describe('YouTube channel', () => {
   const youtubeChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'youtube-channel', platform: 'YOUTUBE', platformUserId: 'UC_brand', username: 'brand', displayName: 'Brand Channel',
     avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
   };
@@ -1455,6 +1460,7 @@ describe('YouTube channel confirmation', () => {
 
 describe('Pinterest profile channel', () => {
   const pinterestChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'pinterest-profile', platform: 'PINTEREST', platformUserId: '123456789', username: 'brand', displayName: 'Brand',
     avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
   };
@@ -1765,6 +1771,7 @@ describe('Pinterest profile confirmation', () => {
 
 describe('Pinterest boards', () => {
   const pinterestChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'pinterest-profile', platform: 'PINTEREST', platformUserId: 'pin-1', username: 'trypostit', displayName: 'Try Post',
     avatarUrl: null, capabilities: {refresh: true, webhooks: false, publish: true, insights: true},
   };
@@ -1900,6 +1907,7 @@ describe('Pinterest boards', () => {
 
 describe('Telegram channel', () => {
   const telegramChannel: SocialChannelDto = {
+  ...posting,
     ...channel, id: 'telegram-chat', platform: 'TELEGRAM', platformUserId: '-1001234567890', username: 'mychannel', displayName: 'My Channel',
     avatarUrl: null, tokenExpiresAt: null, capabilities: {refresh: false, webhooks: false, publish: true, insights: false},
   };

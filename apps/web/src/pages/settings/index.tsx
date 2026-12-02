@@ -41,9 +41,11 @@ import {
   KeyRound,
   Mail,
   MessageCircle,
+  PenLine,
   RotateCcw,
   Settings as SettingsIcon,
   Shield,
+  Tag,
   Users,
 } from 'lucide-react';
 import type {z} from 'zod';
@@ -61,6 +63,8 @@ import {TeamSettings} from '../../components/TeamSettings';
 import {SecuritySettings} from '../../components/SecuritySettings';
 import {WhatsAppSettings} from '../../components/WhatsAppSettings';
 import {SocialChannelsSettings} from '../../components/SocialChannelsSettings';
+import {LabelsPage} from '../../components/publish/LabelsPage';
+import {SignaturesPage} from '../../components/publish/SignaturesPage';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {network} from '../../lib/network';
 import {useWorkspaces} from '../../lib/hooks/useWorkspace';
@@ -70,7 +74,7 @@ import {useWorkspaceSecurity} from '../../lib/hooks/useWorkspaceSecurity';
 import useSWR from 'swr';
 import {t} from '../../lib/i18n';
 
-type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'social' | 'data' | 'team' | 'security';
+type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'social' | 'labels' | 'signatures' | 'data' | 'team' | 'security';
 
 interface Tab {
   id: TabId;
@@ -93,8 +97,9 @@ const buildTabs = (options: {
   billingEnabled: boolean;
   smtpEnabled: boolean;
   whatsappEnabled: boolean;
+  publishingEnabled: boolean;
 }): Tab[] => {
-  const {billingEnabled, smtpEnabled, whatsappEnabled} = options;
+  const {billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled} = options;
   const allTabs: Tab[] = [
     {id: 'general', label: t('General'), icon: SettingsIcon},
     {id: 'team', label: t('Team'), icon: Users},
@@ -104,6 +109,8 @@ const buildTabs = (options: {
     {id: 'smtp', label: 'SMTP', icon: Mail, condition: smtpEnabled},
     {id: 'whatsapp', label: t('WhatsApp'), icon: MessageCircle, condition: whatsappEnabled},
     {id: 'social', label: t('Social channels'), icon: Instagram},
+    {id: 'labels', label: t('Labels'), icon: Tag, condition: publishingEnabled},
+    {id: 'signatures', label: t('Signatures'), icon: PenLine, condition: publishingEnabled},
     {id: 'data', label: t('Data'), icon: Database},
   ];
   return allTabs.filter(tab => tab.condition !== false);
@@ -139,6 +146,7 @@ export default function Settings() {
   const billingPause = activeWorkspace?.disabled ? BILLING_PAUSE_COPY[activeWorkspace.disabledReason ?? ''] : undefined;
   const smtpEnabled = config?.features.smtp.enabled ?? false;
   const whatsappEnabled = config?.features.whatsapp?.enabled ?? false;
+  const publishingEnabled = config?.features.socialChannels?.enabled ?? false;
   const trackingToggleEnabled = config?.features.email.trackingToggleEnabled ?? false;
   const smtpConfig = smtpEnabled
     ? {
@@ -403,7 +411,7 @@ export default function Settings() {
           {/* Tabs */}
           <Tabs value={currentTab} onValueChange={handleTabChange} className="max-w-4xl">
             <TabsList className="max-w-full overflow-x-auto">
-              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled}).map(tab => {
+              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled}).map(tab => {
                 const Icon = tab.icon;
                 return (
                   <TabsTrigger key={tab.id} value={tab.id} className="flex items-center gap-2" title={tab.label}>
@@ -858,6 +866,14 @@ export default function Settings() {
                 pinterestEnabled={config?.features.socialChannels?.pinterestEnabled}
                 telegramEnabled={config?.features.socialChannels?.telegramEnabled}
               />
+            </TabsContent>
+
+            <TabsContent value="labels">
+              <LabelsPage key={activeWorkspace.id} workspaceId={activeWorkspace.id} />
+            </TabsContent>
+
+            <TabsContent value="signatures">
+              <SignaturesPage key={activeWorkspace.id} workspaceId={activeWorkspace.id} />
             </TabsContent>
 
             {/* Data Management Tab */}

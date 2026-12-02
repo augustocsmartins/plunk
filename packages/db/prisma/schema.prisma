@@ -26,6 +26,14 @@ model User {
   memberships     Membership[]
   invitationsSent WorkspaceInvitation[]
 
+  // Publishing (stage 4)
+  posts                      Post[]                  @relation("PostAuthor")
+  postsApproved              Post[]                  @relation("PostApprover")
+  postsApprovalRequested     Post[]                  @relation("PostApprovalRequester")
+  postTemplates              PostTemplate[]
+  ideas                      Idea[]
+  mediaSourceConnections     MediaSourceConnection[]
+
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -92,6 +100,15 @@ model Workspace {
   events                  Event[]
   domains                 Domain[]
   apiRequests             ApiRequest[]
+
+  // Publishing (stage 4)
+  posts          Post[]
+  medias         Media[]
+  postTemplates  PostTemplate[]
+  ideaStages     IdeaStage[]
+  ideas          Idea[]
+  labels         WorkspaceLabel[]
+  signatures     WorkspaceSignature[]
 
   idempotencyKeys IdempotencyKey[]
   throttleClaims  ThrottleClaim[]
@@ -231,6 +248,7 @@ model SocialAccount {
   adMediaMappings        InstagramAdMediaMapping[]
   commentSweep           InstagramCommentSweep?
   observedCommentReplies InstagramObservedCommentReply[]
+  posts                  Post[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -541,6 +559,8 @@ model Campaign {
   // archived-count query that drives the list's Archived toggle.
   @@index([workspaceId, archived, createdAt])
   @@index([scheduledFor])
+  @@index([workspaceId, scheduledFor]) // calendar and board: campaigns by when they are scheduled
+  @@index([workspaceId, sentAt]) // calendar and board: campaigns by when they went out
   @@index([segmentId])
   @@index([audienceCondition(ops: JsonbOps)], type: Gin) // GIN index for campaign audience condition queries
   @@map("campaigns")
@@ -1588,4 +1608,340 @@ model InstagramObservedCommentReply {
   @@id([socialAccountId, commentId])
   @@index([socialAccountId, observedAt], map: "instagram_observed_replies_expiry_idx")
   @@map("instagram_observed_comment_replies")
+}
+
+// ---------------------------------------------------------------------------
+// Publishing (stage 4). Tables, columns, indexes and uniqueness mirror TryPost's
+// `posts`, `medias`, labels, signatures, ideas and post_templates tables. Enum members keep
+// TryPost's lowercase values so the stored strings are identical.
+// ---------------------------------------------------------------------------
+
+enum PostStatus {
+  draft
+  pending_approval
+  scheduled
+  publishing
+  published
+  failed
+}
+
+enum PostPublishStatus {
+  pending
+  publishing
+  retrying
+  pending_review
+  published
+  failed
+  rejected
+  deleted
+}
+
+enum PostScheduleMode {
+  queue
+  custom
+}
+
+enum PostCreatedVia {
+  web
+  mcp
+  api
+  repurpose
+}
+
+enum PostOrigin {
+  plunk
+  network
+}
+
+enum PostRecurrenceFrequency {
+  day
+  week
+  month
+  year
+}
+
+enum MediaType {
+  image
+  video
+  document
+}
+
+/// A post targets exactly one channel (TryPost merged `post_platforms` into `posts`).
+/// Columns marked "stage 6" are created now and stay NULL until approvals, recurrence and repurposing ship.
+model Post {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  postGroupId String?
+
+  user   User?   @relation("PostAuthor", fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  content String? @db.Text
+  /// Inline snapshot of the attached media (the composer renders from it); `Media` rows own the files.
+  media   Json?
+  status  PostStatus @default(draft)
+
+  scheduleMode PostScheduleMode?
+  createdVia   PostCreatedVia?
+  origin       PostOrigin        @default(plunk)
+
+  scheduledAt DateTime?
+  publishedAt DateTime?
+
+  // Target channel (SetNull keeps the row when the channel is removed; disconnect deletes the posts in code)
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId String?
+
+  publishStatus PostPublishStatus @default(pending)
+  platform      String?
+  contentType   String?
+  platformName     String?
+  platformUsername String?
+  platformAvatar   String? @db.Text
+  meta             Json?
+  platformPostId   String?
+  platformUrl      String? @db.Text
+  errorMessage     String? @db.Text
+  errorContext     Json?
+  threadReplyIds   Json?
+
+  submittedAt                DateTime?
+  lastReconciledAt           DateTime?
+  connectionWarningSentAt    DateTime?
+  retryAt                    DateTime?
+  publicationUpdatedAt       DateTime?
+  scheduledBeforeMediaChecks Boolean   @default(false)
+
+  // Stage 6 (NULL for now)
+  recurrenceInterval    Int?                     @db.SmallInt
+  recurrenceFrequency   PostRecurrenceFrequency?
+  recurrenceRemaining   Int?
+  recurrenceAnchorAt    DateTime?
+  recurrenceOriginAt    DateTime?
+  approvalRequestedAt   DateTime?
+  approvalRequester     User?                    @relation("PostApprovalRequester", fields: [approvalRequestedBy], references: [id], onDelete: SetNull)
+  approvalRequestedBy   String?
+  approver              User?                    @relation("PostApprover", fields: [approvedBy], references: [id], onDelete: SetNull)
+  approvedBy            String?
+  approvedAt            DateTime?
+  approvalQueuePosition String?
+  repurposeItemId       String?
+
+  medias Media[]
+  labels PostLabel[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, status, scheduledAt])
+  @@index([socialAccountId, status, scheduledAt])
+  @@index([socialAccountId, publishStatus, publishedAt])
+  @@index([socialAccountId, platformPostId])
+  @@index([platformPostId])
+  @@index([publishStatus, lastReconciledAt])
+  @@index([publishStatus, retryAt])
+  @@index([workspaceId, publishStatus, publishedAt])
+  @@index([scheduleMode, status, scheduledAt])
+  @@index([workspaceId, origin])
+  @@index([postGroupId])
+  @@index([status, scheduledAt])
+  @@index([status, publishedAt])
+  @@index([workspaceId, status, publishedAt]) // calendar: sent posts by when they went out
+  @@index([workspaceId, status, createdAt]) // board and drafts: newest created first
+  @@map("posts")
+}
+
+/// Library file. `path` is the object key; the public URL is `${S3_PUBLIC_URL}/${path}`.
+/// TryPost's polymorphic `mediable_*` columns are omitted (new table, no legacy rows).
+model Media {
+  id String @id @default(uuid())
+
+  groupId String?
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  workspaceId String?
+
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: Restrict)
+  postId String?
+
+  idea   Idea?   @relation(fields: [ideaId], references: [id], onDelete: Restrict)
+  ideaId String?
+
+  rssFeedItemId String? // stage 6
+
+  collection       String    @default("default")
+  type             MediaType
+  path             String
+  originalFilename String
+  mimeType         String
+  size             BigInt
+  order            Int       @default(0)
+  meta             Json?
+  /// Set while a direct upload is awaiting its completion call; unique per upload.
+  uploadToken      String?   @unique @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([groupId])
+  @@index([workspaceId])
+  @@index([postId])
+  @@index([ideaId])
+  @@index([collection, createdAt])
+  @@index([path])
+  @@map("medias")
+}
+
+model PostTemplate {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  visibility  String  @db.VarChar(16)
+  emoji       String? @db.VarChar(16)
+  title       String  @db.VarChar(120)
+  description String? @db.VarChar(255)
+  body        String  @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, visibility, createdAt])
+  @@index([workspaceId, userId])
+  @@map("post_templates")
+}
+
+model IdeaStage {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  name     String @db.VarChar(60)
+  position Int    @default(0)
+
+  ideas Idea[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, position])
+  @@map("idea_stages")
+}
+
+model Idea {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  stage   IdeaStage? @relation(fields: [ideaStageId], references: [id], onDelete: SetNull)
+  ideaStageId String?
+
+  title    String?
+  body     String? @db.Text
+  media    Json?
+  position Int     @default(0)
+
+  medias Media[]
+  labels IdeaLabel[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, ideaStageId, position])
+  @@index([workspaceId, createdAt])
+  @@map("ideas")
+}
+
+model WorkspaceLabel {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  name  String
+  color String @db.VarChar(7)
+
+  deletedAt DateTime?
+
+  posts PostLabel[]
+  ideas IdeaLabel[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("workspace_labels")
+}
+
+model PostLabel {
+  post    Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId  String
+  label   WorkspaceLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  labelId String
+
+  @@id([postId, labelId])
+  @@index([labelId])
+  @@map("post_workspace_label")
+}
+
+model IdeaLabel {
+  idea    Idea           @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  ideaId  String
+  label   WorkspaceLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  labelId String
+
+  @@id([ideaId, labelId])
+  @@index([labelId])
+  @@map("idea_workspace_label")
+}
+
+model WorkspaceSignature {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  name    String
+  content String @db.Text
+
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId])
+  @@map("workspace_signatures")
+}
+
+/// OAuth connection to an external media source (Google Drive/Photos, Canva). Tokens are ciphertext.
+model MediaSourceConnection {
+  id String @id @default(uuid())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  source         String
+  externalUserId String?
+  externalTeamId String?
+  accessToken    String   @db.Text
+  refreshToken   String   @db.Text
+  expiresAt      DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, source])
+  @@map("media_source_connections")
 }

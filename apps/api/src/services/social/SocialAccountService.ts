@@ -1,11 +1,14 @@
 import {Prisma, SocialAccountStatus} from '@plunk/db';
 import {INSTAGRAM_WEBHOOK_SUBSCRIPTION_REVISION} from '@plunk/types';
-import type {InstagramAutomationMode, InstagramLoginMethod, SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
+import type {InstagramAutomationMode, InstagramLoginMethod, PostingDay, SocialChannelDto, SocialChannelResult, SocialPlatform} from '@plunk/types';
 import signale from 'signale';
 
 import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {prisma} from '../../database/prisma.js';
 import {ConflictError, NotFound} from '../../exceptions/index.js';
+import {newChannelDefaults} from './ChannelDefaults.js';
+import {deleteChannelPosts} from '../posts/DeletePost.js';
+import {ChannelPermissions} from './ChannelPermissions.js';
 import {InstagramAdapter, InstagramAdapterError, INSTAGRAM_REQUIRED_SCOPES, INSTAGRAM_REQUEST_TIMEOUT_MS, instagramAdapterForAccount} from './InstagramAdapter.js';
 import {
   disconnectInstagramAutomationAccount,
@@ -39,7 +42,7 @@ function safeErrorLabel(error: unknown): string {
 
 const includeAutomation = {automationChannel: true} as const;
 
-function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeAutomation}>): SocialChannelDto {
+function baseDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeAutomation}>): Omit<SocialChannelDto, 'timezone' | 'postingGoal' | 'postingSchedule' | 'position' | 'missingPermissions'> {
   if (account.platform === 'FACEBOOK') {
     return {
       id: account.id, platform: 'FACEBOOK', platformUserId: account.platformUserId,
@@ -139,12 +142,26 @@ function toDto(account: Prisma.SocialAccountGetPayload<{include: typeof includeA
   };
 }
 
+type AccountRow = Prisma.SocialAccountGetPayload<{include: typeof includeAutomation}>;
+
+/** The channel as the dashboard sees it: identity and health, the posting settings and what its grant lacks. */
+export function toDto(account: AccountRow): SocialChannelDto {
+  return {
+    ...baseDto(account),
+    timezone: account.timezone,
+    postingGoal: account.postingGoal,
+    postingSchedule: Array.isArray(account.postingSchedule) ? (account.postingSchedule as unknown as PostingDay[]) : null,
+    position: account.position,
+    missingPermissions: ChannelPermissions.missing(account),
+  };
+}
+
 export class SocialAccountService {
   /** All accounts of the Workspace, disconnected ones included. */
   static async list(workspaceId: string): Promise<SocialChannelDto[]> {
     const accounts = await prisma.socialAccount.findMany({
       where: {workspaceId, platform: {in: [PLATFORM, 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM']}},
-      orderBy: [{position: 'asc'}, {createdAt: 'asc'}],
+      orderBy: [{position: 'asc'}, {createdAt: 'asc'}, {id: 'asc'}],
       include: includeAutomation,
     });
     return accounts.map(toDto);
@@ -266,9 +283,10 @@ export class SocialAccountService {
           disconnectedAt: null,
           lastVerifiedAt: now,
         };
+        const fresh = existing ? {} : await newChannelDefaults(tx, payload.workspaceId, PLATFORM);
         const account = await tx.socialAccount.upsert({
           where,
-          create: {workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId, ...fields, connectedAt: now},
+          create: {workspaceId: payload.workspaceId, platform: PLATFORM, platformUserId, ...fields, ...fresh, connectedAt: now},
           update: {
             ...fields,
             ...(existing?.status === SocialAccountStatus.CONNECTED && !switching ? {} : {connectedAt: now}),
@@ -312,6 +330,9 @@ export class SocialAccountService {
   static async disconnect(workspaceId: string, accountId: string): Promise<void> {
     const page = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId, platform: {in: ['FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM']}}});
     if (page) {
+      // Posts go first, under the channel queue lock: a busy queue fails the disconnect before anything changes, and a
+      // failure half way leaves the channel connected so the retry finishes the job (the deletion is idempotent).
+      await deleteChannelPosts(page.id);
       await prisma.socialAccount.updateMany({where: {id: accountId, workspaceId, platform: page.platform}, data: {
         status: 'DISCONNECTED', accessToken: null, refreshToken: null, tokenExpiresAt: null,
         webhookSubscribed: false, errorMessage: null, disconnectedAt: new Date(),
@@ -319,6 +340,8 @@ export class SocialAccountService {
       if (page.platform === 'PINTEREST') await PinterestBoards.forget(page.id);
       return;
     }
+    const instagram = await prisma.socialAccount.findFirst({where: {id: accountId, workspaceId}, select: {id: true}});
+    if (instagram) await deleteChannelPosts(instagram.id);
     await disconnectInstagramAutomationAccount(workspaceId, accountId);
   }
 }

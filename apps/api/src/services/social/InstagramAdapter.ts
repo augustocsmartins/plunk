@@ -11,7 +11,8 @@ import type {InstagramConfig} from '../../app/instagramConfig.js';
 import {isTransientGraphFailure} from './MetaGraphError.js';
 import type {SocialAdapter, SocialIdentity, SocialTokens} from './SocialAdapter.js';
 
-const GRAPH_URL = 'https://graph.instagram.com';
+export const INSTAGRAM_GRAPH_URL = 'https://graph.instagram.com';
+const GRAPH_URL = INSTAGRAM_GRAPH_URL;
 export const FACEBOOK_GRAPH_URL = 'https://graph.facebook.com';
 export const INSTAGRAM_REQUEST_TIMEOUT_MS = 10_000;
 const LONG_LIVED_TTL_SECONDS = 60 * 24 * 60 * 60;
@@ -24,7 +25,7 @@ export const INSTAGRAM_REQUIRED_SCOPES = [
   'instagram_business_manage_messages',
 ] as const;
 
-const AUTHORIZATION_SCOPES = [
+export const INSTAGRAM_AUTHORIZATION_SCOPES = [
   INSTAGRAM_REQUIRED_SCOPES[0],
   PUBLISH_SCOPE,
   INSTAGRAM_REQUIRED_SCOPES[1],
@@ -292,7 +293,7 @@ export class InstagramAdapter implements SocialAdapter {
       client_id: this.config.appId,
       redirect_uri: this.config.redirectUri,
       response_type: 'code',
-      scope: AUTHORIZATION_SCOPES.join(','),
+      scope: INSTAGRAM_AUTHORIZATION_SCOPES.join(','),
       state,
       enable_fb_login: '0',
       force_reauth: 'true',

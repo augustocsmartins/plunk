@@ -112,3 +112,34 @@ Início: 28/11/2026 23:25
 - 30/11 21:57 ciclo: Sonnet porta Pinterest.
 - 30/11 22:18 Pinterest fechado (153/3287, tsc 0). Pendente etapa 6: quadros via API/MCP. Commit enviado ao PR #2.
 - 30/11 22:58 ciclo: Sonnet porta Telegram.
+- 30/11 23:20 Telegram fechado (155 arquivos, 0 falhas; tsc 0). As 7 redes conectam. Falta a linha Transversal. Commit enviado ao PR #2.
+- 30/11 23:58 ciclo: Sonnet faz a linha Transversal da área de canais.
+- 01/12 00:40 Transversal fechado (165/3526, tsc 0). Área de canais completa (232 linhas resolvidas). Desvios a avisar: sem barra lateral de canais/arrastar, desconexão sem digitar palavra, lista sem paginação, Facebook sem read_insights/escopos de capa por padrão, fuso inicial UTC.
+- 01/12 00:45 área de canais publicada em forge-2.
+- 01/12 00:58 sem resposta sobre as 4 diferenças; ciclo: Sonnet escreve o plano da etapa 4 (paridade com TryPost, testes do TryPost como roteiro).
+- 01/12 09:00 decisão: R2 no lugar do S3; processamento de mídia via Cloudflare Images/Media Transformations (+ Worker para fundo do Story). Registrado no plano da etapa 4 (§11).
+- 01/12 09:09 decisões da etapa 4 fechadas (D1 agora; D7 WaveSpeed; resto como recomendado). Registradas no plano §11.
+- 01/12 09:35 bloco A da etapa 4 (A1-A3) feito: 175/3705, tsc 0, migrate 0. Falta A4 (biblioteca de mídia), limite de taxa no upload, guarda de URL pública no agendamento. Desvio a revisar: Media com cascade (TryPost usa restrict).
+- 01/12 10:10 ciclo: Sonnet termina o bloco A (A4, limite de taxa, guarda de URL, Media restrict).
+- 01/12 10:32 bloco A fechado (180/3765, tsc 0, migrate 0). Próximo: bloco B (posts, fila, Instagram).
+- 01/12 11:10 ciclo: Sonnet inicia bloco B (posts, fila, reflow de fuso, desconexão, Instagram).
+- 01/12 11:54 B1-B2 feitos (190/3947, tsc 0). Falta B3, B4, B5. Commit enviado ao PR #2.
+- 01/12 12:18 ciclo: Sonnet faz B4 (publicação no Instagram).
+- 01/12 13:13 B4 feito (198/4204, tsc 0). Pendências: Worker do Story, B4b (próximo Reel), e-mails de resultado e nova tentativa manual. Conferir: recuperação de travados em 30 min (inventário dizia >1 h).
+- 01/12 13:31 TryPost: travado = 1 h (RecoverStuckPosts.php:36); Plunk usa 30 min, corrigir. Ciclo: Sonnet faz B3, B5 e o ajuste.
+- 01/12 14:09 B3/B5 feitos (203/4327, tsc 0). Travado já era 1 h (30 min é o intervalo da varredura). Bloco B concluído exceto B4b e redirecionamentos de navegação.
+- 01/12 14:31 ciclo: Sonnet faz o bloco C (IA com WaveSpeed).
+- 01/12 14:54 bloco C feito (206/4432, tsc 0). C4 adiado (D9: IA em e-mail/automações/caixa depois). Validar formato de visão e modelos com chave real.
+- 01/12 15:31 ciclo: Sonnet faz D1 (navegação Publicar) e E1 (etiquetas e assinaturas).
+- 01/12 16:13 D1/E1 feitos (213/4532). Teste do convite saiu de pages/ (quebrava o build). Publicando etapa 4 (parcial) no forge-2.
+- 01/12 16:41 ciclo: Sonnet faz D2 (mídia no navegador/Cloudflare) e começa D3 (editor).
+- 01/12 17:26 D2/D3 feitos (224/4711, tsc 0, build web ok). Pendente: API aceitar image/heic (Cloudflare converte). D3 com 54 linhas adiadas para D4-D8.
+- 01/12 17:42 ciclo: Sonnet faz HEIC na API, D4 (opções e prévia do Instagram) e D5 (bandeja e editor de mídia).
+- 01/12 18:32 HEIC, D4, D5 feitos (239/4904, tsc 0, build web ok). Pendente: arrastar recorte (roteiro manual), rotas de prévia de link, bloco F, parâmetro 'vincular Facebook' nas configurações.
+- 01/12 18:42 ciclo: Sonnet faz D6 (painéis do editor) e D7 (calendário).
+- 01/12 19:51 D6/D7 feitos (249/5099, tsc 0, build web ok). Falta D8, D9, D10, bloco F, G.
+- 01/12 19:51 ciclo: Sonnet faz D8 (página Publicar e quadro de posts).
+- 01/12 20:30 usuário não via nada: menu Criar/Publicar/Novo post estava escondido sem chaves do Instagram (falha de paridade) e o forge-2 estava na versão 16:20. Menu liberado em DashboardLayout; publicar após o D8.
+- 01/12 20:46 publicado no forge-2 a partir de cópia limpa (~/.plunk-forge/build-tree, up-tree.sh) com HEAD 6272fb6 + menu liberado. Rollback: plunk-rollback-1620.
+- 01/12 20:51 D8 feito (263/5276, tsc 0, build web ok). Falta D9, D10, F, G. Publicar D8 no forge-2.
+- 01/12 20:53 D8 publicado no forge-2 (10046ce). Rollback: plunk-rollback-2046.

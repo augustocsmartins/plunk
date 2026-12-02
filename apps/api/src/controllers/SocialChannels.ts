@@ -14,6 +14,7 @@ import {hasUsableInstagramToken} from '../services/social/InstagramAutomationOwn
 import {InstagramConnectionSelection} from '../services/social/InstagramConnectionSelection.js';
 import {InstagramFacebookOAuth} from '../services/social/InstagramFacebookOAuth.js';
 import {InstagramOAuthState} from '../services/social/InstagramOAuthState.js';
+import {ChannelSettings} from '../services/social/ChannelSettings.js';
 import {SocialAccountService} from '../services/social/SocialAccountService.js';
 import {PinterestConnection, pinterestConfig} from '../services/social/PinterestConnection.js';
 import {PinterestBoards} from '../services/social/PinterestBoards.js';
@@ -34,6 +35,10 @@ const finishBody = z.object({identities: z.array(z.string().trim().min(1).max(25
 const boardBody = z.object({name: z.string().trim().min(1).max(50)}).strict();
 /** The one field a Telegram connect takes: the card being reconnected. */
 const telegramConnectBody = z.object({accountId: z.string().trim().min(1).max(255).optional()}).strict();
+const settingsBody = z.object({timezone: z.unknown(), postingGoal: z.unknown(), postingSchedule: z.unknown()}).strict();
+const generateBody = z.object({mode: z.enum(['goal', 'recommended']), goal: z.unknown().optional()}).strict();
+const copyBody = z.object({from: z.unknown()}).strict();
+const orderBody = z.object({ids: z.array(z.string().trim().min(1).max(64)).max(500)}).strict();
 const automationBody = z.object({mode: z.enum(['OFF', 'SHADOW', 'ACTIVE'])}).strict();
 
 /** Role check straight from the database (the cached membership can lag a revoked role by a minute). */
@@ -119,6 +124,7 @@ export class SocialChannels {
     }
     if (accountId && !(await SocialAccountService.exists(workspaceId, accountId))) throw new NotFound('Social channel');
 
+    await InstagramConnectionSelection.discard({userId, workspaceId});
     const redirectUri = (facebook ?? direct)!.redirectUri;
     const state = await InstagramOAuthState.issue(res, {userId, workspaceId, accountId, method, ...(facebook && !facebook.oauthConfigId ? {requestedScopes: new InstagramFacebookOAuth(facebook).requestedScopes()} : {})}, redirectUri.startsWith('https://'));
     const data: SocialChannelConnectResponse = {url: facebook
@@ -420,6 +426,61 @@ export class SocialChannels {
     if (!parsed.success) throw new ValidationError([{field: 'name', message: 'Enter a board name of up to 50 characters.', code: 'invalid_name'}], 'Enter a board name of up to 50 characters.');
     const data = await PinterestBoards.create(workspaceId, req.params.accountId as string, parsed.data.name);
     return res.status(201).json({success: true, data});
+  }
+
+  /** Persists the order of the workspace's channels; a list that is not exactly the current channels is stale (422). */
+  @Put(':workspaceId/social-channels/order')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async reorder(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    const parsed = orderBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    await ChannelSettings.reorder(workspaceId, parsed.data.ids);
+    return res.json({success: true, data: await SocialAccountService.list(workspaceId)});
+  }
+
+  @Get(':workspaceId/social-channels/:accountId/settings')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async settings(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    return res.set('Cache-Control', 'no-store').json({success: true, data: await ChannelSettings.get(workspaceId, req.params.accountId as string)});
+  }
+
+  @Put(':workspaceId/social-channels/:accountId/settings')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async updateSettings(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    const parsed = settingsBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    return res.json({success: true, data: await ChannelSettings.update(workspaceId, req.params.accountId as string, parsed.data)});
+  }
+
+  @Post(':workspaceId/social-channels/:accountId/settings/generate')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async generateSettings(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    const parsed = generateBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    return res.json({success: true, data: await ChannelSettings.generate(workspaceId, req.params.accountId as string, parsed.data.mode, parsed.data.goal)});
+  }
+
+  @Post(':workspaceId/social-channels/:accountId/settings/copy')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async copySettings(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await requireFreshAdmin(res.locals.auth.userId, workspaceId);
+    const parsed = copyBody.safeParse(req.body);
+    if (!parsed.success) throw new BadRequest('Invalid request body');
+    return res.json({success: true, data: await ChannelSettings.copy(workspaceId, req.params.accountId as string, parsed.data.from)});
   }
 
   @Put(':workspaceId/social-channels/:accountId/automation')

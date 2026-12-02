@@ -1,0 +1,124 @@
+import type {PostCardDto} from '@plunk/types';
+import {ConfirmDialog} from '@plunk/ui';
+import {useRouter} from 'next/router';
+import {type ReactNode, useCallback, useMemo, useState} from 'react';
+import {toast} from 'sonner';
+import {useSWRConfig} from 'swr';
+
+import {useSocialChannels} from '../../../lib/hooks/useSocialChannels';
+import {useWorkspaces} from '../../../lib/hooks/useWorkspace';
+import {useTranslation} from '../../../lib/i18n';
+import {network} from '../../../lib/network';
+import {postPermalink} from '../../../lib/publish/postCard';
+import {detailsHref, hrefForCopy, landingAfterDelete, landingAfterSave, type Query, safeReturnPath} from '../../../lib/publish/returnTo';
+import {openPostComposer} from '../composer/composerStore';
+import {defaultPostActions, type PostActions, PostActionsContext} from './PostActionsContext';
+
+/** Whether the viewer can manage the workspace's channels and team: owners and admins (members create posts but do not manage). */
+export function usePublishAbilities(workspaceId: string | undefined): {canManageAccounts: boolean; canManageTeam: boolean} {
+  const {data} = useWorkspaces();
+  const role = Array.isArray(data) ? data.find(workspace => workspace.id === workspaceId)?.role : undefined;
+  const manager = role === 'OWNER' || role === 'ADMIN';
+  return {canManageAccounts: manager, canManageTeam: manager};
+}
+
+/** Every key the Publish views loaded for this workspace: after an action they all fetch again, so counts, the queue and the board agree. */
+export const isPublishKey = (workspaceId: string) => (key: unknown): boolean => typeof key === 'string' && key.startsWith(`/workspaces/${workspaceId}/`) && key.includes('/publish/');
+
+/**
+ * What the cards of the Publish pages do, on the network: schedule actions (with the toast that links to the post), duplicate (opens the copy
+ * in the composer), delete (after asking), labels, share and copy of the link. Every action reloads the page's data afterwards.
+ */
+export function PublishActionsProvider({workspaceId, timezone, labels, children}: {workspaceId: string; timezone: string; labels: PostActions['labels']; children: ReactNode}) {
+  const {t} = useTranslation();
+  const router = useRouter();
+  const {mutate} = useSWRConfig();
+  const abilities = usePublishAbilities(workspaceId);
+  const {channels} = useSocialChannels(workspaceId);
+  const [deleting, setDeleting] = useState<PostCardDto | null>(null);
+  const base = `/workspaces/${workspaceId}`;
+  const reload = useCallback(() => mutate(isPublishKey(workspaceId)), [mutate, workspaceId]);
+  const message = (failure: unknown) => (failure instanceof Error && failure.message ? failure.message : t('Something went wrong!'));
+  const viewPost = useCallback((post: {id: string; status: PostCardDto['status']; socialAccountId: string | null}) => void router.push(detailsHref(post, {pathname: router.pathname, query: router.query as Query})), [router]);
+
+  const actions = useMemo<PostActions>(
+    () => ({
+      ...defaultPostActions,
+      workspaceId,
+      timezone,
+      labels,
+      canCreatePost: true,
+      canPublishDirectly: true,
+      canManageAccounts: abilities.canManageAccounts,
+      async schedule(post, action) {
+        try {
+          const response = await network.fetch<{success: true; data: {post: PostCardDto; notice: 'queue_added' | 'queue_moved_to_top' | null}}>('PUT', `${base}/posts/${post.id}/schedule`, {action} as never);
+          const notice = response.data?.notice ?? null;
+          const target = response.data?.post ?? post;
+          // Publishing now lands on the queue tab, where the post shows as publishing; the other actions stay on the tab they came from.
+          if (action === 'publish_now') {
+            const landing = landingAfterSave({pathname: router.pathname, query: router.query as Query}, {status: 'publishing'});
+            if (landing && landing !== router.asPath) void router.push(landing);
+          }
+          if (notice) toast.success(notice === 'queue_added' ? t('Your post was added to the queue.') : t('Your post was moved to the top of the queue.'), {action: {label: t('View post'), onClick: () => viewPost({id: target.id, status: target.status, socialAccountId: target.socialAccountId})}});
+        } catch (failure) {
+          toast.error(message(failure));
+        } finally {
+          void reload();
+        }
+      },
+      async duplicate(post) {
+        try {
+          const response = await network.fetch<{success: true; data: PostCardDto}>('POST', `${base}/posts/${post.id}/duplicate`, {} as never);
+          void reload();
+          void router.push(hrefForCopy({pathname: router.pathname, query: router.query as Query}, response.data.id));
+        } catch (failure) {
+          toast.error(message(failure));
+        }
+      },
+      remove: post => setDeleting(post),
+      edit: post => openPostComposer({edit: post}),
+      async setLabels(postId, labelIds) {
+        await network.fetch('PUT', `${base}/posts/${postId}/labels`, {labels: labelIds} as never);
+        void reload();
+      },
+      shareLink(post) {
+        const permalink = postPermalink(post);
+        if (permalink) openPostComposer({socialAccountIds: channels.filter(channel => channel.status !== 'DISCONNECTED').map(channel => channel.id), draft: {content: permalink, media: [], scheduled_at: null, label_ids: []}});
+      },
+      copyLink(post) {
+        const permalink = postPermalink(post);
+        if (permalink && typeof navigator !== 'undefined') void navigator.clipboard?.writeText(permalink);
+      },
+      async loadGroup(post) {
+        const response = await network.fetch<{success: true; data: PostCardDto[]}>('GET', `${base}/posts/${post.id}/group`);
+        return response.data;
+      },
+    }),
+    [workspaceId, timezone, labels, abilities.canManageAccounts, base, reload, channels, router, t, viewPost], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const confirmDelete = async () => {
+    const post = deleting;
+    if (!post) return;
+    try {
+      await network.fetch('DELETE', `${base}/posts/${post.id}`);
+      setDeleting(null);
+      void reload();
+      // The address keeps its page and filters; a link that only opened the deleted post does not linger.
+      const asked = safeReturnPath(typeof router.query.return === 'string' ? router.query.return : null);
+      const landing = asked ?? landingAfterDelete({pathname: router.pathname, query: router.query as Query});
+      if (landing && landing !== router.asPath) void router.replace(landing, undefined, {shallow: true});
+    } catch (failure) {
+      setDeleting(null);
+      toast.error(message(failure));
+    }
+  };
+
+  return (
+    <PostActionsContext.Provider value={actions}>
+      {children}
+      <ConfirmDialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)} variant="destructive" title={t('Delete Post')} description={t('Are you sure you want to delete this post? This action cannot be undone.')} confirmText={t('Delete post')} cancelText={t('Cancel')} onConfirm={confirmDelete} />
+    </PostActionsContext.Provider>
+  );
+}

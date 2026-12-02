@@ -49,13 +49,15 @@ The bundled Docker setup includes Minio with defaults that work out of the box. 
 | `MINIO_ROOT_PASSWORD`  | No       | Minio root password (Docker Compose only).                         | `plunkminiopass`    |
 | `MINIO_API_PORT`       | No       | Port for the Minio API (Docker Compose only).                      | `9000`              |
 | `MINIO_CONSOLE_PORT`   | No       | Port for the Minio console UI (Docker Compose only).               | `9001`              |
-| `S3_ENDPOINT`          | No       | S3 or Minio endpoint URL.                                          | `http://minio:9000` |
+| `S3_ENDPOINT`          | No       | S3, Minio or Cloudflare R2 endpoint URL (R2: `https://<account-id>.r2.cloudflarestorage.com`; the bucket policy is skipped, enable public access in Cloudflare). | `http://minio:9000` |
 | `S3_ACCESS_KEY_ID`     | No       | S3 or Minio access key.                                            | —                   |
 | `S3_ACCESS_KEY_SECRET` | No       | S3 or Minio secret key.                                            | —                   |
 | `S3_BUCKET`            | No       | Bucket name for file uploads.                                      | `uploads`           |
-| `S3_PUBLIC_URL`        | No       | Publicly accessible base URL for stored files.                     | —                   |
+| `S3_PUBLIC_URL`        | No       | Public base URL for stored files. Must be reachable from the internet (Meta downloads post media itself): a custom domain or CDN on the bucket. Posts with localhost or internal media URLs cannot be scheduled. | —                   |
 | `S3_FORCE_PATH_STYLE`  | No       | Use path-style URLs instead of virtual-hosted. Required for Minio. | `true`              |
 | `S3_PREFIX`            | No       | Upload folder in the bucket; only it is made publicly readable.    | —                   |
+| `MEDIA_TRANSFORM_BASE_URL` | No   | Origin that serves Cloudflare Images transformations (`/cdn-cgi/image/<options>/<file>`), normally the same domain as `S3_PUBLIC_URL`. Used when publishing to Instagram to turn a Reel cover that is not a JPEG of up to 8 MB into a JPEG and to scale a 9:16 Story image. Without it the original file is sent and a warning is saved on the post. | — |
+| `MEDIA_STORY_COMPOSER_URL` | No   | URL of a Cloudflare Worker that fills a Story image outside 9:16 over a blurred copy of itself (`GET <url>?src=&width=&height=`). Without it the Story image is sent as it is and a warning is saved on the post. | — |
 
 <Callout type="warn">
   Setting `S3_PREFIX` on an instance that already has uploads breaks every image uploaded before it. The bucket
@@ -91,6 +93,7 @@ Rate limiting is **off by default** — upgrading Plunk will never start refusin
 | `RATE_LIMIT_SEND_BURST`         | No       | Burst ceiling for `POST /v1/send`.                                                                      | `50`    |
 | `RATE_LIMIT_CONTACTS_PER_SECOND`| No       | Sustained requests per second across contact writes (`POST`, `PATCH`, `DELETE` on `/contacts`).         | `50`    |
 | `RATE_LIMIT_CONTACTS_BURST`     | No       | Burst ceiling shared by those contact writes.                                                           | `100`   |
+| `RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE` | No | Requests per minute, per workspace, for presigned media upload URLs (`POST /workspaces/:id/media/uploads`). | `60`    |
 
 Contact writes share one budget because a sync integration drives create, update and delete from the same upstream change feed — separate budgets would let a single runaway sync spend three times the intended allowance.
 
@@ -302,6 +305,17 @@ Connect Telegram channels and groups. Create a bot with [@BotFather](https://t.m
 | `TELEGRAM_WEBHOOK_SECRET` | When enabled | A random string of `A-Z`, `a-z`, `0-9`, `_` and `-` (up to 256 characters) that Telegram sends with every update; others are rejected.    | —                          |
 | `TELEGRAM_API`            | No           | Bot API host. Only change it to use a local Bot API server.                                                                               | `https://api.telegram.org` |
 | `TELEGRAM_DEEP_LINK`      | No           | Host of the bot link.                                                                                                                     | `https://t.me`             |
+
+## AI Writing Assistant
+
+The composer can suggest captions, rewrite or shorten text, write image alt text and generate content ideas. It uses [WaveSpeed AI](https://wavespeed.ai/docs/llm-service-quick-start), whose text API is OpenAI-compatible. Without `WAVESPEED_API_KEY` the AI is off and its buttons are hidden. AI never saves or publishes anything: it only suggests, and you apply it. Only what you type in the AI panel (or the image you pick for alt text) is sent to the provider. Phishing detection keeps using OpenRouter (see below) and is independent.
+
+| Variable                     | Required | Description                                                                                         | Default                         |
+| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `WAVESPEED_API_KEY`          | No       | WaveSpeed API key. When set, enables the AI assistant, shortener, alt text and idea generator.      | —                               |
+| `WAVESPEED_LLM_BASE_URL`     | No       | Base URL of the OpenAI-compatible text API (requests go to `<base>/chat/completions`).              | `https://llm.wavespeed.ai/v1`   |
+| `WAVESPEED_LLM_MODEL`        | No       | Model used for captions, rewrites, shortening and ideas.                                            | `anthropic/claude-haiku-5.5`    |
+| `WAVESPEED_LLM_VISION_MODEL` | No       | Model used to read images for alt text. It must accept images. Defaults to `WAVESPEED_LLM_MODEL`.   | `WAVESPEED_LLM_MODEL`           |
 
 ## Phishing Detection
 

@@ -1,4 +1,4 @@
-import type {InstagramAutomationMode, InstagramConnectionOffer, InstagramLoginMethod, SocialChannelDto, TelegramConnectStart, TelegramConnectStatus} from '@plunk/types';
+import type {ChannelSettingsDto, ChannelSettingsInput, InstagramAutomationMode, InstagramConnectionOffer, InstagramLoginMethod, SocialChannelDto, TelegramConnectStart, TelegramConnectStatus} from '@plunk/types';
 import useSWR from 'swr';
 import type {ZodType} from 'zod';
 
@@ -67,6 +67,11 @@ export function useSocialChannels(workspaceId: string) {
       );
       await mutate();
     },
+    /** Persists the order of the workspace's channels; a stale list is refused with 422 and nothing changes. */
+    reorder: async (ids: string[]) => {
+      const response = await network.fetch<{success: true; data: SocialChannelDto[]}, ZodType<{ids: string[]}>>('PUT', `${path}/order`, {ids});
+      await mutate(response, {revalidate: false});
+    },
     disconnect: (accountId: string) => network.fetch<void>('DELETE', `${path}/${encodeURIComponent(accountId)}`),
   };
 }
@@ -74,4 +79,22 @@ export function useSocialChannels(workspaceId: string) {
 export function useInstagramConnectionOffer(workspaceId: string, ticket: string | undefined, platform: 'instagram' | 'facebook' | 'threads' | 'tiktok' | 'youtube' | 'pinterest' = 'instagram') {
   const path = ticket && `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/${platform}/connections/${encodeURIComponent(ticket)}`;
   return useSWR<{data: InstagramConnectionOffer}>(path || null, {shouldRetryOnError: false});
+}
+
+/** `load: false` only gives the actions (the goal flow saves without reading the settings first). */
+export function useChannelSettings(workspaceId: string, accountId: string, load = true) {
+  const path = `/workspaces/${encodeURIComponent(workspaceId)}/social-channels/${encodeURIComponent(accountId)}/settings`;
+  const {data, error, isLoading, mutate} = useSWR<{success: true; data: ChannelSettingsDto}>(load ? path : null, {revalidateOnFocus: false});
+  type Saved = {success: true; data: SocialChannelDto};
+
+  return {
+    settings: data?.data,
+    error,
+    isLoading,
+    mutate,
+    save: (input: ChannelSettingsInput) => network.fetch<Saved, ZodType<ChannelSettingsInput>>('PUT', path, input),
+    generate: (mode: 'goal' | 'recommended', goal?: number) =>
+      network.fetch<Saved, ZodType<{mode: string; goal?: number}>>('POST', `${path}/generate`, {mode, ...(goal !== undefined && {goal})}),
+    copy: (from: string) => network.fetch<Saved, ZodType<{from: string}>>('POST', `${path}/copy`, {from}),
+  };
 }
