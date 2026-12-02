@@ -46,6 +46,7 @@ export function post(id: string, overrides: Partial<PostCardDto> = {}): PostCard
     failure: null,
     instagramCommentSkipped: false,
     facebookCoverWarning: false,
+    youtubeThumbnailWarning: null,
     calendarAt: scheduledAt,
     ...overrides,
   } as PostCardDto;

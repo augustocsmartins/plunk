@@ -14,6 +14,8 @@ export interface NetworkSettingsProps {
   contentType: string;
   /** The media of the card (TikTok reads the video's length against what its creator may post). */
   media?: MediaItem[];
+  /** The text of the card (HTML as the editor keeps it); YouTube's title follows its first line. */
+  content?: string;
   meta: Record<string, unknown>;
   /** The rule violations of this card's channel; `meta.<key>` fields are shown under their row. */
   issues: ComposerIssue[];

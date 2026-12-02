@@ -9,6 +9,7 @@ import {isImage, isVideo} from '../../../lib/media/mediaType';
 import {contentTypeBadge, isDeletedOnNetwork, isEditablePost, postAttemptAt, postChannelLabel, postDisplayStatus, postPermalink, postPreview, postThreadOf, relativeTime} from '../../../lib/publish/postCard';
 import type {QueueMove} from '../../../lib/publish/queue';
 import {FacebookCoverWarningCard} from '../FacebookCoverWarningCard';
+import {YouTubeCoverWarningCard} from '../YouTubeCoverWarningCard';
 import {InstagramCommentWarningCard} from '../InstagramCommentWarningCard';
 import {MediaLightbox} from '../composer/media/MediaLightbox';
 import {NetworkIcon, networkLabel} from '../NetworkIcon';
@@ -130,6 +131,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
         {deleted && <PostDeletedOnNetworkPopover post={post} testKey={post.id} />}
         {post.instagramCommentSkipped && <InstagramCommentWarningCard postId={post.id} skipped />}
         {post.facebookCoverWarning && <FacebookCoverWarningCard postId={post.id} />}
+        {post.youtubeThumbnailWarning && <YouTubeCoverWarningCard postId={post.id} warning={post.youtubeThumbnailWarning} />}
         {showStatus && hasFailure ? <PostFailurePopover post={post} testKey={post.id} attemptedAt={time ?? null} timezone={displayTimezone} /> : showStatus && !publishing && !deleted ? <PostStatusBadge status={postDisplayStatus(post)} data-testid={`post-status-${post.id}`} /> : null}
       </div>
       <article className="min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white">

@@ -28,6 +28,7 @@ export function composerSlots(options: {fetchLinkCard?: FetchLinkCard} = {}): Co
           accounts={context.group.accounts}
           contentType={context.destination.content_type}
           media={context.destination.media}
+          content={context.destination.content ?? context.state.content}
           meta={context.destination.meta}
           issues={context.issues}
           disabled={context.disabled}

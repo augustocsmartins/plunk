@@ -11,7 +11,7 @@ import {PINTEREST_FACTORY} from './PinterestPublisher.js';
 import {TELEGRAM_FACTORY} from './TelegramPublisher.js';
 import {THREADS_FACTORY} from './ThreadsPublisher.js';
 import {TIKTOK_FACTORY} from './TikTokFactory.js';
-import {YOUTUBE_FACTORY} from './YouTubePublisher.js';
+import {YOUTUBE_FACTORY} from './YouTubeFactory.js';
 
 export {networkOf, PUBLISH_NETWORKS} from './PublishNetworks.js';
 

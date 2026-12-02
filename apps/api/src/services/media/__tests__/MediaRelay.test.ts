@@ -34,6 +34,14 @@ describe('media relay', () => {
     expect(blocks.map(block => contentRangeOf(block))).toEqual(['bytes 0-3/10', 'bytes 4-7/10', 'bytes 8-9/10']);
   });
 
+  it('begins where a resumed upload left off, without reading what the network already holds', async () => {
+    const source = reader(Buffer.from('0123456789'));
+    const blocks = await collect(streamObjectBlocks('k', {reader: source, blockBytes: 4, from: 6}));
+    expect(blocks.map(block => [block.start, block.end, block.total, block.data.toString()])).toEqual([[6, 9, 10, '6789']]);
+    expect(source.reads).toEqual([[6, 9]]);
+    expect(await collect(streamObjectBlocks('k', {reader: reader(Buffer.from('0123')), from: 4}))).toEqual([]);
+  });
+
   it('is capped at 10 MB a block however large a block is asked for, and 10 MB is the default', async () => {
     expect(RELAY_BLOCK_BYTES).toBe(10 * 1024 * 1024);
     const source = reader(Buffer.alloc(25 * 1024 * 1024));
