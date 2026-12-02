@@ -151,3 +151,4 @@ Início: 28/11/2026 23:25
 - 02/12 00:32 B4b, e-mails de resultado e nova tentativa feitos em etapa-4-canais (273/5444). Desvios: e-mails em inglês e sem novas tentativas; 3 de 5 preferências visíveis.
 - 02/12 01:47 merge canais+ideias, correção do composer (7a2a4a9), suíte 5852 verde; publicado no forge-2. Rollback: plunk-rollback-d8.
 - 02/12 02:17 ciclo: Sonnet escreve o plano da etapa 5 (publicação nas outras 6 redes).
+- 02/12 06:45 usuário aceitou as recomendações da etapa 5 (D5 endurecida). Lançados: agente 1 (base A1-A5, plunk) e agente 2 (Worker do Story, plunk-canais branch etapa-5-story).
