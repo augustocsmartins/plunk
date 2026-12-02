@@ -141,3 +141,5 @@ Início: 28/11/2026 23:25
 - 01/12 19:51 ciclo: Sonnet faz D8 (página Publicar e quadro de posts).
 - 01/12 20:30 usuário não via nada: menu Criar/Publicar/Novo post estava escondido sem chaves do Instagram (falha de paridade) e o forge-2 estava na versão 16:20. Menu liberado em DashboardLayout; publicar após o D8.
 - 01/12 20:46 publicado no forge-2 a partir de cópia limpa (~/.plunk-forge/build-tree, up-tree.sh) com HEAD 6272fb6 + menu liberado. Rollback: plunk-rollback-1620.
+- 01/12 20:51 D8 feito (263/5276, tsc 0, build web ok). Falta D9, D10, F, G. Publicar D8 no forge-2.
+- 01/12 20:53 D8 publicado no forge-2 (10046ce). Rollback: plunk-rollback-2046.
