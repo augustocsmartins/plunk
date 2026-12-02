@@ -8,7 +8,10 @@ import {
   setSettledNotifier,
   type SettledPost,
 } from '../../services/publishing/PublicationState.js';
+import {PINTEREST_CREDENTIALS} from '../../services/publishing/NetworkCredentials.js';
 import {publishJobId} from '../../services/publishing/PostPublishQueue.js';
+import {PublisherRegistry} from '../../services/publishing/PublisherRegistry.js';
+import {skeletonFactory} from '../../services/publishing/SkeletonFactory.js';
 import {
   ContentLimitError,
   InstagramPublishError,
@@ -239,9 +242,10 @@ describe('the channel and the media are checked before the network', () => {
   });
 
   it('fails a channel of another network without calling Instagram', async () => {
-    // A network whose publisher is still a skeleton (the ported ones have their own factory in the registry).
-    const {post} = await seed({account: {platform: 'TELEGRAM'}});
+    // A network whose publisher is still a skeleton: a dedicated fake row, so the test does not depend on which networks are ported.
+    const {post} = await seed({account: {platform: 'PINTEREST'}});
     const h = harness();
+    h.deps.registry = new PublisherRegistry([skeletonFactory('PINTEREST', 'Pinterest', PINTEREST_CREDENTIALS)] as never);
     await runPostPublish(post.id, h.deps);
     expect(h.publish).not.toHaveBeenCalled();
     expect(await context(post.id)).toMatchObject({category: 'refused'});

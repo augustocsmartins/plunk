@@ -19,7 +19,7 @@ describe('publisher registry', () => {
   it('has a row for each of the six stage 5 networks (the ported ones publish, the rest are still skeletons), and none for Instagram (the job builds that one)', () => {
     const registry = defaultPublisherRegistry();
     // Grows as each stage 5 network block lands.
-    const implemented = ['FACEBOOK', 'THREADS', 'TIKTOK'];
+    const implemented = ['FACEBOOK', 'THREADS', 'TIKTOK', 'TELEGRAM'];
     for (const network of PUBLISH_NETWORKS.filter(item => item !== 'INSTAGRAM')) {
       const factory = registry.get(network);
       expect(factory, network).not.toBeNull();

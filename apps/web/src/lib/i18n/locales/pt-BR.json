@@ -2613,6 +2613,7 @@
   "{count} media attached": "{count} mídia anexada",
   "A poll takes no media. Remove the media to add a poll.": "Uma enquete não aceita mídia. Remova a mídia para adicionar uma enquete.",
   "Disappears in 24 hours": "Desaparece em 24 horas",
+  "Telegram sends up to 10 files. The last {count} will not be sent.": "O Telegram envia até 10 arquivos. Os últimos {count} não serão enviados.",
   "Add media": "Adicionar mídia",
   "Add music": "Adicionar música",
   "Adjust": "Ajustes",
