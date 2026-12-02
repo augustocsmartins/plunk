@@ -10,6 +10,7 @@ import {resolveComposition} from './PostComposition.js';
 import {syncOwnedMedia} from './PostMedia.js';
 import {type PostTx, postTransaction} from './PostTransaction.js';
 import {syncReplyMedia} from './ThreadReplyMedia.js';
+import {PostEvents} from './PostEvents.js';
 import {dispatchPublish} from './PublishDispatch.js';
 import {enqueue, hasPostingSchedule, loadQueueChannel} from './ReflowQueue.js';
 
@@ -145,6 +146,9 @@ async function updateChannelPost(ctx: PostTx, post: PostWithLabels, data: Json, 
   await assertPostMediaPublic(tx, post.id, status);
   if (has(data, 'label_ids')) await syncLabels(ctx, post.id, (data.label_ids as string[]) ?? []);
   if (position !== null) await enqueue(tx, post.socialAccountId!, post.id, position, now);
+
+  if (status === 'scheduled' && previousStatus !== 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.scheduled', post));
+  if (status === 'draft' && previousStatus === 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.unscheduled', post));
 
   if (status === 'publishing') {
     await tx.post.update({where: {id: post.id}, data: {scheduledAt: now}});

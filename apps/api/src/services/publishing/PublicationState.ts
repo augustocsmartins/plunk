@@ -7,6 +7,7 @@ import {type Post, Prisma} from '@plunk/db';
 import signale from 'signale';
 
 import {prisma} from '../../database/prisma.js';
+import {PostEvents} from '../posts/PostEvents.js';
 import type {PostContext} from './PublishCheckpoint.js';
 
 export const CLOSED_PUBLISH_STATUSES = ['published', 'failed', 'rejected', 'deleted', 'pending_review'] as const;
@@ -99,6 +100,7 @@ export async function finalizePublication(postId: string): Promise<SettledPost |
   });
   if (outcome !== null) {
     // The post is settled for good once the transaction commits: a notifier that fails (e-mail down) never undoes it.
+    await PostEvents.emit(outcome.successful ? 'post.published' : 'post.failed', outcome);
     try {
       await settledNotifier(outcome);
     } catch (error) {

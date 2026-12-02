@@ -57,6 +57,7 @@ import {EditStepDialog} from '../../components/workflow-steps';
 import {ReactFlowProvider} from '@xyflow/react';
 import {InstagramWorkflowSchemas, WorkflowSchemas} from '@plunk/shared';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
+import {InstagramWorkflowStats} from '../../components/analytics/automation/InstagramWorkflowStats';
 import {InstagramExecutionDetails} from '../../components/InstagramExecutionDetails';
 import {InstagramTriggerFields, instagramTriggerConfig, instagramTriggerValues} from '../../components/InstagramWorkflowForm';
 import dayjs from 'dayjs';
@@ -93,7 +94,7 @@ export default function WorkflowEditorPage() {
   const [historyStatus, setHistoryStatus] = useState('');
   const [historyVersion, setHistoryVersion] = useState('');
   const {id} = router.query;
-  const [activeTab, setActiveTab] = useState<'builder' | 'executions'>('builder');
+  const [activeTab, setActiveTab] = useState<'builder' | 'executions' | 'results'>('builder');
 
   type WorkflowDialog =
     | {type: 'none'}
@@ -596,6 +597,18 @@ export default function WorkflowEditorPage() {
             >
               {tx('Executions')}
             </button>
+            {isInstagram && (
+              <button
+                onClick={() => setActiveTab('results')}
+                className={`py-2 px-1 border-b-2 font-medium text-sm rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                  activeTab === 'results'
+                    ? 'border-neutral-900 text-neutral-900'
+                    : 'border-transparent text-neutral-500 hover:text-neutral-700 hover:border-neutral-300'
+                }`}
+              >
+                {tx('Results')}
+              </button>
+            )}
           </nav>
         </div>
 
@@ -742,6 +755,8 @@ export default function WorkflowEditorPage() {
               )}
             </CardContent>
           </Card>
+        ) : activeTab === 'results' && isInstagram && activeWorkspace ? (
+          <InstagramWorkflowStats workspaceId={activeWorkspace.id} workflowId={workflow.id} />
         ) : null}
       </div>
 

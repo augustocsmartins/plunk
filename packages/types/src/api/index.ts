@@ -19,3 +19,4 @@ export * from './workflow.js';
 export * from './whatsapp.js';
 export * from './post.js';
 export * from './publish.js';
+export * from './automationStats.js';

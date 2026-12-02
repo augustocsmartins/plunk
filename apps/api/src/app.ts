@@ -81,6 +81,7 @@ import {
   segmentCountQueue,
   snoozeSweepQueue,
 } from './services/QueueService.js';
+import {registerStage6Schedules} from './services/Stage6Queues.js';
 import * as S3Service from './services/S3Service.js';
 import {verifyConfigurationSets} from './services/SESService.js';
 import {registerPostPublishing} from './services/publishing/PostPublishQueue.js';
@@ -541,6 +542,9 @@ void prisma.$connect().then(async () => {
 
   // Not awaited: a slow SES response must not hold up scheduling the background jobs below
   void verifyConfigurationSets();
+
+  // Stage 6 repeatables: analytics, RSS, repurpose and webhook retention (fixed job ids)
+  await registerStage6Schedules();
 
   // Set up repeatable job for domain verification (BullMQ)
   // Run every 5 minutes to check domain verification status with AWS SES

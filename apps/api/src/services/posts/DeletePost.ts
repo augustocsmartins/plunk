@@ -3,6 +3,7 @@ import {blocksDeletion} from '@plunk/shared';
 import {prisma} from '../../database/prisma.js';
 import {NotFound, ValidationError} from '../../exceptions/index.js';
 import {withMediaDeletion} from '../media/DeleteMedia.js';
+import {PostEvents} from './PostEvents.js';
 import {fieldError, messageFor} from './PostErrors.js';
 import {lockChannels, withChannelLocks} from './QueueLock.js';
 
@@ -13,18 +14,22 @@ import {lockChannels, withChannelLocks} from './QueueLock.js';
  * A queued post's slot is simply left free: nothing reflows.
  */
 export async function deletePost(workspaceId: string, postId: string, options: {respectStatus?: boolean} = {}): Promise<boolean> {
-  return withMediaDeletion(async deleter => {
+  const gone: {post?: {id: string; workspaceId: string; socialAccountId: string | null}} = {};
+  const deleted = await withMediaDeletion(async deleter => {
     const tx = deleter.tx;
     await tx.$queryRaw`SELECT "id" FROM "posts" WHERE "id" = ${postId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
-    const locked = await tx.post.findFirst({where: {id: postId, workspaceId}, select: {id: true, status: true, publishStatus: true}});
+    const locked = await tx.post.findFirst({where: {id: postId, workspaceId}, select: {id: true, status: true, publishStatus: true, socialAccountId: true}});
     if (!locked) return false;
     if (options.respectStatus && blocksDeletion(locked)) {
       throw new ValidationError([fieldError('post', 'posts.flash.cannot_delete_published')], messageFor('posts.flash.cannot_delete_published'));
     }
     await deleter.forPosts([postId]);
     await tx.post.delete({where: {id: postId}});
+    gone.post = {id: postId, workspaceId, socialAccountId: locked.socialAccountId};
     return true;
   });
+  if (deleted && gone.post) await PostEvents.emit('post.deleted', gone.post);
+  return deleted;
 }
 
 export async function deletePostOrFail(workspaceId: string, postId: string, options: {respectStatus?: boolean} = {}): Promise<void> {

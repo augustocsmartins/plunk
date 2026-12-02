@@ -32,6 +32,7 @@ const PUBLIC_ROUTES = [
   '/unsubscribe',
   '/subscribe',
   '/manage',
+  '/reports',
 ];
 
 // Routes that don't require a workspace. /account has to be here: deleting your account is

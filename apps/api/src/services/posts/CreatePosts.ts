@@ -11,6 +11,7 @@ import {type PostTx, postTransaction} from './PostTransaction.js';
 import {resolveComposition, type ResolvedComposition, type ResolvedPostDestination} from './PostComposition.js';
 import {syncOwnedMedia} from './PostMedia.js';
 import {syncReplyMedia} from './ThreadReplyMedia.js';
+import {PostEvents} from './PostEvents.js';
 import {dispatchPublish} from './PublishDispatch.js';
 import {enqueue, isFreeSlot, loadQueueChannel, type QueuePositionValue} from './ReflowQueue.js';
 
@@ -106,6 +107,10 @@ export async function createPosts(
         });
         posts.push(post);
         if (post.status === 'publishing') ctx.afterCommit(() => dispatchPublish(post));
+        ctx.afterCommit(async () => {
+          await PostEvents.emit('post.created', post);
+          if (post.status === 'scheduled') await PostEvents.emit('post.scheduled', post);
+        });
       }
       return posts;
     },

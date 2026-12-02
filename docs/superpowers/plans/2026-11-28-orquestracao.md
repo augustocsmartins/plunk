@@ -160,3 +160,5 @@ Início: 28/11/2026 23:25
 - 02/12 14:37 etapa 5: as 6 redes juntas (b39b1dc), 355/6989, tsc 0, build ok. Publicando.
 - 02/12 14:42 etapa 5 publicada no forge-2. Rollback: plunk-rollback-etapa4.
 - 02/12 16:47 CI verde (14da5a7); PR #3 mergeado.
+- 02/12 19:18 PR #4 mergeado pelo usuário. D9: nada a migrar. Branch etapa-6 criada da next. Lançado bloco A da etapa 6.
+- 02/12 19:23 D10 revisada pelo usuário: manter 'Análises' e acrescentar aba 'Redes sociais'. Agente avisado.
