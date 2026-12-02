@@ -39,15 +39,20 @@ export const resetLinkCards = (): void => sharedCards.clear();
  */
 export function useLinkCard(content: string, media: MediaItem[], fetchCard: FetchLinkCard | undefined, selectUrl: (text: string) => string | null = firstHttpUrl): {card: LinkCard | null; loading: boolean} {
   const [card, setCard] = useState<LinkCard | null>(null);
-  const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const url = media.length === 0 && fetchCard ? selectUrl(content) : null;
+  const [loading, setLoading] = useState(url !== null);
+  // The card disappears the moment the link changes (adjusted while rendering, not in an effect).
+  const [cardUrl, setCardUrl] = useState(url);
+  if (cardUrl !== url) {
+    setCardUrl(url);
+    setCard(null);
+    setLoading(url !== null);
+  }
 
   useEffect(() => {
     request.current += 1;
     const id = request.current;
-    setCard(null);
-    setLoading(url !== null);
     if (url === null || !fetchCard) return;
     const timer = setTimeout(() => {
       void sharedCard(url, fetchCard, Date.now()).then(data => {

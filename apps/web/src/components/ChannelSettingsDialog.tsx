@@ -33,6 +33,10 @@ const EMPTY_WEEK: PostingDay[] = Array.from({length: 7}, (_, day) => ({day, enab
  * One channel's time zone, weekly posting goal and posting schedule. Every change saves at once: the changes of a burst
  * go out one after the other, each carrying the whole schedule as it stood, so two quick removals both persist.
  */
+const initialState = (settings: {channel: SocialChannelDto}): State => ({
+  timezone: settings.channel.timezone, postingGoal: settings.channel.postingGoal ?? 3, postingSchedule: settings.channel.postingSchedule,
+});
+
 export function ChannelSettingsDialog({workspaceId, account, onClose, onSaved}: {
   workspaceId: string; account: SocialChannelDto; onClose: () => void; onSaved: () => void;
 }) {
@@ -49,14 +53,13 @@ export function ChannelSettingsDialog({workspaceId, account, onClose, onSaved}: 
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const zones = timeZones();
 
+  // The form opens on the channel's settings once they load (state adjusted while rendering; the refs follow in the effect).
+  if (settings && state === null) setState(initialState(settings));
   useEffect(() => {
     if (!settings || latest.current) return;
-    const initial: State = {
-      timezone: settings.channel.timezone, postingGoal: settings.channel.postingGoal ?? 3, postingSchedule: settings.channel.postingSchedule,
-    };
+    const initial = initialState(settings);
     latest.current = initial;
     saved.current = initial;
-    setState(initial);
   }, [settings]);
 
   function apply(next: State) {
@@ -99,6 +102,7 @@ export function ChannelSettingsDialog({workspaceId, account, onClose, onSaved}: 
   }
 
   const week = () => latest.current?.postingSchedule ?? EMPTY_WEEK;
+  const shownWeek = state?.postingSchedule ?? EMPTY_WEEK;
   const change = (schedule: PostingDay[]) => persist({...latest.current!, postingSchedule: schedule});
   const slots = slotsOf(state?.postingSchedule ?? null);
   const goalMet = state ? slots >= state.postingGoal : false;
@@ -200,11 +204,11 @@ export function ChannelSettingsDialog({workspaceId, account, onClose, onSaved}: 
                   <Button variant="outline" size="sm" disabled={slots === 0} onClick={() => setPending({kind: 'clear'})}><Trash2 className="size-4" />{t('Clear all')}</Button>
                 </div>
                 {goalMet && <p className="text-xs text-neutral-500">{t('You have more posting slots than your goal. You can adjust your goal in channel settings.')}</p>}
-                {week().every(entry => entry.times.length === 0) && (
+                {shownWeek.every(entry => entry.times.length === 0) && (
                   <p className="rounded-md border border-dashed border-neutral-200 p-4 text-sm text-neutral-500">{t('No posting slots yet. Generate them from your goal or add times below.')}</p>
                 )}
                 <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200" data-testid="schedule-grid">
-                  {orderedDays(week(), locale).map(entry => {
+                  {orderedDays(shownWeek, locale).map(entry => {
                     const name = dayName(entry.day, locale);
                     const full = entry.times.length >= MAX_TIMES_PER_DAY;
                     return (

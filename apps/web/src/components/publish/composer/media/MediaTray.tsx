@@ -1,5 +1,5 @@
 import {AlertTriangle, FileText, GripVertical, ImagePlus, Loader2, Palette, Pencil, Play, Tag, Text, X} from 'lucide-react';
-import {type DragEvent, useEffect, useRef, useState} from 'react';
+import {type DragEvent, useRef, useState} from 'react';
 
 import {type EditorRules, type EditorTab, editorTabsFor} from '../../../../lib/composer/mediaEditor';
 import type {MediaItem} from '../../../../lib/composer/types';
@@ -149,11 +149,11 @@ export function MediaTray({
 
   // A new tile is announced by name.
   const [announced, setAnnounced] = useState('');
-  const previous = useRef(items.length);
-  useEffect(() => {
-    if (items.length > previous.current) setAnnounced(nameOf(items[items.length - 1]!));
-    previous.current = items.length;
-  }, [items]);
+  const [previousCount, setPreviousCount] = useState(items.length);
+  if (items.length !== previousCount) {
+    setPreviousCount(items.length);
+    if (items.length > previousCount) setAnnounced(nameOf(items[items.length - 1]!));
+  }
 
   const seen = new Map<string, number>();
   const keys = items.map(item => {

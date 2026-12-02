@@ -1,5 +1,5 @@
 import type {SocialNetwork} from '@plunk/shared';
-import type {ComponentType} from 'react';
+import {type ComponentType, createElement} from 'react';
 
 import type {ComposerIssue} from '../../../../lib/composer/validation';
 import type {ComposerAccount, MediaItem} from '../../../../lib/composer/types';
@@ -38,6 +38,12 @@ const registry = new Map<SocialNetwork, ComponentType<NetworkSettingsProps>>();
 
 export function registerNetworkSettings(network: SocialNetwork, component: ComponentType<NetworkSettingsProps>): void {
   registry.set(network, component);
+}
+
+/** The registered panel of the account's network, rendered where it is asked for (a module-level component, so none is created while rendering). */
+export function NetworkSettingsPanel(props: NetworkSettingsProps) {
+  const Panel = registry.get(props.account.platform);
+  return Panel ? createElement(Panel, props) : null;
 }
 
 export const networkSettingsFor = (network: SocialNetwork): ComponentType<NetworkSettingsProps> | null => registry.get(network) ?? null;

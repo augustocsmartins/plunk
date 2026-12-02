@@ -42,11 +42,14 @@ export function CardMedia({context, fetchLinkCard}: {context: ComposerSlotContex
   const prefix = group ? `composer-${group.anchor.id}` : 'composer-base';
   const items = group ? (destination?.media ?? []) : state.media;
   const contentTypes = context.contentTypes;
-  const rules = useMemo(() => rulesFor(contentTypes), [contentTypes.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contentTypesKey = contentTypes.join(',');
+  const rules = useMemo(() => rulesFor(contentTypesKey ? contentTypesKey.split(',') : []), [contentTypesKey]);
   const limits = mediaUploadLimitsFor(config);
 
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  });
   const uploader = useMediaUpload({
     workspaceId: workspaceId ?? '',
     limits: () => limits,

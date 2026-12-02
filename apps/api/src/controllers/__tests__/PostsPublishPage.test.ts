@@ -2,6 +2,7 @@ import {emptySchedule, scheduleWithTime} from '@plunk/shared';
 import request from 'supertest';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {redis} from '../../database/redis.js';
 import {jwt} from '../../middleware/auth.js';
 import {account, buildApp, freeze, label, prisma, rawPost, setup, unfreeze} from '../../services/posts/__tests__/support';
 
@@ -315,13 +316,27 @@ describe('GET publish/list', () => {
       }
       batch++;
     };
+    // Prisma delivers 'query' log events asynchronously, so the last ones of a request can land after the response;
+    // wait until the counter stops moving, otherwise the count varies with machine speed (15 vs 16 on CI).
+    const settled = async () => {
+      for (let stable = 0, last = -1; stable < 5; await new Promise(resolve => setTimeout(resolve, 10))) {
+        stable = queryCounter.n === last ? stable + 1 : 0;
+        last = queryCounter.n;
+      }
+    };
+    // The workspace membership lookup is cached in Redis (60s TTL): the first request pays one SELECT and later ones
+    // none, and anything that evicts or expires the key between the two measurements adds or drops that query. Drop
+    // the cache before every measurement so each one starts equally cold and the counts depend only on the post count.
     const queries = async () => {
+      const keys = await redis.keys('membership:*');
+      if (keys.length > 0) await redis.del(...keys);
+      await settled();
       const before = queryCounter.n;
       expect((await list(workspace.id, user.id, {tab})).status).toBe(200);
+      await settled();
       return queryCounter.n - before;
     };
     await seed(1);
-    await queries();
     const small = await queries();
     await seed(4);
     expect(await queries()).toBe(small);

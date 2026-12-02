@@ -1,6 +1,6 @@
 import {Dialog, DialogContent, DialogDescription, DialogTitle} from '@plunk/ui';
 import {ChevronLeft, ChevronRight, Play, X, ZoomIn, ZoomOut} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 
 import type {MediaItem} from '../../../../lib/composer/types';
 import {useTranslation} from '../../../../lib/i18n';
@@ -24,12 +24,15 @@ export function MediaLightbox({items, startIndex = 0, open, onOpenChange}: {item
   };
   const [index, setIndex] = useState(() => visualIndexOf(startIndex));
   const [zoom, setZoom] = useState(MIN_ZOOM);
-  useEffect(() => {
+  // Opening (or asking for another start) goes back to the first look: state adjusted while rendering, not in an effect.
+  const [shown, setShown] = useState({open, startIndex});
+  if (shown.open !== open || shown.startIndex !== startIndex) {
+    setShown({open, startIndex});
     if (open) {
       setIndex(visualIndexOf(startIndex));
       setZoom(MIN_ZOOM);
     }
-  }, [open, startIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const current = visuals[index] ?? null;
   const many = visuals.length > 1;
   const go = (next: number) => {

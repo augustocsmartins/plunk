@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useState, useSyncExternalStore} from 'react';
 
 /**
  * The Publish view (list, calendar or board) the user last opened, kept in the browser, so the Publish links of the menu and of
@@ -42,12 +42,25 @@ export function publishHref(view: PublishView, options: {phone?: boolean; channe
 
 const isPhone = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
 
+const listeners = new Set<() => void>();
+function subscribeToPublishView(listener: () => void): () => void {
+  listeners.add(listener);
+  window.addEventListener('storage', listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', listener);
+  };
+}
+
 export function usePublishView() {
-  const [publishView, setView] = useState<PublishView>('list');
-  useEffect(() => setView(readPublishView()), []);
+  // The remembered view lives in the browser: the server renders the list, the client reads storage once hydrated.
+  const stored = useSyncExternalStore(subscribeToPublishView, readPublishView, () => 'list' as PublishView);
+  const [chosen, setChosen] = useState<PublishView | null>(null);
+  const publishView = chosen ?? stored;
   const rememberPublishView = useCallback((view: PublishView) => {
     writePublishView(view);
-    setView(view);
+    setChosen(view);
+    listeners.forEach(listener => listener());
   }, []);
   return {
     publishView,

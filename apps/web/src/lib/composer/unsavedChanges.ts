@@ -21,7 +21,9 @@ export function useUnsavedChanges(router: GuardRouter, isDirty: () => boolean, c
   const discarded = useRef(false);
   const restoring = useRef(false);
   const dirty = useRef(isDirty);
-  dirty.current = isDirty;
+  useEffect(() => {
+    dirty.current = isDirty;
+  });
   const holds = useCallback(() => !discarded.current && dirty.current(), []);
 
   const guard = useCallback(
