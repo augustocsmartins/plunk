@@ -149,3 +149,5 @@ Início: 28/11/2026 23:25
 - 01/12 23:36 D9/D10 feitos em etapa-4-ideias (270/5482, tsc 0, build web ok, migrate 0).
 - 02/12 23:47 paridade dos canais feita em etapa-4-canais (5307/5308, perf passa sozinho; tsc 0; build ok). Desvios: sem contagem de agendados por canal, sem busca só de canais, paginação no cliente. Juntar com etapa-4-ideias quando o bloco F terminar.
 - 02/12 00:32 B4b, e-mails de resultado e nova tentativa feitos em etapa-4-canais (273/5444). Desvios: e-mails em inglês e sem novas tentativas; 3 de 5 preferências visíveis.
+- 02/12 01:47 merge canais+ideias, correção do composer (7a2a4a9), suíte 5852 verde; publicado no forge-2. Rollback: plunk-rollback-d8.
+- 02/12 02:17 ciclo: Sonnet escreve o plano da etapa 5 (publicação nas outras 6 redes).
