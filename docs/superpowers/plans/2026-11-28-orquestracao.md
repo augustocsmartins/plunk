@@ -157,3 +157,5 @@ Início: 28/11/2026 23:25
 - 02/12 11:12 Facebook+Threads juntos (6388+teste corrigido). Trava de suíte: /private/tmp/claude-501/suite.sh. Lançados: TikTok (plunk) e YouTube (plunk-canais, etapa-5-youtube).
 - 02/12 12:56 YouTube feito em etapa-5-youtube (336/6602, tsc 0, build ok). Juntar quando o TikTok terminar.
 - 02/12 13:25 TikTok commitado (341/6642). Suíte do Pinterest pega a trava agora.
+- 02/12 14:37 etapa 5: as 6 redes juntas (b39b1dc), 355/6989, tsc 0, build ok. Publicando.
+- 02/12 14:42 etapa 5 publicada no forge-2. Rollback: plunk-rollback-etapa4.
