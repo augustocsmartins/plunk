@@ -18,7 +18,7 @@ interface ApiResponse {
   error?: {
     message?: string;
     code?: string;
-    details?: {reason?: string};
+    details?: {reason?: string; errors?: Array<{field: string; message: string; code?: string}>};
     [key: string]: unknown;
   };
 
@@ -71,7 +71,7 @@ export class network {
 
       // Extract error message from standardized error response or fall back to direct message property
       const errorMessage = res.error?.message ?? res.message ?? 'Something went wrong!';
-      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason});
+      throw Object.assign(new Error(t(errorMessage)), {status: response.status, reason: res.error?.details?.reason, errors: res.error?.details?.errors});
     }
 
     return res as T;

@@ -32,7 +32,7 @@ interface UploadTicket {
   headers: Record<string, string>;
 }
 
-interface CompletedUpload {
+export interface CompletedUpload {
   id: string;
   uploadToken: string;
   url: string;
@@ -98,7 +98,7 @@ export function putObject(url: string, headers: Record<string, string>, file: Fi
   });
 }
 
-const toMedia = (completed: CompletedUpload): UploadedMedia => ({
+export const toMedia = (completed: CompletedUpload): UploadedMedia => ({
   id: completed.id,
   path: completed.path,
   url: completed.url,

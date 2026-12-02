@@ -14,6 +14,7 @@ import {
 import {redis} from '../database/redis.js';
 import {RateLimitError} from '../exceptions/index.js';
 import {Keys} from '../services/keys.js';
+import {mediaSourceSettings} from '../services/media/sources/MediaSources.js';
 
 /**
  * A named request budget. Each bucket is tracked separately per workspace, so a
@@ -212,3 +213,22 @@ const aiBucket = (name: string) => rateLimit({name, refillPerSecond: AI_PER_MINU
 export const aiAssistRateLimit = aiBucket('ai:assist');
 export const aiAltTextRateLimit = aiBucket('ai:alt-text');
 export const aiIdeasRateLimit = aiBucket('ai:ideas');
+
+/**
+ * The media sources are throttled per user, like TryPost's `giphy`, `unsplash`, `media-imports` and `google-photos-polling`
+ * limiters (`user:<id>`): a user keeps their budget across workspaces and a teammate keeps theirs. Starting an import,
+ * an Unsplash pick, the Google and Canva sign-ins and the Canva design routes share the `media:imports` budget.
+ */
+const perUser = (_req: Request, res: Response): string | undefined => {
+  const userId = (res.locals.auth as {userId?: string} | undefined)?.userId;
+  return userId ? `user:${userId}` : undefined;
+};
+const perMinuteBucket = (name: string, perMinute: number) => rateLimit({name, refillPerSecond: perMinute / 60, burst: perMinute, workspaceOf: perUser});
+const sourceLimits = mediaSourceSettings();
+
+export const giphyRateLimit = perMinuteBucket('media:giphy', sourceLimits.giphy.perMinute);
+export const unsplashRateLimit = perMinuteBucket('media:unsplash', sourceLimits.unsplash.perMinute);
+export const mediaImportRateLimit = perMinuteBucket('media:imports', sourceLimits.importsPerMinute);
+export const googlePhotosPollRateLimit = perMinuteBucket('media:google-photos-polling', sourceLimits.googlePhotos.pollsPerMinute);
+/** `throttle:60,1` of TryPost's return-claim routes. */
+export const mediaReturnRateLimit = perMinuteBucket('media:returns', 60);

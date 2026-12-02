@@ -143,3 +143,20 @@ Início: 28/11/2026 23:25
 - 01/12 20:46 publicado no forge-2 a partir de cópia limpa (~/.plunk-forge/build-tree, up-tree.sh) com HEAD 6272fb6 + menu liberado. Rollback: plunk-rollback-1620.
 - 01/12 20:51 D8 feito (263/5276, tsc 0, build web ok). Falta D9, D10, F, G. Publicar D8 no forge-2.
 - 01/12 20:53 D8 publicado no forge-2 (10046ce). Rollback: plunk-rollback-2046.
+- 01/12 21:24 PR #3 aberto (etapa-1). Trabalho segue na branch etapa-4-ideias. Ciclo: Sonnet faz D9 e D10.
+- 01/12 23:07 usuário: fazer paginação + janela de conexão em 2 colunas, permissões de métricas do Facebook, palavra 'desconectar' (TryPost lang/pt-BR/channels.php:171) e barra lateral de canais com arrastar (AppSidebar.vue). Fila: depois do D9/D10.
+- 01/12 23:11 paralelismo: cópia /Users/augustoc/Desenvolvimento/versaware/plunk-canais (branch etapa-4-canais), testes via /private/tmp/claude-501/run2.sh (banco plunk_etapa1b, volume etapa1b_nm_root, Redis deslocado 8; test/setup.ts aceita TEST_REDIS_DB_OFFSET). Lançado agente de paridade dos canais.
+- 01/12 23:36 D9/D10 feitos em etapa-4-ideias (270/5482, tsc 0, build web ok, migrate 0).
+- 02/12 23:47 paridade dos canais feita em etapa-4-canais (5307/5308, perf passa sozinho; tsc 0; build ok). Desvios: sem contagem de agendados por canal, sem busca só de canais, paginação no cliente. Juntar com etapa-4-ideias quando o bloco F terminar.
+- 02/12 00:32 B4b, e-mails de resultado e nova tentativa feitos em etapa-4-canais (273/5444). Desvios: e-mails em inglês e sem novas tentativas; 3 de 5 preferências visíveis.
+- 02/12 01:47 merge canais+ideias, correção do composer (7a2a4a9), suíte 5852 verde; publicado no forge-2. Rollback: plunk-rollback-d8.
+- 02/12 02:17 ciclo: Sonnet escreve o plano da etapa 5 (publicação nas outras 6 redes).
+- 02/12 06:45 usuário aceitou as recomendações da etapa 5 (D5 endurecida). Lançados: agente 1 (base A1-A5, plunk) e agente 2 (Worker do Story, plunk-canais branch etapa-5-story).
+- 02/12 09:20 base da etapa 5 + Worker do Story juntos (6017/6018; perf passa sozinho; tsc 0; build web ok). Lançados: Facebook (plunk) e Threads (plunk-canais, etapa-5-threads).
+- 02/12 09:47 etapa1-pg caiu por memória (duas suítes completas ao mesmo tempo; Docker 7,7 GB) e ficou em recuperação. clever_wing (suíte do Threads) segue rodando; encerramento negado ao subagente, aguardando autorização do usuário. Lição: nunca duas suítes completas em paralelo; paralelismo só em código, suíte uma por vez.
+- 02/12 11:12 Facebook+Threads juntos (6388+teste corrigido). Trava de suíte: /private/tmp/claude-501/suite.sh. Lançados: TikTok (plunk) e YouTube (plunk-canais, etapa-5-youtube).
+- 02/12 12:56 YouTube feito em etapa-5-youtube (336/6602, tsc 0, build ok). Juntar quando o TikTok terminar.
+- 02/12 13:25 TikTok commitado (341/6642). Suíte do Pinterest pega a trava agora.
+- 02/12 14:37 etapa 5: as 6 redes juntas (b39b1dc), 355/6989, tsc 0, build ok. Publicando.
+- 02/12 14:42 etapa 5 publicada no forge-2. Rollback: plunk-rollback-etapa4.
+- 02/12 16:47 CI verde (14da5a7); PR #3 mergeado.

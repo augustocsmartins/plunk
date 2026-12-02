@@ -41,8 +41,12 @@ export function post(id: string, overrides: Partial<PostCardDto> = {}): PostCard
     groupPostsCount: 1,
     canDelete: true,
     retryAt: null,
+    canRetry: false,
+    retryAsksCommentCheck: false,
     failure: null,
     instagramCommentSkipped: false,
+    facebookCoverWarning: false,
+    youtubeThumbnailWarning: null,
     calendarAt: scheduledAt,
     ...overrides,
   } as PostCardDto;

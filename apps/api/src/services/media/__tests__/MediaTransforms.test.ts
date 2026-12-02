@@ -1,3 +1,5 @@
+import {createHmac} from 'node:crypto';
+
 import {describe, expect, it, vi} from 'vitest';
 
 import {COVER_MAX_BYTES, isHeicFile, loadMediaTransformConfig, MediaTransforms, WorkerStoryComposer} from '../MediaTransforms.js';
@@ -14,9 +16,10 @@ describe('media transformation config', () => {
     expect(loadMediaTransformConfig({MEDIA_TRANSFORM_BASE_URL: 'https://media.example.com/', MEDIA_STORY_COMPOSER_URL: 'https://w.example.workers.dev/c'})).toEqual({
       transformBaseUrl: 'https://media.example.com',
       storyComposerUrl: 'https://w.example.workers.dev/c',
+      storyComposerSecret: null,
     });
-    expect(loadMediaTransformConfig({})).toEqual({transformBaseUrl: null, storyComposerUrl: null});
-    expect(loadMediaTransformConfig({MEDIA_TRANSFORM_BASE_URL: 'ftp://x', MEDIA_STORY_COMPOSER_URL: 'https://user:pw@x.com'})).toEqual({transformBaseUrl: null, storyComposerUrl: null});
+    expect(loadMediaTransformConfig({})).toEqual({transformBaseUrl: null, storyComposerUrl: null, storyComposerSecret: null});
+    expect(loadMediaTransformConfig({MEDIA_TRANSFORM_BASE_URL: 'ftp://x', MEDIA_STORY_COMPOSER_URL: 'https://user:pw@x.com'})).toEqual({transformBaseUrl: null, storyComposerUrl: null, storyComposerSecret: null});
   });
 });
 
@@ -53,6 +56,24 @@ describe('Story image', () => {
   it('builds the Worker URL without a Worker project: that URL is the interface', () => {
     expect(new WorkerStoryComposer(null).compose('https://x/y.png', canvas)).toBeNull();
     expect(new WorkerStoryComposer('https://w.dev/c').compose('https://x/y.png', canvas)).toBe('https://w.dev/c?src=https%3A%2F%2Fx%2Fy.png&width=1080&height=1920');
+  });
+
+  it('signs the Worker URL with the HMAC-SHA256 of src, width and height when a secret is set', () => {
+    const src = 'https://x/y.png';
+    const url = new URL(new WorkerStoryComposer('https://w.dev/c', 's3cret').compose(src, canvas)!);
+    const expected = createHmac('sha256', 's3cret').update(`${src}\n1080\n1920`).digest('hex');
+    expect(url.searchParams.get('sig')).toBe(expected);
+    expect(url.searchParams.get('src')).toBe(src);
+    expect(new WorkerStoryComposer('https://w.dev/c', 's3cret').compose(src, canvas)).toBe(url.href);
+    expect(new URL(new WorkerStoryComposer('https://w.dev/c', 'other').compose(src, canvas)!).searchParams.get('sig')).not.toBe(expected);
+    expect(new WorkerStoryComposer(null, 's3cret').compose(src, canvas)).toBeNull();
+  });
+
+  it('reads the secret from the environment and passes it to the default composer', () => {
+    expect(loadMediaTransformConfig({MEDIA_STORY_COMPOSER_SECRET: ' abc '} as NodeJS.ProcessEnv).storyComposerSecret).toBe('abc');
+    expect(loadMediaTransformConfig({} as NodeJS.ProcessEnv).storyComposerSecret).toBeNull();
+    const signedTransforms = new MediaTransforms({transformBaseUrl: BASE, storyComposerUrl: 'https://w.dev/c', storyComposerSecret: 'k'});
+    expect(new URL(signedTransforms.storyImage({path: 'a/s.png'}, canvas).url).searchParams.get('sig')).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 

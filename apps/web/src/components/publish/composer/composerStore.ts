@@ -13,6 +13,8 @@ export interface PostComposerRequest {
   queueSlot: string | null;
   /** A saved post to edit (the card's Edit, `?edit=<id>`, a copy just made): the composer opens on it and saves with `PUT`. */
   edit: PostDto | null;
+  /** The idea the post is made from: once the post is saved the idea links to it (decision D10). */
+  ideaId: string | null;
 }
 
 let nextId = 0;
@@ -27,7 +29,7 @@ const subscribe = (listener: () => void) => {
 
 export function openPostComposer(options: Partial<Omit<PostComposerRequest, 'id'>> = {}): void {
   if (typeof window === 'undefined') return;
-  request = {id: ++nextId, date: options.date ?? null, assistant: options.assistant ?? false, socialAccountIds: options.socialAccountIds ?? [], draft: options.draft ?? null, queueSlot: options.queueSlot ?? null, edit: options.edit ?? null};
+  request = {id: ++nextId, date: options.date ?? null, assistant: options.assistant ?? false, socialAccountIds: options.socialAccountIds ?? [], draft: options.draft ?? null, queueSlot: options.queueSlot ?? null, edit: options.edit ?? null, ideaId: options.ideaId ?? null};
   emit();
 }
 

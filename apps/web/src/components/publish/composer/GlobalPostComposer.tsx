@@ -1,6 +1,6 @@
 import type {ComposerDataDto, PostDto, SignatureDto, SocialChannelDto} from '@plunk/types';
 import {useRouter} from 'next/router';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR, {useSWRConfig} from 'swr';
 
@@ -12,6 +12,7 @@ import {useUser} from '../../../lib/hooks/useUser';
 import type {LinkCard} from '../../../lib/composer/linkCard';
 import type {ComposerAccount, ComposerInitialDraft, ComposerInitialPost, PostComposition} from '../../../lib/composer/types';
 import {useTranslation} from '../../../lib/i18n';
+import {linkIdea} from '../../../lib/ideas/ideasApi';
 import {network} from '../../../lib/network';
 import {detailsHref, landingAfterSave, type Query, readEditId, safeReturnPath} from '../../../lib/publish/returnTo';
 import {isPublishKey} from '../board/PublishActionsProvider';
@@ -40,6 +41,7 @@ export function composerAccounts(channels: SocialChannelDto[], bundle: ComposerD
         timezone: data.timezone,
         posting_schedule: data.postingSchedule,
         live: data.live,
+        waits_for_live_data: data.waitsForLiveData ?? false,
         meta_login: channel.platform === 'INSTAGRAM' ? (channel.metaLogin === 'UNIFIED' ? 'FACEBOOK' : 'INSTAGRAM') : null,
         max_content_length: data.platformConfig.maxContentLength,
         max_hashtags: data.platformConfig.maxHashtags,
@@ -140,6 +142,10 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
   const edit = request?.edit ?? null;
   const start = useMemo(() => (edit ? editStart(edit, accounts) : null), [edit, accounts]);
   const ready = Boolean(bundle) && !isValidating;
+  // The dialog waits for fresh data only when it opens. A later revalidation (a second request, a reconnect) must not tear down a composer the user is typing in.
+  const freshFor = useRef<number | null>(null);
+  if (!open) freshFor.current = null;
+  else if (ready) freshFor.current = request.id;
   useEffect(() => {
     if (!start?.gone || !ready) return;
     closePostComposer();
@@ -148,7 +154,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
 
   // The dialog starts from the channels it is given (the ones asked for are selected when it opens), so it waits for the fresh data of the workspace.
   if (!open || !workspaceId) return null;
-  if (!loadError && (!bundle || isValidating)) return null;
+  if (!loadError && (!bundle || freshFor.current !== request.id)) return null;
   if (start?.gone) return null;
 
   const stepBack = (status: PostComposition['status']) => {
@@ -187,6 +193,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
         if (edit && start?.initialDraft) await network.fetch('DELETE', `${base}/posts/${edit.id}`).catch(() => undefined);
       }
       onSaved();
+      if (request?.ideaId && !edit && saved[0]) void linkIdea(workspaceId, request.ideaId, {post_id: saved[0].id}).catch(() => undefined);
       if (composition.queue) announceQueued({count: composition.destinations.length, editing: Boolean(edit), first: saved[0] ?? null, t, notify: toast.success, onView: first => void router.push(detailsHref({id: first.id, status: first.status, socialAccountId: first.socialAccountId}, {pathname: router.pathname, query: router.query as Query}))});
       void mutate(isPublishKey(workspaceId));
       if (createAnother) setGeneration(value => value + 1);

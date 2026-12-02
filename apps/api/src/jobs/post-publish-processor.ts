@@ -8,8 +8,8 @@ import type {RedisOptions} from 'ioredis';
 import {randomUUID} from 'node:crypto';
 import signale from 'signale';
 
-import {mediaViolation, type MediaItemInput, isContentType, threadRepliesOf, type PostMeta} from '@plunk/shared';
-import type {Post, SocialAccount} from '@plunk/db';
+import {mediaViolation, type MediaItemInput, isContentType, threadRepliesOf, type PostMeta, type SocialNetwork} from '@plunk/shared';
+import type {SocialAccount} from '@plunk/db';
 
 import {REDIS_URL} from '../app/constants.js';
 import {type InstagramConfig, loadInstagramConfig} from '../app/instagramConfig.js';
@@ -19,15 +19,28 @@ import {MediaTransforms} from '../services/media/MediaTransforms.js';
 import {assertStoredMediaPublic, MediaNotPublicError} from '../services/media/MediaPublicUrlGuard.js';
 import {messageFor} from '../services/posts/PostErrors.js';
 import {GraphClient, type GraphClientOptions} from '../services/publishing/GraphClient.js';
-import {InstagramPublisher, type InstagramPost, type PublishResult, COMMENT_SKIPPED, MEDIA_WARNINGS_RESULT} from '../services/publishing/InstagramPublisher.js';
+import {InstagramPublisher} from '../services/publishing/InstagramPublisher.js';
+import {
+  COMMENT_SKIPPED,
+  MEDIA_WARNINGS_RESULT,
+  type NetworkPublisher,
+  type NetworkPublisherFactory,
+  type PublishablePost,
+  type PublishContext,
+  type PublishPostRow,
+  type PublishResult,
+} from '../services/publishing/NetworkPublisher.js';
+import {createPublishContext} from '../services/publishing/PublishContext.js';
+import {defaultPublisherRegistry, networkOf, type PublisherRegistry} from '../services/publishing/PublisherRegistry.js';
 import {COMMENT_UNCONFIRMED_MESSAGE} from '../services/publishing/InstagramErrors.js';
 import {
   DEFAULT_RETRY_DELAY_SECONDS,
   JOB_TIMEOUT_MS,
   MAX_PLATFORM_UNAVAILABLE_RETRIES,
-  POST_PUBLISH_QUEUE,
   type PostPublishJobData,
-  enqueuePostPublish,
+  enqueuePostPublishFor,
+  POST_CONTROL_QUEUE,
+  postPublishQueueName,
 } from '../services/publishing/PostPublishQueue.js';
 import {
   finalizePublication,
@@ -39,6 +52,7 @@ import {
   markPublicationWaitingForLimitRetry,
   writePublication,
 } from '../services/publishing/PublicationState.js';
+import {bindPublishedReel, type PublishedReel, publishesAsReel} from '../services/social/InstagramNextReelService.js';
 import {
   type PublishCredentials,
   markAccountTokenExpired,
@@ -48,13 +62,16 @@ import {
 import {
   type PostContext,
   contextOf,
+  hasCheckpoint,
   instagramCommentIsUnconfirmed,
-  instagramWorkflow,
+  INSTAGRAM_WORKFLOW,
   limitRetriesSoFar,
   LIMIT_RETRIES,
   MEDIA_WARNINGS,
   nextLimitAttemptAt,
+  PUBLISH_STEPS,
   threadFailureMessage,
+  withoutLimitWaitCheckpoints,
 } from '../services/publishing/PublishCheckpoint.js';
 import {
   MissingPermissionError,
@@ -73,23 +90,32 @@ export const PLATFORM_UNAVAILABLE_EXHAUSTED_MESSAGE = 'The platform stayed unava
 export const NETWORK_NOT_AVAILABLE_MESSAGE = 'Publishing to this network is not available yet.';
 export const UNEXPECTED_ERROR_MESSAGE = 'An unexpected error occurred while publishing. Please try again.';
 
-type PostRow = Post & {socialAccount: SocialAccount | null; medias: Array<{path: string}>};
+type PostRow = PublishPostRow;
 
+/** What the job calls: the one method every network's publisher has (the second argument is the D5 checkpoint context). */
 export interface PublisherLike {
-  publish(post: InstagramPost): Promise<PublishResult>;
+  publish(post: PublishablePost, ctx?: PublishContext): Promise<PublishResult>;
 }
 
+/**
+ * The job's dependencies. The first four members are Instagram's own and stay as they were (the one-network composition the stage 4
+ * tests use); every other network comes from `registry`, a {@link PublisherRegistry} (the six stage 5 rows by default).
+ */
 export interface PublishProcessorDeps {
   config: () => InstagramConfig | null;
-  /** Builds the publisher for a post once its credentials are known. */
-  createPublisher: (credentials: PublishCredentials, post: PostRow) => PublisherLike;
+  /** Builds Instagram's publisher for a post once its credentials are known. */
+  createPublisher: (credentials: PublishCredentials, post: PostRow, ctx: PublishContext) => PublisherLike;
   resolveCredentials: (account: SocialAccount, config: InstagramConfig) => Promise<PublishCredentials>;
   verifyCredentials: (account: SocialAccount, config: InstagramConfig) => Promise<void>;
-  /** Queues the next attempt (a delayed retry or a released limit wait). */
+  /** Every network but Instagram; a missing registry means the stage 5 skeletons. */
+  registry?: PublisherRegistry;
+  /** Queues the next attempt (a delayed retry or a released limit wait) on the post's network queue. */
   enqueue: (postId: string, uniqueAttempt: number, delayMs: number) => Promise<void>;
   /** Hands a failure that can be ours to the error tracker; documented rejections and expired tokens are not reported. */
   report: (error: unknown, context: Record<string, unknown>) => void;
   now: () => Date;
+  /** Hands a Reel that just went out to the "next Reel" automations (B4b); defaults to {@link bindPublishedReel}. */
+  bindReel?: (reel: PublishedReel) => Promise<unknown>;
   log: {warn: (message: string, data?: unknown) => void; error: (message: string, data?: unknown) => void};
 }
 
@@ -97,7 +123,7 @@ export function defaultPublishDeps(graph: GraphClientOptions = {}): PublishProce
   const transforms = new MediaTransforms();
   return {
     config: () => loadInstagramConfig(),
-    createPublisher: (credentials, post) =>
+    createPublisher: credentials =>
       new InstagramPublisher({
         client: new GraphClient(credentials.accessToken, graph),
         baseUrl: credentials.baseUrl,
@@ -107,21 +133,39 @@ export function defaultPublishDeps(graph: GraphClientOptions = {}): PublishProce
       }),
     resolveCredentials: (account, config) => resolvePublishCredentials(account, config, graph.fetch ? {fetch: graph.fetch} : {}),
     verifyCredentials: (account, config) => verifyPublishCredentials(account, config, graph.fetch ? {fetch: graph.fetch} : {}),
-    enqueue: (postId, uniqueAttempt, delayMs) => enqueuePostPublish(postId, uniqueAttempt, delayMs),
+    enqueue: (postId, uniqueAttempt, delayMs) => enqueuePostPublishFor(postId, uniqueAttempt, delayMs),
     report: (error, context) => signale.error('[POST-PUBLISH] Unreported failure', error instanceof Error ? error.name : 'error', context),
     now: () => new Date(),
     log: {warn: (m, d) => signale.warn(m, d), error: (m, d) => signale.error(m, d)},
   };
 }
 
+/** Instagram's factory over the legacy dependencies: what the job knows about Instagram is only what it knows about any network. */
+const instagramFactory = (deps: PublishProcessorDeps): NetworkPublisherFactory<InstagramConfig> => ({
+  network: 'INSTAGRAM',
+  label: 'Instagram',
+  implemented: true,
+  config: () => deps.config(),
+  resolveCredentials: (account, config) => deps.resolveCredentials(account, config),
+  verifyCredentials: (account, config) => deps.verifyCredentials(account, config),
+  createPublisher: (credentials, post, ctx) => deps.createPublisher(credentials, post, ctx),
+  resumeCheckpoints: [INSTAGRAM_WORKFLOW],
+  discardOnLimitWait: [],
+});
+
+let stageRegistry: PublisherRegistry | undefined;
+
+/** The factory the job publishes a network with; null when none is registered (the post is refused as not available yet). */
+function factoryFor(deps: PublishProcessorDeps, network: SocialNetwork): NetworkPublisherFactory | null {
+  if (network === 'INSTAGRAM') return (deps.registry?.get('INSTAGRAM') ?? instagramFactory(deps)) as NetworkPublisherFactory;
+  return (deps.registry ?? (stageRegistry ??= defaultPublisherRegistry())).get(network);
+}
+
 const postFor = (postId: string): Promise<PostRow | null> =>
   prisma.post.findUnique({where: {id: postId}, include: {socialAccount: true, medias: {select: {path: true}}}});
 
-/** `Platform::Instagram`: a channel is Instagram when its platform says so (the column is not normalized in older rows). */
-const isInstagram = (account: SocialAccount): boolean => account.platform.toUpperCase() === 'INSTAGRAM';
-
-/** The post as the publisher reads it. */
-function toInstagramPost(post: PostRow, account: SocialAccount, context: PostContext | null): InstagramPost {
+/** The post as the publisher reads it, whatever the network. */
+function toPublishablePost(post: PostRow, account: SocialAccount, network: SocialNetwork, context: PostContext | null): PublishablePost {
   return {
     id: post.id,
     content: post.content,
@@ -129,15 +173,20 @@ function toInstagramPost(post: PostRow, account: SocialAccount, context: PostCon
     meta: post.meta,
     media: post.media,
     errorContext: context,
-    account: {platformUserId: account.platformUserId, platform: 'INSTAGRAM', metaLogin: account.metaLogin, scopes: account.scopes},
+    account: {id: account.id, platformUserId: account.platformUserId, platform: network, username: account.username, metaLogin: account.metaLogin, scopes: account.scopes, meta: account.meta},
   };
 }
 
 class PublishRun {
   private context: PostContext;
+  /** The channel's network, or null when none claims its platform (the post is then refused as not available yet). */
+  private readonly network: SocialNetwork | null;
+  private readonly factory: NetworkPublisherFactory | null;
 
   constructor(private post: PostRow, private readonly deps: PublishProcessorDeps) {
     this.context = contextOf(post.errorContext);
+    this.network = post.socialAccount === null ? null : networkOf(post.socialAccount.platform);
+    this.factory = this.network === null ? null : factoryFor(deps, this.network);
   }
 
   private get account(): SocialAccount {
@@ -147,7 +196,7 @@ class PublishRun {
   async handle(): Promise<void> {
     if (isClosed(this.post.publishStatus) || isWaitingForLimitRetry(this.post, this.deps.now())) return;
 
-    if (this.post.socialAccount !== null && !isInstagram(this.account)) {
+    if (this.post.socialAccount !== null && (this.factory === null || !this.factory.implemented)) {
       await this.failAndFinalize(NETWORK_NOT_AVAILABLE_MESSAGE, {category: 'refused', failed_at: this.stamp()});
       return;
     }
@@ -165,16 +214,18 @@ class PublishRun {
     await markPublicationPublishing(this.post.id);
 
     // The publisher checkpoints through this object, so a retry in the same run sees what the first attempt saved.
-    const instagramPost = toInstagramPost(this.post, this.account, this.context);
+    const publishable = toPublishablePost(this.post, this.account, this.network!, this.context);
+    const ctx = createPublishContext(publishable);
     const maxAttempts = 2; // the original attempt and one more after a token refresh
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const credentials = await this.credentials();
-        const result = await this.deps.createPublisher(credentials, this.post).publish(instagramPost);
+        const publisher: NetworkPublisher = this.factory!.createPublisher(credentials, this.post, ctx);
+        const result = await publisher.publish(publishable, ctx);
         await this.recordPublishResult(result);
         break;
       } catch (error) {
-        this.context = instagramPost.errorContext ?? this.context;
+        this.context = publishable.errorContext ?? this.context;
         if (error instanceof PlatformUnavailableError) {
           await this.rescheduleForRetry(error);
           break;
@@ -217,21 +268,22 @@ class PublishRun {
   }
 
   private async credentials(): Promise<PublishCredentials> {
-    const config = this.deps.config();
-    if (config === null) throw new Error('Instagram is not configured');
-    return this.deps.resolveCredentials(this.account, config);
+    const config = this.factory!.config();
+    if (config === null) throw new Error(`${this.factory!.label} is not configured`);
+    return this.factory!.resolveCredentials(this.account, config);
   }
 
   private async verifyAccount(): Promise<void> {
-    const config = this.deps.config();
-    if (config === null) throw new Error('Instagram is not configured');
+    const config = this.factory!.config();
+    if (config === null) throw new Error(`${this.factory!.label} is not configured`);
     this.post.socialAccount = (await prisma.socialAccount.findUnique({where: {id: this.account.id}})) ?? this.account;
-    await this.deps.verifyCredentials(this.account, config);
+    await this.factory!.verifyCredentials(this.account, config);
   }
 
   private async recordPublishResult(result: PublishResult): Promise<void> {
     const threadReplyIds = result.thread_reply_ids;
     await markPublicationPublished(this.post, String(result.id), result.url ?? null, threadReplyIds);
+    await this.bindNextReel(String(result.id));
 
     const warnings = result[MEDIA_WARNINGS_RESULT];
     if (result[COMMENT_SKIPPED] === true || (warnings && warnings.length > 0)) {
@@ -239,25 +291,46 @@ class PublishRun {
         errorContext: {...(result[COMMENT_SKIPPED] === true ? {[COMMENT_SKIPPED]: true} : {}), ...(warnings && warnings.length > 0 ? {[MEDIA_WARNINGS]: warnings} : {})},
       });
     }
+    await this.afterPublish(result);
+  }
+
+  /** What the network does once its post is out (a Facebook Reel's cover); a failure here never fails the publication. */
+  private async afterPublish(result: PublishResult): Promise<void> {
+    if (this.factory?.afterPublish === undefined) return;
+    try {
+      await this.factory.afterPublish(this.post, result);
+    } catch (error) {
+      this.deps.log.warn('[POST-PUBLISH] Could not run what follows the publication', {postId: this.post.id, error: error instanceof Error ? error.name : 'unknown'});
+    }
+  }
+
+  /** A Reel Plunk just published is the next Reel of the automations armed before it; a failure here never fails the publication. */
+  private async bindNextReel(mediaId: string): Promise<void> {
+    if (!publishesAsReel(this.post)) return;
+    try {
+      await (this.deps.bindReel ?? bindPublishedReel)({workspaceId: this.post.workspaceId, socialAccountId: this.account.id, mediaId, publishedAt: this.deps.now()});
+    } catch (error) {
+      this.deps.log.warn('[POST-PUBLISH] Could not bind the published Reel to its automations', {postId: this.post.id, error: error instanceof Error ? error.name : 'unknown'});
+    }
   }
 
   private async failForMissingScopes(): Promise<boolean> {
-    const variant = ChannelPermissions.variantOf({platform: 'INSTAGRAM', metaLogin: this.account.metaLogin});
+    const variant = ChannelPermissions.variantOf({platform: this.network!, metaLogin: this.account.metaLogin});
     if (variant === null) return false;
     const granted = Array.isArray(this.account.scopes) ? this.account.scopes.filter((scope): scope is string => typeof scope === 'string') : [];
     const missing = ChannelPermissions.missingFrom(granted, variant, 'publish');
     if (missing.length === 0) return false;
-    await this.failAndFinalize(ChannelPermissions.reconnectMessage('Instagram', 'publish'), {category: 'permission', missing_scopes: missing, failed_at: this.stamp()});
+    await this.failAndFinalize(ChannelPermissions.reconnectMessage(this.factory!.label, 'publish'), {category: 'permission', missing_scopes: missing, failed_at: this.stamp()});
     return true;
   }
 
   /**
    * Media can become invalid after scheduling (a rule changed, `S3_PUBLIC_URL` moved): recheck it against the rules
-   * every save runs and fail without calling the network. A resume of a publish Instagram already accepted is not
-   * rechecked, nor is a target scheduled before the media checks existed.
+   * every save runs and fail without calling the network. A resume of a publish the network already accepted (a checkpoint
+   * the network's factory lists, or any D5 step) is not rechecked, nor is a target scheduled before the media checks existed.
    */
   private async failForInvalidMedia(): Promise<boolean> {
-    if (this.post.scheduledBeforeMediaChecks || instagramWorkflow(this.context) !== null) return false;
+    if (this.post.scheduledBeforeMediaChecks || this.resumesAcceptedPublish()) return false;
 
     const items = (Array.isArray(this.post.media) ? this.post.media : []) as MediaItemInput[];
     const violation = isContentType(this.post.contentType) ? mediaViolation(this.post.contentType, items) : null;
@@ -273,6 +346,11 @@ class PublishRun {
     if (message === null) return false;
     await this.failAndFinalize(message, this.failureContext({reason: 'media_invalid', category: 'media_format'}));
     return true;
+  }
+
+  /** The network already holds this post (its container, its publish id, a step of the D5 contract): its media is on the network. */
+  private resumesAcceptedPublish(): boolean {
+    return [...this.factory!.resumeCheckpoints, PUBLISH_STEPS].some(key => hasCheckpoint(this.context, key));
   }
 
   private async failWithPublishError(error: SocialPublishError): Promise<void> {
@@ -335,7 +413,7 @@ class PublishRun {
     if (retryAt === null) return false;
 
     const context: PostContext = {
-      ...this.context,
+      ...withoutLimitWaitCheckpoints(this.context, this.factory?.discardOnLimitWait),
       category: 'rate_limit',
       platform_error_code: error.platformErrorCode,
       raw_response: error.context().raw_response ?? null,
@@ -352,7 +430,7 @@ class PublishRun {
     this.deps.log.error('Social publish failed', {
       ...(error instanceof SocialPublishError ? error.context() : {}),
       post_id: this.post.id,
-      platform: 'instagram',
+      platform: this.network?.toLowerCase() ?? this.post.socialAccount?.platform.toLowerCase() ?? null,
       content_type: this.post.contentType,
       exception: error instanceof Error ? error.constructor.name : typeof error,
       message: error instanceof Error ? error.message : String(error),
@@ -456,20 +534,32 @@ export async function processPostPublishJob(job: Job<PostPublishJobData>, token?
   }
 }
 
-export function createPostPublishWorker(deps?: PublishProcessorDeps): Worker {
+/** The extra jobs a network's queue runs (the Facebook Reel cover), by job name. */
+const networkJobs = (network: SocialNetwork | undefined, deps?: PublishProcessorDeps) =>
+  network === undefined ? undefined : (deps?.registry ?? (stageRegistry ??= defaultPublisherRegistry())).get(network)?.jobs;
+
+function createWorker(queueName: string, label: string, deps?: PublishProcessorDeps, network?: SocialNetwork): Worker {
   const connection: RedisOptions = {maxRetriesPerRequest: null, enableReadyCheck: false, ...parseRedisUrl(REDIS_URL)};
   const worker = new Worker(
-    POST_PUBLISH_QUEUE,
+    queueName,
     async (job, token) => {
       if (job.name === 'publish') return processPostPublishJob(job as Job<PostPublishJobData>, token, deps);
+      const own = networkJobs(network, deps)?.[job.name];
+      if (own !== undefined) return own(job, token);
       return processPostPublishSchedule(job);
     },
     {connection, concurrency: 5, lockDuration: JOB_TIMEOUT_MS},
   );
   worker.on('failed', (job, err) => {
-    signale.error(`[POST-PUBLISH] Job ${job?.id} failed:`, err.name);
+    signale.error(`[POST-PUBLISH] ${label} job ${job?.id} failed:`, err.name);
     if (job?.name === 'publish' && !(err instanceof DelayedError)) void failPublishJob((job.data as PostPublishJobData).postId, err);
   });
-  worker.on('error', err => signale.error('[POST-PUBLISH] Worker error:', err.name));
+  worker.on('error', err => signale.error(`[POST-PUBLISH] ${label} worker error:`, err.name));
   return worker;
 }
+
+/** One worker per network queue (`social-<network>`): the same job for every network, the network only picks the registry row. */
+export const createPostPublishWorker = (deps?: PublishProcessorDeps, network: SocialNetwork = 'INSTAGRAM'): Worker => createWorker(postPublishQueueName(network), network, deps, network);
+
+/** The worker of the control queue: the minute sweep, the stuck-post recovery and the upcoming-connection checks. */
+export const createPostControlWorker = (): Worker => createWorker(POST_CONTROL_QUEUE, 'control');

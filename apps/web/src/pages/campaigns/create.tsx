@@ -32,6 +32,11 @@ import useSWR from 'swr';
 import {detectUnsubscribeSignal} from '@plunk/shared';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
+import {fetchIdea, linkIdea} from '../../lib/ideas/ideasApi';
+
+const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** The text of an idea as the paragraphs of an e-mail body. */
+const paragraphs = (text: string): string => text.split(/\n{2,}/).filter(part => part.trim() !== '').map(part => `<p>${escapeHtml(part).replace(/\n/g, '<br>')}</p>`).join('');
 
 export default function CreateCampaignPage() {
   const router = useRouter();
@@ -119,6 +124,22 @@ export default function CreateCampaignPage() {
     }
   }, [router.isReady, router.query]);
 
+  // `?idea=<id>` (Create > Ideas > "Create email campaign"): the idea's title and text start the campaign, and the campaign is linked back to it once created.
+  const ideaId = router.isReady && typeof router.query.idea === 'string' ? router.query.idea : null;
+  useEffect(() => {
+    if (!ideaId || !activeWorkspace?.id) return;
+    void fetchIdea(activeWorkspace.id, ideaId).then(
+      idea => {
+        if (idea.title) {
+          setName(current => current || idea.title!);
+          setSubject(current => current || idea.title!);
+        }
+        if (idea.body) setBody(current => current || paragraphs(idea.body!));
+      },
+      () => toast.error(t('Idea not found.')),
+    );
+  }, [ideaId, activeWorkspace?.id]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -146,6 +167,7 @@ export default function CreateCampaignPage() {
       } as any);
 
       toast.success(t('Campaign created'));
+      if (ideaId && activeWorkspace?.id) await linkIdea(activeWorkspace.id, ideaId, {email_campaign_id: response.data.id}).catch(() => undefined);
       void router.push(`/campaigns/${response.data.id}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Couldn’t create the campaign. Try again.'));

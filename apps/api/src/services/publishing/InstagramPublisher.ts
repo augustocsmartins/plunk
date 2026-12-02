@@ -55,12 +55,12 @@ import {
   type ThreadSegment,
 } from './PublishCheckpoint.js';
 import {currentUrl, type MediaFile, type MediaTransforms} from '../media/MediaTransforms.js';
+import {COMMENT_SKIPPED, MEDIA_WARNINGS_RESULT, type PublishResult} from './NetworkPublisher.js';
 
 export const STATUS_RETRY_DELAY_SECONDS = 60;
 /** Two hours of delayed retries for processing and transient Graph failures. */
 export const STATUS_MAX_RETRIES = 120;
-export const COMMENT_SKIPPED = 'instagram_comment_skipped';
-export const MEDIA_WARNINGS_RESULT = 'media_warnings';
+export {COMMENT_SKIPPED, MEDIA_WARNINGS_RESULT, type PublishResult};
 
 const WORKFLOW_CAROUSEL_CHILDREN = 'carousel_children';
 const WORKFLOW_FINAL_CONTAINER = 'final_container';
@@ -76,15 +76,6 @@ export interface InstagramPost {
   media: unknown;
   errorContext: PostContext | null;
   account: {platformUserId: string; platform: string; metaLogin: 'INSTAGRAM' | 'UNIFIED'; scopes: unknown};
-}
-
-export interface PublishResult {
-  id: string;
-  url: string | null;
-  container_id_only?: true;
-  thread_reply_ids?: string[];
-  [COMMENT_SKIPPED]?: true;
-  [MEDIA_WARNINGS_RESULT]?: string[];
 }
 
 export interface InstagramPublisherOptions {

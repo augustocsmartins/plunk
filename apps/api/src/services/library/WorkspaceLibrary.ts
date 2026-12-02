@@ -18,14 +18,14 @@ const SEARCH_MAX = 255;
 /** TryPost trims every string and drops it when blank. */
 export const searchTerm = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, SEARCH_MAX) : '');
 
-interface Cursor {
+export interface Cursor {
   createdAt: Date;
   id: string;
 }
 
-const encode = (row: Cursor): string => Buffer.from(JSON.stringify([row.createdAt.toISOString(), row.id]), 'utf8').toString('base64url');
+export const encode = (row: Cursor): string => Buffer.from(JSON.stringify([row.createdAt.toISOString(), row.id]), 'utf8').toString('base64url');
 
-function decode(cursor: unknown): Cursor | null {
+export function decode(cursor: unknown): Cursor | null {
   if (typeof cursor !== 'string' || cursor === '') return null;
   try {
     const [createdAt, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[];

@@ -1,3 +1,4 @@
+import {derivesFromMedia} from '@plunk/shared';
 import type {PostCardLabel, SignatureDto} from '@plunk/types';
 import {Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover, PopoverContent, PopoverTrigger} from '@plunk/ui';
 import {ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ChevronUp, Eye, Loader2, Maximize2, Minimize2, Pin, Plus, Send, Star, Tag, LayoutTemplate, Wand2, X} from 'lucide-react';
@@ -63,6 +64,8 @@ export interface ComposerSlotContext {
   setMedia: (items: MediaItem[]) => void;
   /** Writes the meta of the open network (every channel of its card). */
   setMeta: (meta: Record<string, unknown>) => void;
+  /** Writes the post type of the open network (every channel of its card). */
+  setContentType: (contentType: string) => void;
   /** The rule violations of the channels of the open card. */
   issues: ComposerIssue[];
   disabled: boolean;
@@ -85,6 +88,8 @@ export interface ComposerSlots {
   templatesPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void}) => ReactNode;
   /** D6: the writing assistant panel (shows the assistant button when given and `aiEnabled`). */
   assistantPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void; replace: (text: string) => void}) => ReactNode;
+  /** F: the toolbar's media button: the upload and the external sources (Giphy, Unsplash, Google, Canva). */
+  mediaMenu?: (context: ComposerSlotContext) => ReactNode;
   /** D5: files pasted or dropped on a text box; true when the card's tray took them. */
   pasteFiles?: (context: ComposerSlotContext, files: File[]) => boolean;
   /** D4: the network previews; the shell shows the text as plain preview cards without it. */
@@ -396,6 +401,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
       destination: destination ? {content: destination.content, content_type: destination.content_type, meta: destination.meta, media: destination.media} : null,
       setMedia: items => update((current, accounts) => (group ? setGroupOverride(current, accounts, group.key, 'media', items) : {...current, media: items})),
       setMeta: meta => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'meta', meta)),
+      setContentType: contentType => group && update((current, accounts) => setGroupOverride(current, accounts, group.key, 'content_type', contentType)),
       issues: owners.flatMap(account => validation.byAccount[account.id] ?? []),
       disabled: submitting,
       workspaceId,
@@ -424,7 +430,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
         platform={group?.platform}
         content={group ? (destination?.content ?? '') : state.content}
         contentType={destination?.content_type}
-        contentTypeOptions={group?.anchor.content_types}
+        contentTypeOptions={group && derivesFromMedia(group.platform) ? undefined : group?.anchor.content_types}
         remaining={left ?? undefined}
         issues={[...new Set(issues)]}
         onContent={value => writeContent(group, value)}
@@ -447,6 +453,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
             onSelectEmoji={emoji => writeContent(group, `${contentOf(group)}${emoji}`)}
             onSelectSignature={signature => appendSignature(signature, group)}
             onSaveSignature={saveSignature}
+            extra={slots.mediaMenu?.(slotContext(group))}
           />
         }
       />

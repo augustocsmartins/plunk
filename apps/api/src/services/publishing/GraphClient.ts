@@ -41,6 +41,11 @@ export class GraphClient {
     this.retryDelayMs = options.retryDelayMs ?? 5000;
   }
 
+  /** `Authorization` value of Facebook's resumable upload host, which takes the Page token as `OAuth`, not `Bearer`. */
+  get oauthAuthorization(): string {
+    return `OAuth ${this.accessToken}`;
+  }
+
   postJson(url: string, body: Record<string, unknown>, attempts = this.attempts): Promise<GraphResponse> {
     return this.send(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, attempts);
   }
@@ -49,20 +54,38 @@ export class GraphClient {
     return this.send(url, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams(body).toString()}, attempts);
   }
 
+  /** A multipart form carrying one file next to the fields (a video `thumb`, a Reel cover `source`); the boundary header is the fetch's own. */
+  postMultipart(url: string, fields: Record<string, string>, file: {field: string; bytes: Uint8Array; filename: string; type: string}, attempts = this.attempts): Promise<GraphResponse> {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(fields)) form.append(key, value);
+    form.append(file.field, new Blob([file.bytes as Uint8Array<ArrayBuffer>], {type: file.type}), file.filename);
+    return this.send(url, {method: 'POST', body: form}, attempts);
+  }
+
+  /**
+   * A POST whose headers and body the caller owns (Facebook's resumable upload host: `Authorization: OAuth <token>`, the `file_url`
+   * header, or a byte stream). A stream is read once, so it is sent in one attempt.
+   */
+  postRaw(url: string, request: {headers: Record<string, string>; body?: BodyInit; stream?: boolean; timeoutMs?: number}, attempts = request.stream === true ? 1 : this.attempts): Promise<GraphResponse> {
+    const init: RequestInit & {duplex?: 'half'} = {method: 'POST', headers: request.headers, ...(request.body === undefined ? {} : {body: request.body})};
+    if (request.stream === true) init.duplex = 'half';
+    return this.send(url, init, attempts, request.timeoutMs);
+  }
+
   get(url: string, query: Record<string, string>): Promise<GraphResponse> {
     const target = new URL(url);
     for (const [key, value] of Object.entries(query)) target.searchParams.set(key, value);
     return this.send(target.toString(), {method: 'GET'}, this.attempts);
   }
 
-  private async send(url: string, init: RequestInit, attempts: number): Promise<GraphResponse> {
+  private async send(url: string, init: RequestInit, attempts: number, timeoutMs = this.timeoutMs): Promise<GraphResponse> {
     for (let attempt = 1; ; attempt++) {
       let response: GraphResponse;
       try {
         const raw = await this.fetchImpl(url, {
           ...init,
-          headers: {...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${this.accessToken}`},
-          signal: AbortSignal.timeout(this.timeoutMs),
+          headers: {Authorization: `Bearer ${this.accessToken}`, ...(init.headers as Record<string, string> | undefined)},
+          signal: AbortSignal.timeout(timeoutMs),
           redirect: 'error',
         });
         response = new GraphResponse(raw.status, await raw.text(), raw.headers);

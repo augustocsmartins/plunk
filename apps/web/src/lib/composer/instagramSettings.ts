@@ -116,6 +116,9 @@ export const AI_GENERATED_ROWS: Record<string, {metaKey: string; testId: string}
   instagram_feed: {metaKey: 'is_ai_generated', testId: 'instagram-ai-generated'},
   instagram_reel: {metaKey: 'is_ai_generated', testId: 'instagram-ai-generated'},
   instagram_story: {metaKey: 'is_ai_generated', testId: 'instagram-ai-generated'},
+  tiktok_video: {metaKey: 'is_aigc', testId: 'tiktok-ai-generated'},
+  youtube_short: {metaKey: 'is_ai_generated', testId: 'youtube-ai-generated'},
+  youtube_video: {metaKey: 'is_ai_generated', testId: 'youtube-ai-generated'},
 };
 
 /** Collaborators and the options that go with them exist on feed posts and reels only. */

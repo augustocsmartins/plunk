@@ -1,6 +1,6 @@
 import type {PostCardDto} from '@plunk/types';
 import {Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton} from '@plunk/ui';
-import {ExternalLink, FileText, Pencil, Play, Send} from 'lucide-react';
+import {ExternalLink, FileText, Pencil, Play, RotateCw, Send} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 
 import {formatMonthDayTime} from '../../../lib/calendar/dates';
@@ -97,7 +97,8 @@ export function PostDetailsDialog({post, testKey, timezone, open, onOpenChange}:
   }, [content, open, expanded]);
 
   const select = (action: PostCardMenuAction) => {
-    if (action === 'publish_now') void actions.schedule(current, 'publish_now');
+    if (action === 'retry') void actions.retry(current);
+    else if (action === 'publish_now') void actions.schedule(current, 'publish_now');
     else if (action === 'move_drafts') void actions.schedule(current, 'draft');
     else if (action === 'duplicate') void actions.duplicate(current);
     else if (action === 'share_link') actions.shareLink(current);
@@ -181,6 +182,7 @@ export function PostDetailsDialog({post, testKey, timezone, open, onOpenChange}:
               </p>
               <div className="flex shrink-0 items-center gap-1 max-sm:ms-auto" data-testid={`post-details-actions-${key}`}>
                 {permalink && <Button asChild variant="outline" data-testid={`post-details-view-${key}`}><a href={permalink} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />{t('View post')}</a></Button>}
+                {current.canRetry && <Button type="button" variant="outline" data-testid={`post-details-retry-${key}`} onClick={() => void actions.retry(current)}><RotateCw className="size-4" />{t('Try again')}</Button>}
                 {current.status === 'scheduled' && actions.canPublishDirectly && <Button type="button" variant="outline" data-testid={`post-details-publish-now-${key}`} onClick={() => void actions.schedule(current, 'publish_now')}><Send className="size-4" />{t('Publish Now')}</Button>}
                 {editable && <Button type="button" variant="outline" size="icon" aria-label={t('Edit')} data-testid={`post-details-edit-${key}`} onClick={() => { onOpenChange(false); actions.edit(current); }}><Pencil className="size-4" /></Button>}
                 <PostCardMenu post={current} testKey={`details-${key}`} movable={false} details={false} onSelect={select} />

@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {instagramLoginMethods, loadInstagramConfig} from '../app/instagramConfig.js';
 import {prisma} from '../database/prisma.js';
-import {BadRequest, HttpException, NotFound, ValidationError} from '../exceptions/index.js';
+import {BadRequest, ErrorCode, HttpException, NotFound, ValidationError} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
 import {FacebookConnection, facebookConfig} from '../services/social/FacebookConnection.js';
@@ -21,6 +21,7 @@ import {PinterestBoards} from '../services/social/PinterestBoards.js';
 import {TelegramConnection, telegramConfig} from '../services/social/TelegramConnection.js';
 import {ThreadsConnection, threadsConfig} from '../services/social/ThreadsConnection.js';
 import {TikTokConnection, tiktokConfig} from '../services/social/TikTokConnection.js';
+import {TikTokCreatorInfoError, TikTokCreatorInfoService} from '../services/social/TikTokCreatorInfo.js';
 import {YouTubeConnection, youtubeConfig} from '../services/social/YouTubeConnection.js';
 import {decryptSocialToken} from '../services/social/socialTokenCrypto.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
@@ -426,6 +427,28 @@ export class SocialChannels {
     if (!parsed.success) throw new ValidationError([{field: 'name', message: 'Enter a board name of up to 50 characters.', code: 'invalid_name'}], 'Enter a board name of up to 50 characters.');
     const data = await PinterestBoards.create(workspaceId, req.params.accountId as string, parsed.data.name);
     return res.status(201).json({success: true, data});
+  }
+
+  /**
+   * What TikTok says about the creator before a post goes out (visibility choices, interactions the creator turned off, the longest video),
+   * and whether the creator can post at all. A TikTok that did not answer is an error here (429 a limit, with `Retry-After` when TikTok says
+   * when it lifts, 502 a failure, 503 a timeout), never `can_post: false`; the composer degrades to an empty payload itself.
+   */
+  @Get(':workspaceId/social-channels/:accountId/tiktok-creator-info')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async tiktokCreatorInfo(req: Request, res: Response) {
+    const workspaceId = req.params.workspaceId as string;
+    await MembershipService.requireAccess(res.locals.auth.userId, workspaceId);
+    try {
+      const info = await TikTokCreatorInfoService.fetchOrFail(workspaceId, req.params.accountId as string);
+      return res.set('Cache-Control', 'no-store').json({success: true, data: {can_post: info.privacy_level_options.length > 0, ...info}});
+    } catch (error) {
+      if (!(error instanceof TikTokCreatorInfoError)) throw error;
+      if (error.retryAfterSeconds !== null) res.set('Retry-After', String(error.retryAfterSeconds));
+      const code = error.status === 429 ? ErrorCode.RATE_LIMIT_EXCEEDED : error.status === 422 ? ErrorCode.VALIDATION_ERROR : ErrorCode.EXTERNAL_SERVICE_ERROR;
+      return res.set('Cache-Control', 'no-store').status(error.status).json({success: false, error: {message: error.message, code}});
+    }
   }
 
   /** Persists the order of the workspace's channels; a list that is not exactly the current channels is stale (422). */

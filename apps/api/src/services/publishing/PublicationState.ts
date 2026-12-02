@@ -4,6 +4,7 @@
  * recovery reads it so a label edit never hides a stuck publish.
  */
 import {type Post, Prisma} from '@plunk/db';
+import signale from 'signale';
 
 import {prisma} from '../../database/prisma.js';
 import type {PostContext} from './PublishCheckpoint.js';
@@ -96,6 +97,13 @@ export async function finalizePublication(postId: string): Promise<SettledPost |
     await tx.post.update({where: {id: post.id}, data: successful ? {status: 'published', publishedAt: post.publishedAt ?? new Date()} : {status: 'failed'}});
     return {...base, status: successful ? 'published' : 'failed', successful};
   });
-  if (outcome !== null) await settledNotifier(outcome);
+  if (outcome !== null) {
+    // The post is settled for good once the transaction commits: a notifier that fails (e-mail down) never undoes it.
+    try {
+      await settledNotifier(outcome);
+    } catch (error) {
+      signale.error('[POST-PUBLISH] Settled-post notification failed', outcome.id, error instanceof Error ? error.name : error);
+    }
+  }
   return outcome;
 }

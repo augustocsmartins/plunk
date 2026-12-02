@@ -2,7 +2,7 @@ import type {SocialNetwork} from '@plunk/shared';
 import {type ComponentType, createElement} from 'react';
 
 import type {ComposerIssue} from '../../../../lib/composer/validation';
-import type {ComposerAccount} from '../../../../lib/composer/types';
+import type {ComposerAccount, MediaItem} from '../../../../lib/composer/types';
 
 /** What every network's option panel receives (TryPost `ComposerNetworkSettings`'s props). */
 export interface NetworkSettingsProps {
@@ -12,11 +12,17 @@ export interface NetworkSettingsProps {
   /** Every channel of the card (one network's channels share a card); `account` is the first. */
   accounts?: ComposerAccount[];
   contentType: string;
+  /** The media of the card (TikTok reads the video's length against what its creator may post). */
+  media?: MediaItem[];
+  /** The text of the card (HTML as the editor keeps it); YouTube's title follows its first line. */
+  content?: string;
   meta: Record<string, unknown>;
   /** The rule violations of this card's channel; `meta.<key>` fields are shown under their row. */
   issues: ComposerIssue[];
   disabled?: boolean;
   onMeta: (meta: Record<string, unknown>) => void;
+  /** Switches the post type of the card (removing a poll goes back to the plain post). */
+  onContentType?: (contentType: string) => void;
   /** Music needs the account connected through Facebook: save the post as a draft and open that connection. */
   onLinkFacebook?: () => void;
   /** Whoever manages channels gets a reconnect action on a permission warning; anyone else is told to ask. */

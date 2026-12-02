@@ -37,6 +37,7 @@ import {Domains} from './controllers/Domains.js';
 import {Emails} from './controllers/Emails.js';
 import {Events} from './controllers/Events.js';
 import {InstagramAudio} from './controllers/InstagramAudio.js';
+import {Ideas} from './controllers/Ideas.js';
 import {IdeasAi} from './controllers/IdeasAi.js';
 import {PostAi} from './controllers/PostAi.js';
 import {Invitations} from './controllers/Invitations.js';
@@ -46,7 +47,14 @@ import {Segments} from './controllers/Segments.js';
 import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
 import {Media} from './controllers/Media.js';
+import {MediaCanva} from './controllers/MediaCanva.js';
+import {MediaGiphy} from './controllers/MediaGiphy.js';
+import {MediaGoogle} from './controllers/MediaGoogle.js';
+import {MediaImport} from './controllers/MediaImport.js';
+import {MediaSources} from './controllers/MediaSources.js';
+import {MediaUnsplash} from './controllers/MediaUnsplash.js';
 import {Posts} from './controllers/Posts.js';
+import {NotificationPreferences} from './controllers/NotificationPreferences.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
 import {WorkspaceLabels} from './controllers/WorkspaceLabels.js';
 import {PostTemplates} from './controllers/PostTemplates.js';
@@ -200,8 +208,15 @@ const server = new (class extends Server {
       new Unsubscribe(),
       new Uploads(),
       new Media(),
+      new MediaSources(),
+      new MediaGiphy(),
+      new MediaUnsplash(),
+      new MediaImport(),
+      new MediaGoogle(),
+      new MediaCanva(),
       new Posts(),
       new PostsSchedule(),
+      new NotificationPreferences(),
       new PostsCalendar(),
       new PostsBoard(),
       new PostsPublishPage(),
@@ -211,6 +226,7 @@ const server = new (class extends Server {
       new PostTemplates(),
       new InstagramAudio(),
       new PostAi(),
+      new Ideas(),
       new IdeasAi(),
       new Webhooks(),
       new WhatsApp(),

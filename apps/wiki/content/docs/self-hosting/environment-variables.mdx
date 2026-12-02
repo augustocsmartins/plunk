@@ -57,7 +57,8 @@ The bundled Docker setup includes Minio with defaults that work out of the box. 
 | `S3_FORCE_PATH_STYLE`  | No       | Use path-style URLs instead of virtual-hosted. Required for Minio. | `true`              |
 | `S3_PREFIX`            | No       | Upload folder in the bucket; only it is made publicly readable.    | —                   |
 | `MEDIA_TRANSFORM_BASE_URL` | No   | Origin that serves Cloudflare Images transformations (`/cdn-cgi/image/<options>/<file>`), normally the same domain as `S3_PUBLIC_URL`. Used when publishing to Instagram to turn a Reel cover that is not a JPEG of up to 8 MB into a JPEG and to scale a 9:16 Story image. Without it the original file is sent and a warning is saved on the post. | — |
-| `MEDIA_STORY_COMPOSER_URL` | No   | URL of a Cloudflare Worker that fills a Story image outside 9:16 over a blurred copy of itself (`GET <url>?src=&width=&height=`). Without it the Story image is sent as it is and a warning is saved on the post. | — |
+| `MEDIA_STORY_COMPOSER_URL` | No   | URL of a Cloudflare Worker that fills a Story image outside 9:16 over a blurred copy of itself (`GET <url>?src=&width=&height=&sig=`; project in `infra/cloudflare/story-composer`). Without it the Story image is sent as it is and a warning is saved on the post. | — |
+| `MEDIA_STORY_COMPOSER_SECRET` | No | Secret shared with the Story Worker (`STORY_COMPOSER_SECRET` there). When set, the Worker URL carries `sig`, the HMAC-SHA256 of the image URL, width and height, and the Worker refuses unsigned requests. Without it the URL is sent unsigned (only for a Worker that does not check). | — |
 
 <Callout type="warn">
   Setting `S3_PREFIX` on an instance that already has uploads breaks every image uploaded before it. The bucket
@@ -234,8 +235,9 @@ Register `${API_URI}/webhooks/incoming/meta` for the **Instagram** webhook objec
 | `INSTAGRAM_APP_SECRET`           | When enabled | App secret from the same Instagram product setup. It can also verify webhook signatures.        | —       |
 | `INSTAGRAM_FACEBOOK_ENABLED`     | No           | Lists the Facebook Login option for Instagram.                                                 | `true` |
 | `FACEBOOK_ENABLED` | No | Lists Facebook Pages as a channel. | `true` |
-| `FACEBOOK_SCOPES` | No | Comma-separated Facebook Pages OAuth scope override; required publishing scopes are always included. | Plunk defaults |
+| `FACEBOOK_SCOPES` | No | Comma-separated Facebook Pages OAuth scope override; required publishing scopes are always included. Dropping `read_insights` disables extended insights; dropping `pages_read_user_content` or `pages_manage_engagement` disables Reel covers. | `public_profile,business_management,pages_show_list,pages_read_engagement,pages_manage_posts,read_insights,pages_read_user_content,pages_manage_engagement` |
 | `FACEBOOK_GRAPH_API_VERSION` | No | Graph API version used for Facebook Pages. | `v25.0` |
+| `FACEBOOK_RUPLOAD_HOST` | No | Host the Facebook Reel video bytes are uploaded to, as a bare host name. The upload URL Facebook returns must be `https` and on this host, or the upload is refused. | `rupload.facebook.com` |
 | `FACEBOOK_APP_ID`                | For Facebook Login | App ID from **App Settings → Basic**. Register `${API_URI}/instagram/facebook/callback` and `${API_URI}/facebook/callback` as OAuth redirects. | — |
 | `FACEBOOK_APP_SECRET`            | For Facebook Login | App secret from **App Settings → Basic**, also accepted for webhook signatures.                | —       |
 | `INSTAGRAM_FACEBOOK_CONFIG_ID`   | No           | Facebook Login for Business configuration ID issuing a User access token with the Plunk permissions. Omit to send OAuth scopes explicitly. | — |
@@ -305,6 +307,48 @@ Connect Telegram channels and groups. Create a bot with [@BotFather](https://t.m
 | `TELEGRAM_WEBHOOK_SECRET` | When enabled | A random string of `A-Z`, `a-z`, `0-9`, `_` and `-` (up to 256 characters) that Telegram sends with every update; others are rejected.    | —                          |
 | `TELEGRAM_API`            | No           | Bot API host. Only change it to use a local Bot API server.                                                                               | `https://api.telegram.org` |
 | `TELEGRAM_DEEP_LINK`      | No           | Host of the bot link.                                                                                                                     | `https://t.me`             |
+
+## Media Sources
+
+The composer's **Add media** menu offers GIPHY, Unsplash, Google Drive, Google Photos and Canva. A source appears only while its keys are set. The server downloads the picked file from the provider into the media bucket (see Storage) without processing it. Google and Canva connections are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY` (or a key derived from `JWT_SECRET` when it is not set).
+
+| Variable | Required | Description | Default |
+| --- | --- | --- | --- |
+| `GIPHY_API_KEY` | No | GIPHY API key. Turns on the GIPHY GIF picker in the composer's Add media menu. | — |
+| `GIPHY_ENABLED` | No | Set to `false` to hide GIPHY even when the key is set. | `true` |
+| `UNSPLASH_ACCESS_KEY` | No | Unsplash application access key. Turns on the Unsplash photo picker; picked photos credit the photographer. | — |
+| `UNSPLASH_REQUESTS_PER_MINUTE` | No | Unsplash searches a user may make per minute. | `30` |
+| `UNSPLASH_API_URL` | No | Unsplash API base URL (change it only to point at a mock). | `https://api.unsplash.com` |
+| `UNSPLASH_WEBSITE_URL` | No | Unsplash website, the host photographer links must stay on. | `https://unsplash.com` |
+| `UNSPLASH_DOWNLOAD_HOSTS` | No | Comma-separated hosts photos may be downloaded from (`*.host` matches subdomains only). | `images.unsplash.com` |
+| `GOOGLE_MEDIA_CLIENT_ID` | No | Client ID of the Google OAuth client (Web application) used for Google Drive and Google Photos. Separate from the login client (`GOOGLE_OAUTH_CLIENT`). | — |
+| `GOOGLE_MEDIA_CLIENT_SECRET` | No | Client secret of that OAuth client. Needed for Drive and Photos: the sign-in runs on the server with PKCE. | — |
+| `GOOGLE_MEDIA_CLIENT_REDIRECT` | No | Redirect URI registered with Google for that client. | `API_URI`/media-sources/google/callback |
+| `GOOGLE_MEDIA_API_KEY` | No | Google API key of the Picker. Google Drive needs it together with `GOOGLE_MEDIA_APP_ID`. | — |
+| `GOOGLE_MEDIA_APP_ID` | No | Google Cloud project number of the Picker. | — |
+| `GOOGLE_DRIVE_ENABLED` | No | Set to `false` to hide Google Drive even when its keys are set. | `true` |
+| `GOOGLE_PHOTOS_ENABLED` | No | Set to `true` to offer Google Photos (Photos Picker API, needs the OAuth client above). | `false` |
+| `GOOGLE_PHOTOS_MAX_ITEMS` | No | Photos a picker session may bring at once (never more than a post holds, 10). | `10` |
+| `GOOGLE_PHOTOS_POLLS_PER_MINUTE` | No | Picker session polls a user may make per minute. | `60` |
+| `GOOGLE_MEDIA_AUTHORIZE_URL` | No | Google authorization endpoint (change it only to point at a mock). | `https://accounts.google.com/o/oauth2/v2/auth` |
+| `GOOGLE_MEDIA_OAUTH_API` | No | Google OAuth token API base URL. | `https://oauth2.googleapis.com` |
+| `GOOGLE_DRIVE_API_URL` | No | Google Drive API base URL. | `https://www.googleapis.com/drive/v3` |
+| `GOOGLE_PICKER_SDK_URL` | No | Script the dashboard loads for the Google Picker. | `https://apis.google.com/js/api.js` |
+| `GOOGLE_DRIVE_DOWNLOAD_HOSTS` | No | Hosts Drive files may be downloaded from. | `www.googleapis.com,*.googleusercontent.com` |
+| `GOOGLE_PHOTOS_PICKER_API_URL` | No | Google Photos Picker API base URL. | `https://photospicker.googleapis.com` |
+| `GOOGLE_PHOTOS_DOWNLOAD_HOSTS` | No | Hosts Photos items may be downloaded from. | `lh3`–`lh6.googleusercontent.com`, `video-downloads.googleusercontent.com` |
+| `CANVA_CLIENT_ID` | No | Canva Connect integration client ID. In Canva set the redirect URL to `API_URI`/media-sources/canva/callback and the return navigation URL to `API_URI`/media-sources/canva/return. | — |
+| `CANVA_CLIENT_SECRET` | No | Canva Connect integration client secret. | — |
+| `CANVA_ENABLED` | No | Set to `false` to hide Canva even when its keys are set. | `true` |
+| `CANVA_API_URL` | No | Canva Connect API base URL. | `https://api.canva.com/rest/v1` |
+| `CANVA_AUTHORIZE_URL` | No | Canva authorization endpoint. | `https://www.canva.com/api/oauth/authorize` |
+| `CANVA_CODE_CHALLENGE_METHOD` | No | PKCE method for the Canva sign-in (`s256` or `plain`). | `s256` |
+| `CANVA_DOWNLOAD_HOSTS` | No | Hosts an exported design may be downloaded from. | `*.canva.com` |
+| `CANVA_EDITOR_HOSTS` | No | Hosts a design's edit URL may point at. | `*.canva.com` |
+| `CANVA_EXPORT_TIMEOUT_SECONDS` | No | Seconds to wait for Canva to export a design. | `120` |
+| `CANVA_EXPORT_POLL_SECONDS` | No | Seconds between checks of a running export. | `2` |
+| `MEDIA_IMPORT_TIMEOUT_SECONDS` | No | Seconds a media download job may run. | `600` |
+| `MEDIA_IMPORTS_PER_MINUTE` | No | Imports, Google and Canva sign-ins a user may start per minute. | `30` |
 
 ## AI Writing Assistant
 

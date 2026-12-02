@@ -43,12 +43,13 @@ export function boardPage(patch: Partial<BoardPageDto> = {}): BoardPageDto {
 export type MockedActions = {[K in keyof PostActions]: PostActions[K] extends (...args: never[]) => unknown ? ReturnType<typeof vi.fn> : PostActions[K]};
 
 /** The actions a card asks for, as spies (override a few to change what they answer). */
-export function makeActions(overrides: Partial<PostActions> = {}): PostActions & {schedule: ReturnType<typeof vi.fn>; duplicate: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; edit: ReturnType<typeof vi.fn>; setLabels: ReturnType<typeof vi.fn>; shareLink: ReturnType<typeof vi.fn>; copyLink: ReturnType<typeof vi.fn>; loadGroup: ReturnType<typeof vi.fn>} {
+export function makeActions(overrides: Partial<PostActions> = {}): PostActions & {schedule: ReturnType<typeof vi.fn>; duplicate: ReturnType<typeof vi.fn>; retry: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>; edit: ReturnType<typeof vi.fn>; setLabels: ReturnType<typeof vi.fn>; shareLink: ReturnType<typeof vi.fn>; copyLink: ReturnType<typeof vi.fn>; loadGroup: ReturnType<typeof vi.fn>} {
   return {
     ...defaultPostActions,
     workspaceId: 'studio',
     schedule: vi.fn(async () => undefined),
     duplicate: vi.fn(async () => undefined),
+    retry: vi.fn(async () => undefined),
     remove: vi.fn(),
     edit: vi.fn(),
     setLabels: vi.fn(async () => undefined),

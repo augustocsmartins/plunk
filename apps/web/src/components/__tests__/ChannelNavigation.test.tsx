@@ -1,5 +1,5 @@
 import type {SocialChannelDto} from '@plunk/types';
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {ReactNode} from 'react';
 import {SWRConfig} from 'swr';
@@ -351,5 +351,72 @@ describe('connect channel dialog', () => {
     expect(await screen.findByText('No channels connected')).toBeTruthy();
     expect(screen.queryByLabelText('Search by name, @username or network')).toBeNull();
     expect(screen.getAllByRole('button', {name: 'Connect channel'}).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('channel list pagination', () => {
+  const many = () => publish(Array.from({length: 60}, (_, index) => `Channel ${String(index + 1).padStart(2, '0')}`));
+  const rows = () => screen.getAllByRole('listitem').filter(item => item.querySelector('p')).length;
+
+  it('shows 25 channels at a time and loads the next page without repeating a channel', async () => {
+    many();
+    const user = userEvent.setup();
+    render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});
+    await screen.findByText('Channel 01');
+    expect(rows()).toBe(25);
+    expect(screen.queryByText('Channel 26')).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Load more'}));
+    expect(rows()).toBe(50);
+    expect(screen.getByText('Channel 50')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Load more'}));
+    expect(rows()).toBe(60);
+    expect(new Set(names()).size).toBe(60);
+    expect(screen.queryByRole('button', {name: 'Load more'})).toBeNull();
+  });
+
+  it('loads the next page by itself when the end of the list scrolls into view', async () => {
+    many();
+    let notify: (entries: {isIntersecting: boolean}[]) => void = () => undefined;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: {isIntersecting: boolean}[]) => void) { notify = callback; }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    });
+    render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});
+    await screen.findByText('Channel 01');
+    expect(rows()).toBe(25);
+    act(() => notify([{isIntersecting: false}]));
+    expect(rows()).toBe(25);
+    act(() => notify([{isIntersecting: true}]));
+    await waitFor(() => expect(rows()).toBe(50));
+  });
+
+  it('a search covers channels that are not loaded yet, and clearing it starts from the first page again', async () => {
+    many();
+    const user = userEvent.setup();
+    render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});
+    await screen.findByText('Channel 01');
+    await user.click(screen.getByRole('button', {name: 'Load more'}));
+    expect(rows()).toBe(50);
+    const search = screen.getByLabelText('Search by name, @username or network');
+    fireEvent.change(search, {target: {value: 'channel 57'}});
+    expect(names()).toEqual(['Channel 57']);
+    fireEvent.change(search, {target: {value: ''}});
+    await waitFor(() => expect(rows()).toBe(25));
+  });
+
+  it('reordering a paged list still sends every channel of the workspace', async () => {
+    many();
+    const user = userEvent.setup();
+    render(<SocialChannelsSettings workspaceId="studio" canManage />, {wrapper});
+    await user.click(await screen.findByRole('button', {name: 'Move Channel 01 down'}));
+    const put = mocks.fetch.mock.calls.find(call => call[0] === 'PUT')!;
+    expect((put[2] as {ids: string[]}).ids).toHaveLength(60);
+    expect((screen.getByRole('button', {name: 'Move Channel 25 down'}) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('translates the load more control', () => {
+    expect((ptBR as Record<string, string>)['Load more']).toBe('Carregar mais');
   });
 });

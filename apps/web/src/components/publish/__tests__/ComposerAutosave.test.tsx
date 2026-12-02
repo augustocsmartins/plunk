@@ -303,6 +303,16 @@ describe('composer autosave: the dialog', () => {
     expect(readAutosave('u1', 'studio')?.content).toBe('Half written');
   });
 
+  it('an idea opened as a post neither prompts nor overwrites the unfinished post', async () => {
+    draft();
+    renderComposer({initialDraft: {content: 'From the idea', media: [], scheduled_at: null, label_ids: []}});
+    expect(screen.queryByTestId('composer-resume-dialog')).toBeNull();
+    expect(box().value).toBe('From the idea');
+    fireEvent.change(box(), {target: {value: 'From the idea, edited'}});
+    await act(async () => void (await new Promise(resolve => setTimeout(resolve, AUTOSAVE_DEBOUNCE_MS + 100))));
+    expect(readAutosave('u1', 'studio')?.content).toBe('Half written');
+  });
+
   it('resuming a single channel adopts its own caption as the post text', async () => {
     draft({content: 'Old shared text', accountIds: ['ig1'], overrides: {ig1: {content: 'Its own caption'}}});
     const {user} = renderComposer();

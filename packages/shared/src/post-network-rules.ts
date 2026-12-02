@@ -11,19 +11,26 @@ import {
   isCaptionless,
   maxContentLength,
   maxThreadReplies,
+  maxMediaCount,
   maxHashtags,
-  requiredMetaKeys,
   type SocialNetwork,
 } from './post-content-types.js';
-import {countHashtags, displayLength, filled, isString, plainText} from './post-helpers.js';
+import {countHashtags, displayLength, filled, isBlankText, isString, plainText} from './post-helpers.js';
+import {facebookRules} from './post-network-rules/facebook.js';
+import {pinterestRules} from './post-network-rules/pinterest.js';
+import {isHttpUrl} from './post-network-rules/shared.js';
+import {telegramRules} from './post-network-rules/telegram.js';
+import {threadsPollOf, threadsRules, threadsTopicTag} from './post-network-rules/threads.js';
+import {tiktokRules} from './post-network-rules/tiktok.js';
+import type {NetworkRules, PostMeta, RuleViolation} from './post-network-rules/types.js';
+import {youtubeMissingTitleViolation, youtubeRules} from './post-network-rules/youtube.js';
+import {pollFirstViolation, pollFormatErrors} from './post-poll-rules.js';
+import {displayTextFor} from './post-sanitizer.js';
+
+export type {NetworkRules, PostMeta, RuleViolation};
+export {youtubeCategoryId, youtubeTitle} from './post-network-rules/youtube.js';
 
 export type MetaLogin = 'INSTAGRAM' | 'FACEBOOK';
-
-export interface RuleViolation {
-  field: string;
-  code: string;
-  params?: Record<string, string | number>;
-}
 
 export const INSTAGRAM_MAX_COLLABORATORS = 3;
 /** An Instagram username, with or without its leading @. */
@@ -33,13 +40,44 @@ export const INSTAGRAM_AUDIO_FIELDS = ['id', 'title', 'artist', 'cover_url', 'pr
 /** The first comment (and Threads replies) live in `meta.thread_replies`. */
 export const INSTAGRAM_FIRST_COMMENT_MAX_LENGTH = 2200;
 
-export type PostMeta = Record<string, unknown>;
+const INSTAGRAM_KEYS = ['is_ai_generated', 'share_to_feed', 'collaborators', 'trial_graduation', 'audio'] as const;
+/** The replies of a thread (Threads) or the first comment (Instagram): the one key two networks share. */
+const REPLY_KEY = 'thread_replies';
 
-/** Meta keys that have a rule; anything else sent with a post is dropped (`PostPlatformMetaRules::onlyKnown`). */
-export const KNOWN_META_KEYS = ['is_ai_generated', 'share_to_feed', 'collaborators', 'trial_graduation', 'audio', 'thread_replies'] as const;
+const instagramRules: NetworkRules = {
+  knownKeys: INSTAGRAM_KEYS,
+  validate: meta => validateInstagramMeta(meta),
+  required: (meta, type) => instagramRequiredViolation(null, meta, type),
+};
 
-export function onlyKnownMeta(meta: PostMeta): PostMeta {
-  return Object.fromEntries(Object.entries(meta).filter(([key]) => (KNOWN_META_KEYS as readonly string[]).includes(key)));
+/** Each network's settings module (stage 5: one file per network under `post-network-rules/`). */
+const RULES: Record<SocialNetwork, NetworkRules> = {
+  INSTAGRAM: instagramRules,
+  FACEBOOK: facebookRules,
+  THREADS: threadsRules,
+  TIKTOK: tiktokRules,
+  YOUTUBE: youtubeRules,
+  PINTEREST: pinterestRules,
+  TELEGRAM: telegramRules,
+};
+
+/** Meta keys that have a rule, per network; anything else sent with a post is dropped (`PostPlatformMetaRules::onlyKnown`). */
+export function knownMetaKeysFor(network: SocialNetwork): readonly string[] {
+  const keys = network === 'INSTAGRAM' ? INSTAGRAM_KEYS : [];
+  const own = network === 'INSTAGRAM' ? [] : RULES[network].knownKeys;
+  const replies = network === 'INSTAGRAM' || network === 'THREADS' ? [REPLY_KEY] : [];
+  return [...keys, ...own, ...replies];
+}
+
+const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
+
+/** Every key that has a rule on some network (TryPost's `rules()` is not per network, and `onlyKnown` reads all of it). */
+export const KNOWN_META_KEYS: readonly string[] = [...new Set(NETWORKS.flatMap(network => knownMetaKeysFor(network)))];
+
+/** The meta without any key that has no rule; with a network, only the keys that network owns. */
+export function onlyKnownMeta(meta: PostMeta, network?: SocialNetwork): PostMeta {
+  const known = network === undefined ? KNOWN_META_KEYS : knownMetaKeysFor(network);
+  return Object.fromEntries(Object.entries(meta).filter(([key]) => known.includes(key)));
 }
 
 /** Usernames as the API takes them: without the @, each once (case-insensitive). */
@@ -55,9 +93,13 @@ export function instagramCollaborators(collaborators: unknown[]): string[] {
   return result;
 }
 
-/** What a stored Instagram meta keeps: normalised collaborators and only the known music fields. */
+/** What a stored meta keeps: normalised collaborators, the known music fields, a string category id, a topic without its # and a normalised poll. */
 export function sanitizeMeta(meta: PostMeta): PostMeta {
   const clean: PostMeta = {...onlyKnownMeta(meta)};
+  if (typeof clean.category_id === 'number') clean.category_id = String(clean.category_id);
+  if (isString(clean.topic_tag)) clean.topic_tag = threadsTopicTag(clean.topic_tag);
+  // Threads is the one network with polls, and a Threads poll is its choices only (no length, no switches).
+  if (clean.poll !== null && typeof clean.poll === 'object' && !Array.isArray(clean.poll)) clean.poll = threadsPollOf(clean.poll as PostMeta);
   if (Array.isArray(clean.collaborators)) clean.collaborators = instagramCollaborators(clean.collaborators);
   const audio = clean.audio;
   if (audio !== null && typeof audio === 'object' && !Array.isArray(audio)) {
@@ -66,15 +108,7 @@ export function sanitizeMeta(meta: PostMeta): PostMeta {
   return clean;
 }
 
-const isUrl = (value: unknown, max: number): boolean => {
-  if (!isString(value) || value.length > max) return false;
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
+const isUrl = isHttpUrl;
 
 const isIntegerBetween = (value: unknown, min: number, max: number): boolean =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -122,28 +156,39 @@ export function validateInstagramMeta(meta: PostMeta): RuleViolation[] {
 }
 
 /**
- * Meta rules that only bind when a post is scheduled or published. Music and trial reels exist only on reels;
+ * Instagram's reel rules, which bind only when a post is scheduled or published: music and trial reels exist only on reels,
  * music needs the Instagram account connected through Facebook, and a trial reel refuses collaborators.
  */
-export function requiredMetaViolation(network: SocialNetwork, metaLogin: MetaLogin | null, meta: PostMeta, type: ContentType): RuleViolation | null {
-  if (contentTypeNetwork(type) !== network) return null;
-  if (type === 'instagram_reel') {
-    const audio = meta.audio as PostMeta | undefined | null;
-    if (network === 'INSTAGRAM' && metaLogin !== 'FACEBOOK' && filled(audio?.id)) return {field: 'audio', code: 'posts.form.instagram.music.requires_facebook'};
-    if (filled(audio) && !filled(audio?.id)) return {field: 'audio.id', code: 'validation.required', params: {attribute: 'audio id'}};
-    if (filled(meta.trial_graduation) && filled(meta.collaborators)) return {field: 'trial_graduation', code: 'posts.form.instagram.trial_reel.no_collaborators'};
-    return null;
-  }
-  for (const key of requiredMetaKeys(network)) {
-    if (!filled(meta[key])) return {field: key, code: 'posts.errors.required_meta', params: {attribute: key}};
-  }
+function instagramRequiredViolation(metaLogin: MetaLogin | null, meta: PostMeta, type: ContentType): RuleViolation | null {
+  if (type !== 'instagram_reel') return null;
+  const audio = meta.audio as PostMeta | undefined | null;
+  if (metaLogin !== 'FACEBOOK' && filled(audio?.id)) return {field: 'audio', code: 'posts.form.instagram.music.requires_facebook'};
+  if (filled(audio) && !filled(audio?.id)) return {field: 'audio.id', code: 'validation.required', params: {attribute: 'audio id'}};
+  if (filled(meta.trial_graduation) && filled(meta.collaborators)) return {field: 'trial_graduation', code: 'posts.form.instagram.trial_reel.no_collaborators'};
   return null;
 }
 
-/** Entry point per network; stage 5 registers the other networks here. */
+/**
+ * What a network needs before a post is scheduled or published (TryPost `requiredMetaViolation`): Instagram's reel rules, TikTok's
+ * privacy, Pinterest's board, YouTube's description and title format, a Threads poll's choices. Null when nothing is missing.
+ */
+export function requiredMetaViolation(network: SocialNetwork, metaLogin: MetaLogin | null, meta: PostMeta, type: ContentType): RuleViolation | null {
+  if (contentTypeNetwork(type) !== network) return null;
+  if (network === 'INSTAGRAM') return instagramRequiredViolation(metaLogin, meta, type);
+  return RULES[network].required(meta, type);
+}
+
+/**
+ * Required meta the post text can stand in for, so it is only missing once the text is known: a YouTube title falls back to the
+ * first line of the text (`PostPlatformMetaRules::contentMetaViolation`).
+ */
+export function contentMetaViolation(network: SocialNetwork, meta: PostMeta, content: string): RuleViolation | null {
+  return network === 'YOUTUBE' ? youtubeMissingTitleViolation(meta, content) : null;
+}
+
+/** Entry point per network: the shape rules hold for drafts, what a network requires only when the post is scheduled or published. */
 export function validateMeta(network: SocialNetwork, type: ContentType, meta: PostMeta, publishing: boolean, metaLogin: MetaLogin | null = null): RuleViolation[] {
-  const errors: RuleViolation[] = [];
-  if (network === 'INSTAGRAM') errors.push(...validateInstagramMeta(meta));
+  const errors: RuleViolation[] = [...RULES[network].validate(meta, type)];
   if (publishing && errors.length === 0) {
     const violation = requiredMetaViolation(network, metaLogin, meta, type);
     if (violation) errors.push(violation);
@@ -158,12 +203,12 @@ export function reservedLength(_network: SocialNetwork, _meta: PostMeta | null |
 
 export function hashtagOverflow(network: SocialNetwork, content: string): number {
   const limit = maxHashtags(network);
-  return limit === null ? 0 : Math.max(0, countHashtags(content) - limit);
+  return limit === null ? 0 : Math.max(0, countHashtags(plainText(content)) - limit);
 }
 
 /** Characters beyond the network's limit (0 when it fits). */
 export function overflowFor(network: SocialNetwork, text: string, reserved = 0): number {
-  return Math.max(0, displayLength(text) + reserved - maxContentLength(network));
+  return Math.max(0, displayLength(displayTextFor(text, network)) + reserved - maxContentLength(network));
 }
 
 /**
@@ -180,10 +225,11 @@ export function contentLimitViolations(network: SocialNetwork, type: ContentType
   return errors;
 }
 
-/** One reply of `meta.thread_replies` as TryPost's `ThreadReplies::reply` reads it: a bare string is a text-only reply. */
+/** One reply of `meta.thread_replies` as TryPost's `ThreadReplies::reply` reads it: a bare string is a text-only reply; a reply may carry a poll. */
 export interface ThreadReply {
   text: string;
   media: unknown[];
+  poll?: PostMeta;
 }
 
 export function threadRepliesOf(meta: PostMeta | null | undefined): ThreadReply[] {
@@ -192,30 +238,72 @@ export function threadRepliesOf(meta: PostMeta | null | undefined): ThreadReply[
   return replies.map((reply): ThreadReply => {
     if (isString(reply)) return {text: reply, media: []};
     const record = reply !== null && typeof reply === 'object' ? (reply as PostMeta) : {};
-    return {text: isString(record.text) ? record.text : '', media: Array.isArray(record.media) ? record.media.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item)) : []};
+    const normalized: ThreadReply = {
+      text: isString(record.text) ? record.text : '',
+      media: Array.isArray(record.media) ? record.media.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item)) : [],
+    };
+    if (filled(record.poll) && typeof record.poll === 'object' && !Array.isArray(record.poll)) normalized.poll = threadsPollOf(record.poll as PostMeta);
+    return normalized;
   });
 }
 
+/** Why a post type takes no replies at all: the Instagram story and the Threads ghost post say so, any other says the network has none. */
+const noRepliesCode = (type: ContentType): string => (type === 'instagram_story' ? 'posts.form.thread.instagram_story' : type === 'threads_ghost_post' ? 'posts.form.thread.ghost_post' : 'posts.form.thread.unsupported');
+
+/** The Threads replies (`ThreadReplies::replyViolation`): text within the limit, media within the count, or a poll with its question. */
+function threadsReplyViolation(reply: ThreadReply, index: number, network: SocialNetwork): RuleViolation | null {
+  const field = `thread_replies.${index}`;
+  const limit = maxContentLength(network);
+  const lengthViolation = (): RuleViolation | null => {
+    const over = displayLength(displayTextFor(reply.text, network)) - limit;
+    return over > 0 ? {field, code: 'posts.form.thread.reply_too_long', params: {limit, over}} : null;
+  };
+  if (reply.poll !== undefined) {
+    const question = displayTextFor(reply.text, network);
+    if (question.replace(/[\p{Z}\p{Cc}\p{Cf}\s]/gu, '') === '') return {field, code: 'posts.form.poll.question_required'};
+    const length = lengthViolation();
+    if (length) return length;
+    const first = pollFirstViolation({poll: reply.poll});
+    return first ? {...first, field: `${field}.${first.field}`} : null;
+  }
+  if (isBlankText(displayTextFor(reply.text, network))) return reply.media.length > 0 ? null : {field, code: 'posts.form.thread.reply_empty'};
+  return lengthViolation();
+}
+
 /**
- * What a scheduled or published Instagram post may carry as its first comment (TryPost `ThreadReplies::violation` with
- * the Instagram comment type): never on a story, one comment at most, text only, within 2,200 characters. `repliesEnabled`
- * is false when the channel lacks the comment grant, which the API reports after these format rules.
+ * What a scheduled or published post may carry as replies (TryPost `ThreadReplies::violation`). Instagram: one text-only first
+ * comment of at most 2,200 characters, never on a story. Threads: up to 24 replies, each text, media (up to 10) or a poll, never under
+ * a ghost post. Any other network takes none. `repliesEnabled` is false when the channel lacks the replies grant, which the API
+ * reports after these format rules.
  */
 export function threadReplyViolations(type: ContentType, meta: PostMeta | null | undefined): RuleViolation[] {
   const replies = threadRepliesOf(meta);
   if (replies.length === 0) return [];
-  if (type === 'instagram_story') return [{field: 'thread_replies', code: 'posts.form.thread.instagram_story'}];
+  const network = contentTypeNetwork(type);
   const max = maxThreadReplies(type);
-  if (max === 0) return [{field: 'thread_replies', code: 'posts.form.thread.unsupported'}];
+  if (max === 0) return [{field: 'thread_replies', code: noRepliesCode(type)}];
   if (replies.length > max) return [{field: 'thread_replies', code: 'posts.form.thread.too_many', params: {max}}];
-  const limit = maxContentLength('INSTAGRAM');
+
+  if (network === 'INSTAGRAM') {
+    const limit = maxContentLength('INSTAGRAM');
+    for (const [index, reply] of replies.entries()) {
+      const field = `thread_replies.${index}`;
+      if (reply.media.length > 0) return [{field: `${field}.media`, code: 'posts.form.warnings.max_files_exceeded', params: {max: 0, current: reply.media.length}}];
+      const text = plainText(reply.text);
+      if (text.replace(/[\p{Z}\p{Cc}\p{Cf}\s]/gu, '') === '') return [{field, code: 'posts.form.thread.comment_empty'}];
+      const over = displayLength(text) - limit;
+      if (over > 0) return [{field, code: 'posts.form.thread.comment_too_long', params: {limit, over}}];
+    }
+    return [];
+  }
+
+  const maxMedia = maxMediaCount('threads_post');
   for (const [index, reply] of replies.entries()) {
-    const field = `thread_replies.${index}`;
-    if (reply.media.length > 0) return [{field: `${field}.media`, code: 'posts.form.warnings.max_files_exceeded', params: {max: 0, current: reply.media.length}}];
-    const text = plainText(reply.text);
-    if (text.replace(/[\p{Z}\p{Cc}\p{Cf}\s]/gu, '') === '') return [{field, code: 'posts.form.thread.comment_empty'}];
-    const over = displayLength(text) - limit;
-    if (over > 0) return [{field, code: 'posts.form.thread.comment_too_long', params: {limit, over}}];
+    const violation = threadsReplyViolation(reply, index, network);
+    if (violation) return [violation];
+    if (reply.poll === undefined && reply.media.length > maxMedia) {
+      return [{field: `thread_replies.${index}.media`, code: 'posts.form.warnings.max_files_exceeded', params: {max: maxMedia, current: reply.media.length}}];
+    }
   }
   return [];
 }

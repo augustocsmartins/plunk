@@ -67,6 +67,9 @@ function writeKnown(workspaceId: string, ids: string[] | null) {
   }
 }
 
+/** TryPost `config('app.pagination.default')`. */
+const CHANNELS_PER_PAGE = 25;
+
 function channelName(account: SocialChannelDto) {
   return account.displayName || (account.username ? `@${account.username}` : account.platformUserId);
 }
@@ -95,6 +98,8 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const [disconnectId, setDisconnectId] = useState<string | null>(null);
   const [boardsFor, setBoardsFor] = useState<SocialChannelDto | null>(null);
   const [notice, setNotice] = useState<{message: string; error: boolean} | null>(null);
+  // The list shows CHANNELS_PER_PAGE channels and loads the next page as its end scrolls into view (TryPost's infinite scroll).
+  const [visible, setVisible] = useState(CHANNELS_PER_PAGE);
   const mounted = useRef(false);
   const oauthResult = readOAuthResult(router.query.socialResult);
   const queryMethod = router.query.socialMethod;
@@ -318,6 +323,21 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
   const filtered = channels.filter(account => (!network || account.platform === network) && [account.displayName, account.username, account.platform]
     .some(value => value?.toLocaleLowerCase(locale).includes(query)));
   const networks = [...new Set(channels.map(account => account.platform))].sort();
+  const shown = filtered.slice(0, visible);
+  const hasMore = filtered.length > shown.length;
+  const loadMore = () => setVisible(count => count + CHANNELS_PER_PAGE);
+  // A new search or filter starts again from the first page.
+  useEffect(() => setVisible(CHANNELS_PER_PAGE), [query, network, workspaceId]);
+  const sentinel = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!hasMore || !element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setVisible(count => count + CHANNELS_PER_PAGE);
+    }, {rootMargin: '200px'});
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasMore, shown.length]);
   // The order is the whole workspace's: moving a channel inside a filtered list would be ambiguous.
   const canReorder = canManage && !query && !network && channels.length > 1;
 
@@ -349,6 +369,17 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
     || (account.platform === 'TELEGRAM' && telegramEnabled) || (account.platform === 'INSTAGRAM' && methods.includes(account.metaLogin ?? 'INSTAGRAM')));
   const disconnectAccount = channels.find(account => account.id === disconnectId);
   const canConnect = canManage && (methods.length > 0 || facebookEnabled || threadsEnabled || tiktokEnabled || youtubeEnabled || pinterestEnabled || telegramEnabled);
+  // The sidebar sends admins here to connect a channel (`connect=1`) or to open a channel's settings (`channel=<id>`).
+  const wantsConnect = router.query.connect === '1';
+  const wantsSettings = typeof router.query.channel === 'string' ? router.query.channel : undefined;
+  const requestedChannel = wantsSettings && channels.some(account => account.id === wantsSettings) ? wantsSettings : undefined;
+  useEffect(() => {
+    if (!router.isReady || !canManage || isLoading || (!wantsConnect && !wantsSettings)) return;
+    if (wantsConnect && canConnect) openConnect();
+    if (requestedChannel) setSettingsFor(requestedChannel);
+    void router.replace('/settings?tab=social', undefined, {shallow: true});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, canManage, isLoading, wantsConnect, wantsSettings, requestedChannel]);
   const formatter = new Intl.DateTimeFormat(locale, {dateStyle: 'medium', timeStyle: 'short'});
   const renderDate = (date: string | null) =>
     date ? <time dateTime={date}>{formatter.format(new Date(date))}</time> : '—';
@@ -425,7 +456,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
             </div>
             {!filtered.length && <p className="text-sm text-neutral-500">{t('No channels match your search.')}</p>}
             <ul className="space-y-3">
-              {filtered.map((account, index) => {
+              {shown.map((account, index) => {
                 const {label, variant} = STATUS[account.status];
                 // Members of the workspace can read and create boards; only admins change the connection.
                 const boardsButton = account.platform === 'PINTEREST' && account.status === 'CONNECTED' && (
@@ -465,7 +496,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                             <Button variant="ghost" size="icon" className="size-8" title={t('Move {name} up', {name: channelName(account)})} aria-label={t('Move {name} up', {name: channelName(account)})}
                               disabled={index === 0 || actionPending} onClick={() => void move(index, -1)}><ChevronUp className="size-4" /></Button>
                             <Button variant="ghost" size="icon" className="size-8" title={t('Move {name} down', {name: channelName(account)})} aria-label={t('Move {name} down', {name: channelName(account)})}
-                              disabled={index === filtered.length - 1 || actionPending} onClick={() => void move(index, 1)}><ChevronDown className="size-4" /></Button>
+                              disabled={index === channels.length - 1 || actionPending} onClick={() => void move(index, 1)}><ChevronDown className="size-4" /></Button>
                           </>
                         )}
                         {account.status === 'CONNECTED' && (
@@ -600,6 +631,11 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
                   </li>
                 );
               })}
+              {hasMore && (
+                <li ref={sentinel} className="flex justify-center py-1" data-testid="channels-load-more">
+                  <Button variant="outline" size="sm" onClick={loadMore}>{t('Load more')}</Button>
+                </li>
+              )}
             </ul>
           </>
         )}
@@ -652,6 +688,7 @@ export function SocialChannelsSettings({workspaceId, canManage, methods = INSTAG
             {t('first.')}
           </p>
         ) : undefined}
+        confirmPhrase={t('disconnect')}
         confirmText={t('Disconnect')}
         loadingText={t('Disconnecting…')}
         icon={Unplug}

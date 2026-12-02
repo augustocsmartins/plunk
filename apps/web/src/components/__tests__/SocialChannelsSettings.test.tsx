@@ -122,6 +122,37 @@ describe('social channels settings', () => {
     expect(retry).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  it('lays the connect dialog networks out in two columns, as the TryPost platform grid does', async () => {
+    render(<Settings />, {wrapper: swrWrapper});
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', {name: 'Connect channel'}));
+    const grid = screen.getByTestId('channel-platform-grid');
+    expect(grid.className).toContain('grid-cols-2');
+    expect(grid.className).not.toContain('grid-cols-1');
+    expect(within(grid).getByRole('button', {name: /Facebook/})).toBeTruthy();
+    expect(within(grid).getByRole('button', {name: /Instagram Business, Creator or Personal/})).toBeTruthy();
+  });
+
+  it('opens the connect dialog when the sidebar sends an admin here with connect=1, and clears the parameter', async () => {
+    mocks.router.query = {tab: 'social', connect: '1'};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Connect a new channel'})).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+  });
+
+  it('opens the settings of the channel the sidebar names with channel=<id>, for admins only', async () => {
+    mocks.router.query = {tab: 'social', channel: channel.id};
+    render(<Settings />, {wrapper: swrWrapper});
+    expect(await screen.findByRole('dialog', {name: 'Channel settings'})).toBeTruthy();
+    expect(mocks.router.replace).toHaveBeenCalledWith('/settings?tab=social', undefined, {shallow: true});
+    cleanup();
+    mocks.role = 'MEMBER';
+    mocks.router.replace.mockClear();
+    render(<Settings />, {wrapper: swrWrapper});
+    await screen.findByText('Studio Instagram');
+    expect(screen.queryByRole('dialog', {name: 'Channel settings'})).toBeNull();
+  });
+
   it('keeps the tab and Instagram connection choices when credentials are missing', async () => {
     mocks.enabled = false;
     render(<Settings />, {wrapper: swrWrapper});
@@ -243,11 +274,34 @@ describe('social channels settings', () => {
     await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
     expect(mocks.fetch).not.toHaveBeenCalledWith('DELETE', `${studioPath}/${channel.id}`);
     await user.click(screen.getByRole('button', {name: 'Disconnect'}));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Disconnect'}));
+    const confirm = within(await screen.findByRole('dialog'));
+    // As in TryPost, the button waits for the typed keyword (exact match after trim).
+    expect(confirm.getByRole('button', {name: 'Disconnect'}).hasAttribute('disabled')).toBe(true);
+    await user.type(confirm.getByRole('textbox'), 'disconnec');
+    expect(confirm.getByRole('button', {name: 'Disconnect'}).hasAttribute('disabled')).toBe(true);
+    await user.type(confirm.getByRole('textbox'), 't ');
+    expect(confirm.getByRole('button', {name: 'Disconnect'}).hasAttribute('disabled')).toBe(false);
+    await user.click(confirm.getByRole('button', {name: 'Disconnect'}));
 
     expect(mocks.fetch).toHaveBeenCalledWith('DELETE', `${studioPath}/${channel.id}`);
     expect(await screen.findByText('Not connected')).toBeTruthy();
     expect(screen.getByText('Webhook inactive')).toBeTruthy();
+  });
+
+  it('shows the disconnect keyword with a copy button, and the pt-BR keyword is the TryPost one', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {value: {writeText}, configurable: true});
+    render(<Settings />, {wrapper: swrWrapper});
+
+    await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Disconnect Instagram?'});
+    expect(within(dialog).getByText('disconnect')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', {name: 'Copy to clipboard'}));
+    expect(writeText).toHaveBeenCalledWith('disconnect');
+    expect(await within(dialog).findByRole('button', {name: 'Copied'})).toBeTruthy();
+    expect((ptBR as Record<string, string>)['disconnect']).toBe('desconectar');
+    expect((ptBR as Record<string, string>)['Copy to clipboard']).toBe('Copiar para a área de transferência');
   });
 
   it('shows and consumes an OAuth result only in the workspace identified by the callback', async () => {
@@ -424,7 +478,8 @@ it('identifies Facebook when confirming and completing a disconnection', async (
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
   const dialog = await screen.findByRole('dialog', {name: 'Disconnect Facebook?'});
-  await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
+  await user.type(within(dialog).getByRole('textbox'), 'disconnect');
+    await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
   expect(await screen.findByText('Facebook disconnected.')).toBeTruthy();
 });
 
@@ -715,6 +770,7 @@ describe('Threads profile channel', () => {
     await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
     const dialog = await screen.findByRole('dialog', {name: 'Disconnect Threads?'});
     expect(within(dialog).getByText('This workspace will no longer be connected to this Threads profile.')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox'), 'disconnect');
     await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
     expect(await screen.findByText('Threads disconnected.')).toBeTruthy();
   });
@@ -1026,6 +1082,7 @@ describe('TikTok account channel', () => {
     await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
     const dialog = await screen.findByRole('dialog', {name: 'Disconnect TikTok?'});
     expect(within(dialog).getByText('This workspace will no longer be connected to this TikTok account.')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox'), 'disconnect');
     await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
     expect(await screen.findByText('TikTok disconnected.')).toBeTruthy();
   });
@@ -1363,6 +1420,7 @@ describe('YouTube channel', () => {
     await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
     const dialog = await screen.findByRole('dialog', {name: 'Disconnect YouTube?'});
     expect(within(dialog).getByText('This workspace will no longer be connected to this YouTube channel.')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox'), 'disconnect');
     await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
     expect(await screen.findByText('YouTube disconnected.')).toBeTruthy();
   });
@@ -1687,6 +1745,7 @@ describe('Pinterest profile channel', () => {
     await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
     const dialog = await screen.findByRole('dialog', {name: 'Disconnect Pinterest?'});
     expect(within(dialog).getByText('This workspace will no longer be connected to this Pinterest profile.')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox'), 'disconnect');
     await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
     expect(await screen.findByText('Pinterest disconnected.')).toBeTruthy();
   });
@@ -2210,6 +2269,7 @@ describe('Telegram channel', () => {
     await user.click(await screen.findByRole('button', {name: 'Disconnect'}));
     const dialog = await screen.findByRole('dialog', {name: 'Disconnect Telegram?'});
     expect(within(dialog).getByText('This workspace will no longer be connected to this Telegram channel or group.')).toBeTruthy();
+    await user.type(within(dialog).getByRole('textbox'), 'disconnect');
     await user.click(within(dialog).getByRole('button', {name: 'Disconnect'}));
     expect(await screen.findByText('Telegram disconnected.')).toBeTruthy();
   });

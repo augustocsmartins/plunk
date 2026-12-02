@@ -1,13 +1,13 @@
 import type {PostCardDto} from '@plunk/types';
 import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from '@plunk/ui';
-import {ArrowBigUpDash, ArrowDown, ArrowUp, Copy, FileInput, Link as LinkIcon, Maximize2, MoreVertical, Send, Share2, Trash2} from 'lucide-react';
+import {ArrowBigUpDash, ArrowDown, ArrowUp, Copy, FileInput, Link as LinkIcon, Maximize2, MoreVertical, RotateCw, Send, Share2, Trash2} from 'lucide-react';
 
 import {useTranslation} from '../../../lib/i18n';
 import {postPermalink} from '../../../lib/publish/postCard';
 import {Hint} from './Hint';
 import {usePostActions} from './PostActionsContext';
 
-export type PostCardMenuAction = 'publish_now' | 'move_drafts' | 'duplicate' | 'details' | 'share_link' | 'copy_link' | 'move_top' | 'move_up' | 'move_down' | 'delete';
+export type PostCardMenuAction = 'retry' | 'publish_now' | 'move_drafts' | 'duplicate' | 'details' | 'share_link' | 'copy_link' | 'move_top' | 'move_up' | 'move_down' | 'delete';
 
 /** The card's menu: what applies to the post's status, in the order of TryPost's `PostCardMenu`. Moves show only for a scheduled post of a queue. */
 export function PostCardMenu({post, testKey, canMoveToTop = false, canMoveUp = false, canMoveDown = false, movable = true, details = true, triggerTestId, onSelect}: {
@@ -42,6 +42,7 @@ export function PostCardMenu({post, testKey, canMoveToTop = false, canMoveUp = f
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" data-testid={`post-card-menu-content-${testKey}`}>
+            {post.canRetry && item('retry', t('Try again'), <RotateCw className="mr-2 size-4" />)}
             {draft && canPublishDirectly && item('publish_now', t('Publish Now'), <Send className="mr-2 size-4" />)}
             {scheduled && item('move_drafts', t('Move to Drafts'), <FileInput className="mr-2 size-4" />)}
             {item('duplicate', t('Duplicate Post'), <Copy className="mr-2 size-4" />)}

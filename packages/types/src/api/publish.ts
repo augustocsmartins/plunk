@@ -52,8 +52,16 @@ export interface PostCardDto extends PostDto {
   groupPostsCount: number;
   canDelete: boolean;
   retryAt: string | null;
+  /** A failed post with a channel that "Try again" may queue (not one whose Instagram comment is unconfirmed and was never published). */
+  canRetry: boolean;
+  /** The retry first asks the user to confirm the first comment is missing on Instagram. */
+  retryAsksCommentCheck: boolean;
   failure: {category: string | null; failedAt: string | null} | null;
   instagramCommentSkipped: boolean;
+  /** A Facebook video kept Facebook's own cover instead of the one picked for it (the post is published). */
+  facebookCoverWarning: boolean;
+  /** Why YouTube kept its own thumbnail instead of the cover picked for the video (the post is published). */
+  youtubeThumbnailWarning: 'forbidden' | 'daily_limit' | 'invalid_image' | 'failed' | null;
   /** The instant the calendar places the card at: when it went out for a sent post, else when it is scheduled. */
   calendarAt: string | null;
 }
@@ -167,8 +175,10 @@ export interface ComposerChannelData {
   timezone: string;
   postingSchedule: unknown;
   hasPostingSchedule: boolean;
-  /** Only Instagram publishes in stage 4; the other networks come with stage 5. */
+  /** Whether the network publishes (`NETWORKS_ENABLED`): Instagram only until each stage 5 network is turned on. */
   live: boolean;
+  /** TikTok and Pinterest settings read the channel's own account data (creator info, boards): the composer waits for it before it enables them. */
+  waitsForLiveData?: boolean;
   platformConfig: {
     platform: SocialPlatform;
     contentTypes: string[];
@@ -257,4 +267,82 @@ export interface TemplatePickerDto {
   team: PostTemplateDto[];
   personal: PostTemplateDto[];
   hasMore: {team: boolean; personal: boolean};
+}
+
+/** A label as an idea card and the editor show it. */
+export interface IdeaLabelDto {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** A stage (column) of the ideas board with how many ideas it holds under the current label filter. */
+export interface IdeaStageDto {
+  id: string;
+  name: string;
+  position: number;
+  ideasCount: number;
+}
+
+/** An idea as a board or gallery card shows it: light, with the body cut to an excerpt in SQL (TryPost `IdeaCardResource`). */
+export interface IdeaCardDto {
+  id: string;
+  title: string | null;
+  excerpt: string;
+  ideaStageId: string | null;
+  cover: Record<string, unknown> | null;
+  mediaCount: number;
+  labels: IdeaLabelDto[];
+  postId: string | null;
+  emailCampaignId: string | null;
+  createdAt: string;
+}
+
+/** The whole idea, for the editor (TryPost `IdeaResource`). */
+export interface IdeaDto {
+  id: string;
+  title: string | null;
+  body: string | null;
+  ideaStageId: string | null;
+  media: Array<Record<string, unknown>>;
+  labelIds: string[];
+  labels: IdeaLabelDto[];
+  postId: string | null;
+  emailCampaignId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IdeaColumnDto {
+  data: IdeaCardDto[];
+  nextCursor: string | null;
+}
+
+export interface IdeaFiltersDto {
+  stages: string[];
+  labels: string[];
+  untagged: boolean;
+  unassigned: boolean;
+}
+
+/** `GET create/ideas`: the board (a first page of ten per column) or the gallery (newest first, a keyset page). */
+export interface IdeasPageDto {
+  view: 'board' | 'gallery';
+  stages: IdeaStageDto[];
+  unassignedCount: number;
+  hasData: boolean;
+  labels: IdeaLabelDto[];
+  filters: IdeaFiltersDto;
+  columns?: Record<string, IdeaColumnDto>;
+  ideas?: IdeaColumnDto;
+}
+
+/** `GET create/templates`: the Templates page, by view (TryPost `BuildTemplatesPageProps`). */
+export interface TemplatesPageDto {
+  view: 'discover' | 'team' | 'personal';
+  counts?: {discover: number; team: number; personal: number};
+  filters: {search: string | null; types: string[]; audiences: string[]; formats: string[]; goals: string[]};
+  facets: {types: string[]; audiences: string[]; formats: string[]; goals: string[]};
+  library?: {featured: LibraryTemplateDto[]; rows: Array<{type: string; templates: LibraryTemplateDto[]; total: number}>} | {results: LibraryTemplateDto[]};
+  templates?: {data: PostTemplateDto[]; nextCursor: string | null};
 }

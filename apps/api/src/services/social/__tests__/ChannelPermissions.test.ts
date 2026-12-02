@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {ChannelPermissions, GATED_FEATURES, type GatedFeature} from '../ChannelPermissions.js';
+import {FACEBOOK_DEFAULT_SCOPES} from '../InstagramFacebookOAuth.js';
 import {YOUTUBE_SCOPE} from '../YouTubeAdapter.js';
 
 const account = (platform: string, scopes: string[] | null, metaLogin?: string) => ({platform, scopes, metaLogin: metaLogin ?? 'INSTAGRAM'});
@@ -16,8 +17,10 @@ describe('ChannelPermissions configuration', () => {
     expect(ChannelPermissions.disabledFeatures('threads')).toEqual([]);
     expect(ChannelPermissions.disabledFeatures('tiktok')).toEqual([]);
     expect(ChannelPermissions.disabledFeatures('telegram')).toEqual([]);
-    // Plunk's Facebook connect does not ask for extended insights or the reel cover unless FACEBOOK_SCOPES lists them.
-    expect(ChannelPermissions.disabledFeatures('facebook')).toEqual(['post_insights_extended', 'facebook_reel_cover']);
+    // As in TryPost, the default Facebook consent asks for read_insights and the reel cover scopes.
+    expect(ChannelPermissions.disabledFeatures('facebook')).toEqual([]);
+    expect(ChannelPermissions.configuredScopes('facebook')).toBeUndefined();
+    expect(FACEBOOK_DEFAULT_SCOPES).toEqual(expect.arrayContaining(['public_profile', 'pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'read_insights', 'business_management', 'pages_read_user_content', 'pages_manage_engagement']));
   });
 
   it('each network needs exactly these scopes for each feature', () => {
@@ -177,12 +180,13 @@ describe('ChannelPermissions grants', () => {
     expect(ChannelPermissions.enabled('threads', 'thread_replies')).toBe(true);
   });
 
-  it('the facebook reel cover is off by default and on when the connect asks for its scopes', () => {
+  it('the facebook reel cover is on by default and off when the connect does not ask for its scopes', () => {
+    expect(ChannelPermissions.enabled('facebook', 'facebook_reel_cover')).toBe(true);
+    expect(ChannelPermissions.enabled('facebook', 'post_insights_extended')).toBe(true);
+    expect(ChannelPermissions.disabledFeatures('facebook')).not.toContain('facebook_reel_cover');
+    vi.stubEnv('FACEBOOK_SCOPES', 'pages_show_list,pages_read_engagement,pages_manage_posts');
     expect(ChannelPermissions.enabled('facebook', 'facebook_reel_cover')).toBe(false);
     expect(ChannelPermissions.disabledFeatures('facebook')).toContain('facebook_reel_cover');
-    vi.stubEnv('FACEBOOK_SCOPES', 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,pages_manage_engagement');
-    expect(ChannelPermissions.enabled('facebook', 'facebook_reel_cover')).toBe(true);
-    expect(ChannelPermissions.disabledFeatures('facebook')).not.toContain('facebook_reel_cover');
   });
 
   it('a facebook reel with a cover needs the reel cover scopes when they are asked for, and nothing else does', () => {

@@ -39,8 +39,10 @@ export interface ComposerAccount {
   has_posting_schedule: boolean;
   timezone: string;
   posting_schedule?: unknown;
-  /** Only Instagram publishes in stage 4 (`ComposerChannelData.live`). */
+  /** Whether the network publishes (`ComposerChannelData.live`, from `NETWORKS_ENABLED`). */
   live: boolean;
+  /** TikTok and Pinterest settings read the channel's own account data, which the composer waits for (`ComposerChannelData.waitsForLiveData`). */
+  waits_for_live_data?: boolean;
   meta_login?: 'INSTAGRAM' | 'FACEBOOK' | null;
   max_content_length: number;
   max_hashtags: number | null;

@@ -37,7 +37,7 @@ export class SocialPublishError extends Error {
   retryAt: Date | null = null;
   private rejectedByNetwork = false;
 
-  constructor(init: SocialPublishErrorInit, readonly platform = 'instagram') {
+  constructor(init: SocialPublishErrorInit, readonly platform: string = 'instagram') {
     super(init.userMessage);
     this.name = new.target.name;
     this.userMessage = init.userMessage;
@@ -70,7 +70,21 @@ export class SocialPublishError extends Error {
   }
 }
 
-export class InstagramPublishError extends SocialPublishError {}
+/**
+ * A refusal or failure of one network's publisher (TryPost `Exceptions/Social/<Network>PublishException`): the network is named by
+ * `platform` (lower case, as the logs and the error context carry it), so the job never branches on it.
+ */
+export class NetworkPublishError extends SocialPublishError {
+  constructor(init: SocialPublishErrorInit, platform: string) {
+    super(init, platform);
+  }
+}
+
+export class InstagramPublishError extends NetworkPublishError {
+  constructor(init: SocialPublishErrorInit) {
+    super(init, 'instagram');
+  }
+}
 
 /** The Graph token was refused (TryPost `TokenExpiredException`). */
 export class TokenExpiredError extends Error {
@@ -82,15 +96,15 @@ export class TokenExpiredError extends Error {
 
 /** A required grant is missing (TryPost `MissingPermissionException`: permission category, `missing_permission`). */
 export class MissingPermissionError extends SocialPublishError {
-  constructor(message: string, readonly feature: string) {
-    super({userMessage: message, category: 'permission', platformErrorCode: 'missing_permission'});
+  constructor(message: string, readonly feature: string, platform = 'instagram') {
+    super({userMessage: message, category: 'permission', platformErrorCode: 'missing_permission'}, platform);
   }
 }
 
 /** The caption or first comment does not fit (TryPost `ContentLimitException`: content policy, `content_too_long`). */
 export class ContentLimitError extends SocialPublishError {
-  constructor(message: string) {
-    super({userMessage: message, category: 'content_policy', platformErrorCode: 'content_too_long'});
+  constructor(message: string, platform = 'instagram') {
+    super({userMessage: message, category: 'content_policy', platformErrorCode: 'content_too_long'}, platform);
   }
 }
 

@@ -204,6 +204,6 @@ describe('Publish pages', () => {
     unmount();
     render(<CreateTemplatesPage />, {wrapper});
     expect(screen.getByTestId('create-tab-templates').getAttribute('aria-selected')).toBe('true');
-    expect(within(screen.getByTestId('create-templates')).getByText('Your templates will appear here.')).toBeTruthy();
+    expect(within(screen.getByTestId('create-templates')).getByTestId('templates-scopes')).toBeTruthy();
   });
 });
