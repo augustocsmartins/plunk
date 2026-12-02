@@ -37,6 +37,7 @@ import {Domains} from './controllers/Domains.js';
 import {Emails} from './controllers/Emails.js';
 import {Events} from './controllers/Events.js';
 import {InstagramAudio} from './controllers/InstagramAudio.js';
+import {Ideas} from './controllers/Ideas.js';
 import {IdeasAi} from './controllers/IdeasAi.js';
 import {PostAi} from './controllers/PostAi.js';
 import {Invitations} from './controllers/Invitations.js';
@@ -211,6 +212,7 @@ const server = new (class extends Server {
       new PostTemplates(),
       new InstagramAudio(),
       new PostAi(),
+      new Ideas(),
       new IdeasAi(),
       new Webhooks(),
       new WhatsApp(),

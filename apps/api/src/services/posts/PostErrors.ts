@@ -43,6 +43,11 @@ export const POST_MESSAGES: Record<string, string> = {
   'validation.uuid': 'This is not a valid id.',
   'validation.min.array': 'Add at least one item.',
   'validation.max.string': 'This is too long.',
+  'validation.max.array': 'There are too many items.',
+  'create.ideas.errors.empty': 'Add a title, some text or media to save this idea.',
+  'create.ideas.errors.stale_order': 'The groups changed since you loaded the page. Refresh and try again.',
+  'create.ideas.errors.stale_idea_order': 'Ideas changed since you loaded the page. Refresh and try again.',
+  'create.templates.errors.visibility_owner_only': 'Only the creator can change who can see this template.',
   'validation.regex': 'This format is invalid. Use a color like #FF5733.',
 };
 

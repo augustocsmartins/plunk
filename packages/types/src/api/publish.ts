@@ -258,3 +258,81 @@ export interface TemplatePickerDto {
   personal: PostTemplateDto[];
   hasMore: {team: boolean; personal: boolean};
 }
+
+/** A label as an idea card and the editor show it. */
+export interface IdeaLabelDto {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** A stage (column) of the ideas board with how many ideas it holds under the current label filter. */
+export interface IdeaStageDto {
+  id: string;
+  name: string;
+  position: number;
+  ideasCount: number;
+}
+
+/** An idea as a board or gallery card shows it: light, with the body cut to an excerpt in SQL (TryPost `IdeaCardResource`). */
+export interface IdeaCardDto {
+  id: string;
+  title: string | null;
+  excerpt: string;
+  ideaStageId: string | null;
+  cover: Record<string, unknown> | null;
+  mediaCount: number;
+  labels: IdeaLabelDto[];
+  postId: string | null;
+  emailCampaignId: string | null;
+  createdAt: string;
+}
+
+/** The whole idea, for the editor (TryPost `IdeaResource`). */
+export interface IdeaDto {
+  id: string;
+  title: string | null;
+  body: string | null;
+  ideaStageId: string | null;
+  media: Array<Record<string, unknown>>;
+  labelIds: string[];
+  labels: IdeaLabelDto[];
+  postId: string | null;
+  emailCampaignId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IdeaColumnDto {
+  data: IdeaCardDto[];
+  nextCursor: string | null;
+}
+
+export interface IdeaFiltersDto {
+  stages: string[];
+  labels: string[];
+  untagged: boolean;
+  unassigned: boolean;
+}
+
+/** `GET create/ideas`: the board (a first page of ten per column) or the gallery (newest first, a keyset page). */
+export interface IdeasPageDto {
+  view: 'board' | 'gallery';
+  stages: IdeaStageDto[];
+  unassignedCount: number;
+  hasData: boolean;
+  labels: IdeaLabelDto[];
+  filters: IdeaFiltersDto;
+  columns?: Record<string, IdeaColumnDto>;
+  ideas?: IdeaColumnDto;
+}
+
+/** `GET create/templates`: the Templates page, by view (TryPost `BuildTemplatesPageProps`). */
+export interface TemplatesPageDto {
+  view: 'discover' | 'team' | 'personal';
+  counts?: {discover: number; team: number; personal: number};
+  filters: {search: string | null; types: string[]; audiences: string[]; formats: string[]; goals: string[]};
+  facets: {types: string[]; audiences: string[]; formats: string[]; goals: string[]};
+  library?: {featured: LibraryTemplateDto[]; rows: Array<{type: string; templates: LibraryTemplateDto[]; total: number}>} | {results: LibraryTemplateDto[]};
+  templates?: {data: PostTemplateDto[]; nextCursor: string | null};
+}

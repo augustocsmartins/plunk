@@ -12,6 +12,7 @@ import {useUser} from '../../../lib/hooks/useUser';
 import type {LinkCard} from '../../../lib/composer/linkCard';
 import type {ComposerAccount, ComposerInitialDraft, ComposerInitialPost, PostComposition} from '../../../lib/composer/types';
 import {useTranslation} from '../../../lib/i18n';
+import {linkIdea} from '../../../lib/ideas/ideasApi';
 import {network} from '../../../lib/network';
 import {detailsHref, landingAfterSave, type Query, readEditId, safeReturnPath} from '../../../lib/publish/returnTo';
 import {isPublishKey} from '../board/PublishActionsProvider';
@@ -187,6 +188,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
         if (edit && start?.initialDraft) await network.fetch('DELETE', `${base}/posts/${edit.id}`).catch(() => undefined);
       }
       onSaved();
+      if (request?.ideaId && !edit && saved[0]) void linkIdea(workspaceId, request.ideaId, {post_id: saved[0].id}).catch(() => undefined);
       if (composition.queue) announceQueued({count: composition.destinations.length, editing: Boolean(edit), first: saved[0] ?? null, t, notify: toast.success, onView: first => void router.push(detailsHref({id: first.id, status: first.status, socialAccountId: first.socialAccountId}, {pathname: router.pathname, query: router.query as Query}))});
       void mutate(isPublishKey(workspaceId));
       if (createAnother) setGeneration(value => value + 1);

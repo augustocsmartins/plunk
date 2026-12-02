@@ -8,6 +8,15 @@ const MESSAGES: Record<string, string> = {
   'validation.string': 'This must be text.',
   'validation.max.string': 'This is too long.',
   'validation.regex': 'This format is invalid. Use a color like #FF5733.',
+  'validation.array': 'This must be a list.',
+  'validation.uuid': 'This is not a valid id.',
+  'validation.distinct': 'This value is repeated.',
+  'validation.exists': 'The selected value is invalid.',
+  'validation.in': 'The selected value is invalid.',
+  'validation.max.array': 'There are too many items.',
+  'create.ideas.errors.empty': 'Add a title, some text or media to save this idea.',
+  'create.ideas.errors.stale_order': 'The groups changed since you loaded the page. Refresh and try again.',
+  'create.ideas.errors.stale_idea_order': 'Ideas changed since you loaded the page. Refresh and try again.',
 };
 
 export const ruleMessage = (code: string): string => t(MESSAGES[code] ?? code);

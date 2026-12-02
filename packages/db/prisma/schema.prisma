@@ -552,6 +552,8 @@ model Campaign {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  ideas Idea[]
+
   @@index([workspaceId, status])
   @@index([status, sentAt]) // finalizeStalled: every SENDING campaign, across workspaces
   // Serves the scoped campaign list (every list query filters workspaceId + archived and
@@ -1732,6 +1734,7 @@ model Post {
 
   medias Media[]
   labels PostLabel[]
+  ideas  Idea[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1853,6 +1856,12 @@ model Idea {
   media    Json?
   position Int     @default(0)
 
+  /// Where the idea went (decision D10 of stage 4): the post or the e-mail campaign made from it. Both are optional and cleared when the target goes.
+  post            Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  postId          String?
+  emailCampaign   Campaign? @relation(fields: [emailCampaignId], references: [id], onDelete: SetNull)
+  emailCampaignId String?
+
   medias Media[]
   labels IdeaLabel[]
 
@@ -1861,6 +1870,8 @@ model Idea {
 
   @@index([workspaceId, ideaStageId, position])
   @@index([workspaceId, createdAt])
+  @@index([postId])
+  @@index([emailCampaignId])
   @@map("ideas")
 }
 

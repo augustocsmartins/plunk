@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 
-import type {Media, Prisma} from '@plunk/db';
+import {type Media, Prisma} from '@plunk/db';
 import {isUuid, type MediaItemInput, supportsCustomVideoCover, isContentType} from '@plunk/shared';
 
 import * as S3Service from '../S3Service.js';
@@ -67,19 +67,27 @@ export async function syncOwnedMedia(
   ctx: PostTx,
   post: {id: string; workspaceId: string},
   rawItems: MediaItemInput[],
-  options: {errorKey?: string; legacyItems?: Json[]} = {},
+  options: {errorKey?: string; legacyItems?: Json[]; owner?: 'post' | 'idea'} = {},
 ): Promise<StoredMediaItem[]> {
   const {tx, batch} = ctx;
   const errorKey = options.errorKey ?? 'media';
-  await tx.$queryRaw`SELECT "id" FROM "posts" WHERE "id" = ${post.id} FOR UPDATE`;
-  const locked = await tx.post.findUniqueOrThrow({where: {id: post.id}, select: {media: true, contentType: true}});
+  // An idea owns its rows through `ideaId` and has no content type, so no video cover (TryPost `SyncOwnedMedia` serves both owners).
+  const owner = options.owner ?? 'post';
+  const column = owner === 'idea' ? 'ideaId' : 'postId';
+  const ownerColumns = {postId: owner === 'post' ? post.id : null, ideaId: owner === 'idea' ? post.id : null};
+  if (owner === 'idea') await tx.$queryRaw`SELECT "id" FROM "ideas" WHERE "id" = ${post.id} FOR UPDATE`;
+  else await tx.$queryRaw`SELECT "id" FROM "posts" WHERE "id" = ${post.id} FOR UPDATE`;
+  const locked =
+    owner === 'idea'
+      ? {...(await tx.idea.findUniqueOrThrow({where: {id: post.id}, select: {media: true}})), contentType: null}
+      : await tx.post.findUniqueOrThrow({where: {id: post.id}, select: {media: true, contentType: true}});
   const keepsCovers = isContentType(locked.contentType) && supportsCustomVideoCover(locked.contentType);
 
   const items = withoutRepeats(rawItems);
   const submitted = [...items, ...items.map(coverOf).filter((cover): cover is MediaItemInput => cover !== null)];
   const ids = uuids(submitted, 'id');
   const tokens = uuids(submitted, 'upload_token');
-  await tx.$queryRaw`SELECT "id" FROM "medias" WHERE "workspaceId" = ${post.workspaceId} AND ("postId" = ${post.id} OR "id" = ANY(${ids}) OR "uploadToken"::text = ANY(${tokens})) ORDER BY "id" FOR UPDATE`;
+  await tx.$queryRaw`SELECT "id" FROM "medias" WHERE "workspaceId" = ${post.workspaceId} AND (${Prisma.raw(`"${column}"`)} = ${post.id} OR "id" = ANY(${ids}) OR "uploadToken"::text = ANY(${tokens})) ORDER BY "id" FOR UPDATE`;
 
   const usable: Prisma.MediaWhereInput = {workspaceId: post.workspaceId, OR: [{postId: {not: null}}, {ideaId: {not: null}}, {uploadToken: {not: null}}]};
   const rows = new Map((ids.length ? await tx.media.findMany({where: {...usable, id: {in: ids}}}) : []).map(row => [row.id, row]));
@@ -102,7 +110,7 @@ export async function syncOwnedMedia(
     const upload = uploads.get(item.upload_token);
     if (upload) return upload;
     // A spent token still stands for its row when this post holds it, or this very save moved it to an earlier owner.
-    if (row && (row.postId === post.id || batch.wasMoved(row.id))) return row;
+    if (row && (row[column] === post.id || batch.wasMoved(row.id))) return row;
     return null;
   };
 
@@ -112,19 +120,19 @@ export async function syncOwnedMedia(
     if (!(await S3Service.copyObject(source.path, path))) throw postValidation(key, 'posts.errors.media_expired');
     const meta = {...(isRecord(source.meta) ? source.meta : {}), copied_from: source.id};
     return tx.media.create({
-      data: {workspaceId: post.workspaceId, postId: post.id, groupId: randomUUID(), type: source.type, path, originalFilename: source.originalFilename, mimeType: source.mimeType, size: source.size, order: position, meta: meta as Prisma.InputJsonValue},
+      data: {workspaceId: post.workspaceId, ...ownerColumns, groupId: randomUUID(), type: source.type, path, originalFilename: source.originalFilename, mimeType: source.mimeType, size: source.size, order: position, meta: meta as Prisma.InputJsonValue},
     });
   };
 
   const ownedRow = async (source: Media, key: string): Promise<Media> => {
-    if (source.postId === post.id) {
+    if (source[column] === post.id) {
       keptIds.push(source.id);
       return source.order === position ? source : tx.media.update({where: {id: source.id}, data: {order: position}});
     }
     const movable = !batch.wasMoved(source.id) && (isTemporaryUpload(source) || batch.isReleased(source));
     if (movable) {
       if (isTemporaryUpload(source) && (isRecord(source.meta) ? source.meta.uploadedAt : undefined) === undefined) throw postValidation(key, 'posts.errors.media_expired');
-      const adopted = await tx.media.update({where: {id: source.id}, data: {postId: post.id, ideaId: null, uploadToken: null, order: position}});
+      const adopted = await tx.media.update({where: {id: source.id}, data: {...ownerColumns, uploadToken: null, order: position}});
       batch.rememberMove(source.id);
       keptIds.push(source.id);
       return adopted;
@@ -170,8 +178,10 @@ export async function syncOwnedMedia(
   }
 
   const kept = new Set([...keptIds, ...final.map(item => String(item.id)), ...final.map(item => (isRecord((item.meta as Json | undefined)?.cover) ? String(((item.meta as Json).cover as Json).id) : ''))]);
-  const release = (await tx.media.findMany({where: {postId: post.id, id: {notIn: [...kept]}}, select: {id: true}})).map(row => row.id);
-  await ctx.deleter.forRows(release, {postId: post.id});
-  await tx.post.update({where: {id: post.id}, data: {media: final as Prisma.InputJsonValue}});
+  const owned = {[column]: post.id} as Prisma.MediaWhereInput;
+  const release = (await tx.media.findMany({where: {...owned, id: {notIn: [...kept]}}, select: {id: true}})).map(row => row.id);
+  await ctx.deleter.forRows(release, owned);
+  if (owner === 'idea') await tx.idea.update({where: {id: post.id}, data: {media: final as Prisma.InputJsonValue}});
+  else await tx.post.update({where: {id: post.id}, data: {media: final as Prisma.InputJsonValue}});
   return final as StoredMediaItem[];
 }

@@ -143,3 +143,6 @@ Início: 28/11/2026 23:25
 - 01/12 20:46 publicado no forge-2 a partir de cópia limpa (~/.plunk-forge/build-tree, up-tree.sh) com HEAD 6272fb6 + menu liberado. Rollback: plunk-rollback-1620.
 - 01/12 20:51 D8 feito (263/5276, tsc 0, build web ok). Falta D9, D10, F, G. Publicar D8 no forge-2.
 - 01/12 20:53 D8 publicado no forge-2 (10046ce). Rollback: plunk-rollback-2046.
+- 01/12 21:24 PR #3 aberto (etapa-1). Trabalho segue na branch etapa-4-ideias. Ciclo: Sonnet faz D9 e D10.
+- 01/12 23:07 usuário: fazer paginação + janela de conexão em 2 colunas, permissões de métricas do Facebook, palavra 'desconectar' (TryPost lang/pt-BR/channels.php:171) e barra lateral de canais com arrastar (AppSidebar.vue). Fila: depois do D9/D10.
+- 01/12 23:11 paralelismo: cópia /Users/augustoc/Desenvolvimento/versaware/plunk-canais (branch etapa-4-canais), testes via /private/tmp/claude-501/run2.sh (banco plunk_etapa1b, volume etapa1b_nm_root, Redis deslocado 8; test/setup.ts aceita TEST_REDIS_DB_OFFSET). Lançado agente de paridade dos canais.

@@ -26,7 +26,9 @@ if (process.env.DATABASE_URL) {
 
 if (process.env.REDIS_URL) {
   const url = new URL(process.env.REDIS_URL);
-  url.pathname = `/${(parseInt(workerId, 10) - 1) % 16}`;
+  // TEST_REDIS_DB_OFFSET lets two suites run side by side on one Redis (e.g. 8 for the second).
+  const offset = parseInt(process.env.TEST_REDIS_DB_OFFSET || '0', 10) || 0;
+  url.pathname = `/${(parseInt(workerId, 10) - 1 + offset) % 16}`;
   process.env.REDIS_URL = url.toString();
 }
 
