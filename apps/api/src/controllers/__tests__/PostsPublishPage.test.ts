@@ -315,9 +315,19 @@ describe('GET publish/list', () => {
       }
       batch++;
     };
+    // Prisma delivers 'query' log events asynchronously, so the last ones of a request can land after the response;
+    // wait until the counter stops moving, otherwise the count varies with machine speed (15 vs 16 on CI).
+    const settled = async () => {
+      for (let stable = 0, last = -1; stable < 5; await new Promise(resolve => setTimeout(resolve, 10))) {
+        stable = queryCounter.n === last ? stable + 1 : 0;
+        last = queryCounter.n;
+      }
+    };
     const queries = async () => {
+      await settled();
       const before = queryCounter.n;
       expect((await list(workspace.id, user.id, {tab})).status).toBe(200);
+      await settled();
       return queryCounter.n - before;
     };
     await seed(1);

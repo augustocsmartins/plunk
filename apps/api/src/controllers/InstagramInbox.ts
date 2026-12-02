@@ -11,6 +11,7 @@ import {CatchAsync} from '../utils/asyncHandler.js';
 const inbox = ':workspaceId/social-channels/:accountId/inbox';
 const cursorSchema = z.string().min(1).max(2_048).optional();
 const conversationSchema = z.string().min(1).max(255)
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is intentional
   .refine(id => id !== '.' && id !== '..' && id.trim() === id && !/[\x00-\x1f\x7f]/.test(id));
 const sendSchema = z.object({text: z.string().trim().min(1).max(1_000)}).strict();
 const keySchema = z.string().min(1).max(255).regex(/^[\x21-\x7e]+$/);

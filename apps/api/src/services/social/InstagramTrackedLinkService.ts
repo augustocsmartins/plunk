@@ -24,6 +24,7 @@ type ClickRequest = {
 
 function httpUrl(value: string): URL | null {
   const input = value.trim();
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is intentional
   if (!/^https?:\/\/[^/\\]/i.test(input) || /[\x00-\x1f\x7f]/.test(input)) return null;
   try {
     const url = new URL(input);

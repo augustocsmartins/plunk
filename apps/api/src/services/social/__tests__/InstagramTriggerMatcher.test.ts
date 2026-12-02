@@ -325,3 +325,12 @@ describe('Instagram workflow matching', () => {
     expect(matchInstagramTrigger(trigger, {source: 'DM', text: '  '}).matched).toBe(false);
   });
 });
+
+describe("stripSpecialCharacters — joiners, selectors and keycaps", () => {
+  it("removes ZWJ sequences, variation selectors and keycap marks without leaving spaces inside", () => {
+    expect(stripSpecialCharacters("a\u{1F468}‍\u{1F469}b")).toBe("ab");
+    expect(stripSpecialCharacters("hi❤️yo")).toBe("hiyo");
+    expect(stripSpecialCharacters("1️⃣ go")).toBe("1 go");
+    expect(stripSpecialCharacters("oi \u{1F600}\u{1F680} tudo")).toBe("oi tudo");
+  });
+});
