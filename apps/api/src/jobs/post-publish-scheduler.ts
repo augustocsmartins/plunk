@@ -16,10 +16,20 @@ import {
   POST_SWEEP_SCHEDULER_ID,
   startPublish,
 } from '../services/publishing/PostPublishQueue.js';
-import {enqueuePostPublish} from '../services/publishing/PostPublishQueue.js';
+import {enqueuePostPublish, sharedPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
 import {finalizePublication, isFinished, writePublication} from '../services/publishing/PublicationState.js';
 import {COMMENT_UNCONFIRMED_MESSAGE} from '../services/publishing/InstagramErrors.js';
 import {contextOf, instagramCommentIsUnconfirmed, limitRetriesSoFar, UNIQUE_ATTEMPT_OFFSET} from '../services/publishing/PublishCheckpoint.js';
+
+import {
+  checkUpcomingPostConnections,
+  enqueueUpcomingVerification,
+  UPCOMING_SWEEP_EVERY_MS,
+  UPCOMING_SWEEP_JOB,
+  UPCOMING_SWEEP_SCHEDULER_ID,
+  UPCOMING_VERIFY_JOB,
+  verifyUpcomingPostConnections,
+} from './upcoming-post-connections.js';
 
 const BATCH = 200;
 const MAX_BATCHES = 25;
@@ -135,13 +145,20 @@ export async function recoverStuckPosts(now = new Date()): Promise<number> {
   return recovered;
 }
 
-export async function processPostPublishSchedule(job: Pick<Job, 'name'>): Promise<unknown> {
+export async function processPostPublishSchedule(job: Pick<Job, 'name'> & {data?: unknown}): Promise<unknown> {
   if (job.name === POST_SWEEP_JOB) {
     const claimed = await claimDueScheduledPosts();
     const released = await releaseDueLimitRetries();
     return {claimed, released};
   }
   if (job.name === POST_RECOVER_JOB) return {recovered: await recoverStuckPosts()};
+  if (job.name === UPCOMING_SWEEP_JOB) return {workspaces: await checkUpcomingPostConnections(enqueueUpcomingVerification(sharedPostPublishQueue()))};
+  if (job.name === UPCOMING_VERIFY_JOB) {
+    const workspaceId = (job.data as {workspaceId?: unknown} | undefined)?.workspaceId;
+    if (typeof workspaceId !== 'string') throw new Error('The verification job has no workspace');
+    await verifyUpcomingPostConnections(workspaceId);
+    return {workspaceId};
+  }
   throw new Error(`Unknown post publish job: ${job.name}`);
 }
 
@@ -151,6 +168,7 @@ export async function syncPostPublishSchedulers(queue: Queue, enabled: boolean):
   const schedules = [
     {id: POST_SWEEP_SCHEDULER_ID, name: POST_SWEEP_JOB, every: POST_SWEEP_EVERY_MS},
     {id: POST_RECOVER_SCHEDULER_ID, name: POST_RECOVER_JOB, every: POST_RECOVER_EVERY_MS},
+    {id: UPCOMING_SWEEP_SCHEDULER_ID, name: UPCOMING_SWEEP_JOB, every: UPCOMING_SWEEP_EVERY_MS},
   ];
   await Promise.all(schedules.map(({id, name, every}) => (enabled ? queue.upsertJobScheduler(id, {every}, {name, opts: options}) : queue.removeJobScheduler(id))));
 }

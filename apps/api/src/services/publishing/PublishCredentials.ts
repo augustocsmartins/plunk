@@ -92,7 +92,11 @@ export async function verifyPublishCredentials(account: PublishAccount, config: 
   }
 }
 
-/** `SocialAccount::markAsTokenExpired`: the channel asks to be reconnected. */
-export async function markAccountTokenExpired(accountId: string, message: string): Promise<void> {
-  await prisma.socialAccount.updateMany({where: {id: accountId, status: 'CONNECTED'}, data: {status: 'TOKEN_EXPIRED', errorMessage: message.slice(0, 500), webhookSubscribed: false}});
+/**
+ * `SocialAccount::markAsTokenExpired`: the channel asks to be reconnected. Only a connected channel changes (the update is
+ * conditional, so two processes finding the same break do not both announce it); the result says whether this call did it.
+ */
+export async function markAccountTokenExpired(accountId: string, message: string): Promise<boolean> {
+  const {count} = await prisma.socialAccount.updateMany({where: {id: accountId, status: 'CONNECTED'}, data: {status: 'TOKEN_EXPIRED', errorMessage: message.slice(0, 500), webhookSubscribed: false, disconnectedAt: new Date()}});
+  return count === 1;
 }

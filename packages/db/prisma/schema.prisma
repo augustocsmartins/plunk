@@ -33,12 +33,33 @@ model User {
   postTemplates              PostTemplate[]
   ideas                      Idea[]
   mediaSourceConnections     MediaSourceConnection[]
+  notificationPreference     NotificationPreference?
 
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@map("users")
+}
+
+/// Which e-mails a user wants about publishing (TryPost `NotificationPreference`). No row means every e-mail is on.
+model NotificationPreference {
+  id String @id @default(uuid())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+
+  postPublished       Boolean @default(true)
+  postFailed          Boolean @default(true)
+  /// Also covers the "posts at risk" e-mail (TryPost `Type::PostAtRisk`).
+  accountDisconnected Boolean @default(true)
+  postNoteAdded       Boolean @default(true)
+  collaboration       Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_preferences")
 }
 
 model Workspace {

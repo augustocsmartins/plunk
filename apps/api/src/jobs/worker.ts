@@ -20,6 +20,7 @@ import {createMediaQueue} from '../services/media/MediaFileQueue.js';
 import {createMediaWorker, syncMediaScheduler} from './media-processor.js';
 import {createPostPublishWorker} from './post-publish-processor.js';
 import {syncPostPublishSchedulers} from './post-publish-scheduler.js';
+import {registerPostNotifications} from '../services/publishing/PostNotifications.js';
 import {createPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
 import {createApiRequestCleanupWorker} from './api-request-cleanup-processor.js';
 import {buildBackgroundIndexes} from './background-index-builder.js';
@@ -161,6 +162,7 @@ async function startWorkers() {
     await syncMediaScheduler(mediaQueue);
 
     // Publishing: the Instagram publish worker and the minute sweep of due scheduled posts
+    registerPostNotifications();
     workers.push({name: 'post-publish', worker: createPostPublishWorker()});
     const postPublishQueue = createPostPublishQueue();
     queues.push(postPublishQueue);

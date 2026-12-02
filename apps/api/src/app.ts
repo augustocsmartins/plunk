@@ -47,6 +47,7 @@ import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
 import {Media} from './controllers/Media.js';
 import {Posts} from './controllers/Posts.js';
+import {NotificationPreferences} from './controllers/NotificationPreferences.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
 import {WorkspaceLabels} from './controllers/WorkspaceLabels.js';
 import {PostTemplates} from './controllers/PostTemplates.js';
@@ -202,6 +203,7 @@ const server = new (class extends Server {
       new Media(),
       new Posts(),
       new PostsSchedule(),
+      new NotificationPreferences(),
       new PostsCalendar(),
       new PostsBoard(),
       new PostsPublishPage(),

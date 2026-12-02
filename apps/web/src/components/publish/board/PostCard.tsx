@@ -1,6 +1,6 @@
 import type {PostCardDto} from '@plunk/types';
 import {Badge, Button} from '@plunk/ui';
-import {ExternalLink, GripVertical, Hourglass, ListOrdered, Loader2, PauseCircle, Pencil, Pin, Send} from 'lucide-react';
+import {ExternalLink, GripVertical, Hourglass, ListOrdered, Loader2, PauseCircle, Pencil, Pin, RotateCw, Send} from 'lucide-react';
 import {useEffect, useState} from 'react';
 
 import {formatTime} from '../../../lib/calendar/dates';
@@ -102,6 +102,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
       case 'move_top': onMove?.('top'); break;
       case 'move_up': onMove?.('up'); break;
       case 'move_down': onMove?.('down'); break;
+      case 'retry': void actions.retry(post); break;
       case 'publish_now': void actions.schedule(post, 'publish_now'); break;
       case 'move_drafts': void actions.schedule(post, 'draft'); break;
       case 'duplicate': void actions.duplicate(post); break;
@@ -184,6 +185,9 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
               <Hint label={t('Open post on {network}', {network: networkLabel(platform)})} testId={`post-view-tooltip-${post.id}`}>
                 <Button asChild variant="outline" data-testid={`post-view-${post.id}`}><a href={permalink} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" />{t('View post')}</a></Button>
               </Hint>
+            )}
+            {post.canRetry && (
+              <Button type="button" variant="outline" data-testid={`post-retry-button-${post.id}`} onClick={() => void actions.retry(post)}><RotateCw className="size-4" />{t('Try again')}</Button>
             )}
             {actions.canPublishDirectly && post.status === 'scheduled' && (
               <Button type="button" variant="outline" data-testid={`post-publish-now-${post.id}`} onClick={() => void actions.schedule(post, 'publish_now')}><Send className="size-4" />{t('Publish Now')}</Button>

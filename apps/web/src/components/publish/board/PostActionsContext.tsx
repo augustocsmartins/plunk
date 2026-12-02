@@ -13,6 +13,8 @@ export interface PostActions {
   canManageAccounts: boolean;
   schedule: (post: PostCardDto, action: Exclude<PostScheduleActionValue, 'reschedule'>) => Promise<void>;
   duplicate: (post: PostCardDto) => Promise<void>;
+  /** Queues a failed post to be published again; one whose Instagram comment is unconfirmed first asks the user to check it. */
+  retry: (post: PostCardDto) => Promise<void>;
   remove: (post: PostCardDto) => void;
   edit: (post: PostCardDto) => void;
   /** Saves a card's labels; it rejects when the server refuses so the card can roll back. */
@@ -34,6 +36,7 @@ export const defaultPostActions: PostActions = {
   canManageAccounts: true,
   schedule: noop,
   duplicate: noop,
+  retry: noop,
   remove: () => undefined,
   edit: () => undefined,
   setLabels: noop,

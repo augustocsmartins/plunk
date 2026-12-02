@@ -6,7 +6,9 @@ import type {PostCardDto, PostCardLabel, PostMediaItem, PublishChannelSummary} f
 import {prisma} from '../../database/prisma.js';
 import {COMMENT_SKIPPED} from '../publishing/InstagramPublisher.js';
 import {toPostDto} from './PostDto.js';
+import {contextOf, instagramCommentIsUnconfirmed, publishedSegments} from '../publishing/PublishCheckpoint.js';
 import {hasPostingSchedule, readSchedule} from './ReflowQueue.js';
+import {isRetryable} from './RetryFailedPost.js';
 
 /** Statuses a post is "sent" in (`BuildPublishPageProps::SENT_STATUSES`) and "in the queue" in (`QUEUE_STATUSES`). */
 export const SENT_STATUSES: PostStatusValue[] = ['published', 'failed'];
@@ -107,6 +109,8 @@ export async function loadCards(workspaceId: string, postIds: string[], options:
         groupPostsCount: post.postGroupId ? (sizes.get(post.postGroupId) ?? 1) : 1,
         canDelete: !blocksDeletion({status: post.status, publishStatus: post.publishStatus}),
         retryAt: post.retryAt?.toISOString() ?? null,
+        canRetry: isRetryable(post) && !(instagramCommentIsUnconfirmed(contextOf(post.errorContext)) && publishedSegments(contextOf(post.errorContext)).length === 0),
+        retryAsksCommentCheck: isRetryable(post) && instagramCommentIsUnconfirmed(contextOf(post.errorContext)) && publishedSegments(contextOf(post.errorContext)).length > 0,
         failure: failureOf(post.errorContext),
         instagramCommentSkipped: isRecord(post.errorContext) && post.errorContext[COMMENT_SKIPPED] === true,
         calendarAt: at?.toISOString() ?? null,

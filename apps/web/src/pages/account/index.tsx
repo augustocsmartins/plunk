@@ -30,6 +30,7 @@ import {z} from 'zod';
 
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {LanguageSettings} from '../../components/LanguageSettings';
+import {NotificationSettings} from '../../components/NotificationSettings';
 import {avatarGradient} from '../../lib/avatar';
 import {useWorkspaces} from '../../lib/hooks/useWorkspace';
 import {useUser} from '../../lib/hooks/useUser';
@@ -240,6 +241,8 @@ export default function Account() {
             <IdentityHeader user={user} />
 
             <LanguageSettings />
+
+            <NotificationSettings />
 
             {/* Workspaces. Also the reference for the danger zone below, which is why it
                 carries the role: it is the list you work through to unblock deletion. */}

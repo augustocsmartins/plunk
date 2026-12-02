@@ -52,6 +52,10 @@ export interface PostCardDto extends PostDto {
   groupPostsCount: number;
   canDelete: boolean;
   retryAt: string | null;
+  /** A failed post with a channel that "Try again" may queue (not one whose Instagram comment is unconfirmed and was never published). */
+  canRetry: boolean;
+  /** The retry first asks the user to confirm the first comment is missing on Instagram. */
+  retryAsksCommentCheck: boolean;
   failure: {category: string | null; failedAt: string | null} | null;
   instagramCommentSkipped: boolean;
   /** The instant the calendar places the card at: when it went out for a sent post, else when it is scheduled. */

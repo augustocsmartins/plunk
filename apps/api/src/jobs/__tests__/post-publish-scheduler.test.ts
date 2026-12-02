@@ -203,11 +203,11 @@ describe('recovering stuck posts', () => {
 });
 
 describe('scheduler registration', () => {
-  it('registers the minute sweep and the 30 minute recovery under fixed ids, and removes them when disabled', async () => {
+  it('registers the minute sweep, the 30 minute recovery and the 15 minute connection check under fixed ids, and removes them when disabled', async () => {
     const queue = {upsertJobScheduler: vi.fn(async () => undefined), removeJobScheduler: vi.fn(async () => true)};
     await syncPostPublishSchedulers(queue as never, true);
-    expect(queue.upsertJobScheduler.mock.calls.map(call => [call[0], (call[1] as {every: number}).every])).toEqual([['post-publish-sweep', 60_000], ['post-publish-recover', 1_800_000]]);
+    expect(queue.upsertJobScheduler.mock.calls.map(call => [call[0], (call[1] as {every: number}).every])).toEqual([['post-publish-sweep', 60_000], ['post-publish-recover', 1_800_000], ['post-upcoming-connections', 900_000]]);
     await syncPostPublishSchedulers(queue as never, false);
-    expect(queue.removeJobScheduler.mock.calls.map(call => call[0])).toEqual(['post-publish-sweep', 'post-publish-recover']);
+    expect(queue.removeJobScheduler.mock.calls.map(call => call[0])).toEqual(['post-publish-sweep', 'post-publish-recover', 'post-upcoming-connections']);
   });
 });

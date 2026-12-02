@@ -1,4 +1,4 @@
-import {Controller, Get, Middleware, Put} from '@overnightjs/core';
+import {Controller, Get, Middleware, Post, Put} from '@overnightjs/core';
 import {blocksEditing, isUuid, SCHEDULE_CEILING} from '@plunk/shared';
 import type {PostScheduleActionValue} from '@plunk/types';
 import type {NextFunction, Request, Response} from 'express';
@@ -13,6 +13,8 @@ import {fieldError, messageFor, postValidation} from '../services/posts/PostErro
 import {listFreeQueueSlots} from '../services/posts/QueueTimeline.js';
 import {reorderQueue} from '../services/posts/ReorderQueue.js';
 import {reschedulePost} from '../services/posts/ReschedulePost.js';
+import {retryFailedPost} from '../services/posts/RetryFailedPost.js';
+import {startManualRetry} from '../services/publishing/PostPublishQueue.js';
 import {updatePost} from '../services/posts/UpdatePost.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -87,6 +89,18 @@ export class PostsSchedule {
       result = await updatePost(workspaceId, postId, SCHEDULE_CHANGES[kind], userId, {canManageAccounts});
     }
     return res.json({success: true, data: {post: toPostDto(result.post), action: result.action, notice: result.action === 'finalized' ? null : (QUEUE_NOTICES[kind] ?? null)}});
+  }
+
+  /** Manual retry of a failed post (TryPost `posts:retry`). */
+  @Post(':workspaceId/posts/:postId/retry')
+  @Middleware([isAuthenticated])
+  @CatchAsync
+  public async retry(req: Request, res: Response, _next: NextFunction) {
+    const {workspaceId} = await access(req, res);
+    const body = req.body === undefined || req.body === null ? {} : input(req);
+    if (body.confirm_comment_checked !== undefined && typeof body.confirm_comment_checked !== 'boolean') throw postValidation('confirm_comment_checked', 'validation.boolean');
+    const result = await retryFailedPost(workspaceId, req.params.postId as string, {commentChecked: body.confirm_comment_checked === true, dispatch: startManualRetry});
+    return res.json({success: true, data: {post: toPostDto(result.post), resuming: result.resuming}});
   }
 
   @Get(':workspaceId/social-channels/:accountId/queue/slots')

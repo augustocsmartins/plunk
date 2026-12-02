@@ -80,3 +80,39 @@ export async function bindInstagramNextReels(scope: InstagramReconciliationScope
     bound += count;
   }
 }
+
+export type PublishedReel = {workspaceId: string; socialAccountId: string; mediaId: string; publishedAt: Date};
+
+/**
+ * A Reel that Plunk itself just published is the "next Reel" of every automation armed on that account before it went out:
+ * the binding takes its media id at once, without waiting for the reconciliation sweep to list the account's media. The
+ * sweep still binds Reels published elsewhere, and still sees this one if it ran first (a bound binding is never rebound).
+ * Runs under the account's ownership lock, so a channel that is off or owned by another workspace binds nothing.
+ */
+export async function bindPublishedReel(reel: PublishedReel): Promise<number> {
+  const account = await prisma.socialAccount.findFirst({
+    where: {id: reel.socialAccountId, workspaceId: reel.workspaceId, platform: 'INSTAGRAM'},
+    select: {platformUserId: true},
+  });
+  if (!account) return 0;
+  return prisma.$transaction(async tx => {
+    const owner = await getInstagramAutomationOwner(tx, {workspaceId: reel.workspaceId, socialAccountId: reel.socialAccountId, platformUserId: account.platformUserId}, 'match');
+    if (!owner) return 0;
+    const {count} = await tx.instagramNextReelBinding.updateMany({
+      where: {
+        socialAccountId: reel.socialAccountId, boundAt: null, mediaId: null, armedAt: {lt: reel.publishedAt},
+        workflowVersion: {publishedFor: {is: {workspaceId: reel.workspaceId, triggerType: 'INSTAGRAM'}}},
+      },
+      data: {mediaId: reel.mediaId, boundAt: new Date()},
+    });
+    return count;
+  }, {timeout: 15_000});
+}
+
+/** Whether a publication goes out as a Reel: the Reel type, or a feed post that is a single video (Instagram publishes it as a Reel). */
+export function publishesAsReel(post: {contentType: string | null; media: unknown}): boolean {
+  if (post.contentType === 'instagram_reel') return true;
+  if (post.contentType !== 'instagram_feed' || !Array.isArray(post.media) || post.media.length !== 1) return false;
+  const item = post.media[0] as {type?: unknown; mime_type?: unknown} | null;
+  return item?.type === 'video' || (typeof item?.mime_type === 'string' && item.mime_type.startsWith('video/'));
+}
