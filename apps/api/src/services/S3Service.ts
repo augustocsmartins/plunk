@@ -282,6 +282,12 @@ export async function readObjectHead(key: string, bytes = 32): Promise<Buffer> {
   return Buffer.from((await body?.transformToByteArray?.()) ?? []);
 }
 
+/** Stores bytes the server downloaded from a media source (storage only: nothing is decoded or transformed). */
+export async function putObject(key: string, body: Buffer | Readable, contentType: string, contentLength?: number): Promise<void> {
+  if (!s3Client) throw new Error('S3 is not enabled');
+  await s3Client.send(new PutObjectCommand({Bucket: S3_BUCKET, Key: key, Body: body, ContentType: contentType, ContentLength: contentLength}));
+}
+
 export async function deleteObject(key: string): Promise<void> {
   if (!s3Client) throw new Error('S3 is not enabled');
   await s3Client.send(new DeleteObjectCommand({Bucket: S3_BUCKET, Key: key}));

@@ -18,6 +18,7 @@ import {
 } from '../services/social/SocialQueues.js';
 import {createMediaQueue} from '../services/media/MediaFileQueue.js';
 import {createMediaWorker, syncMediaScheduler} from './media-processor.js';
+import {createMediaImportWorker} from './media-import-processor.js';
 import {createPostPublishWorker} from './post-publish-processor.js';
 import {syncPostPublishSchedulers} from './post-publish-scheduler.js';
 import {createPostPublishQueue} from '../services/publishing/PostPublishQueue.js';
@@ -159,6 +160,8 @@ async function startWorkers() {
     const mediaQueue = createMediaQueue();
     queues.push(mediaQueue);
     await syncMediaScheduler(mediaQueue);
+    // Media sources: downloads of what the pickers hand over and the export of Canva designs
+    workers.push({name: 'media-imports', worker: createMediaImportWorker()});
 
     // Publishing: the Instagram publish worker and the minute sweep of due scheduled posts
     workers.push({name: 'post-publish', worker: createPostPublishWorker()});

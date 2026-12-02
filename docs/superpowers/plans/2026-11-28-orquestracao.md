@@ -146,3 +146,6 @@ Início: 28/11/2026 23:25
 - 01/12 21:24 PR #3 aberto (etapa-1). Trabalho segue na branch etapa-4-ideias. Ciclo: Sonnet faz D9 e D10.
 - 01/12 23:07 usuário: fazer paginação + janela de conexão em 2 colunas, permissões de métricas do Facebook, palavra 'desconectar' (TryPost lang/pt-BR/channels.php:171) e barra lateral de canais com arrastar (AppSidebar.vue). Fila: depois do D9/D10.
 - 01/12 23:11 paralelismo: cópia /Users/augustoc/Desenvolvimento/versaware/plunk-canais (branch etapa-4-canais), testes via /private/tmp/claude-501/run2.sh (banco plunk_etapa1b, volume etapa1b_nm_root, Redis deslocado 8; test/setup.ts aceita TEST_REDIS_DB_OFFSET). Lançado agente de paridade dos canais.
+- 01/12 23:36 D9/D10 feitos em etapa-4-ideias (270/5482, tsc 0, build web ok, migrate 0).
+- 02/12 23:47 paridade dos canais feita em etapa-4-canais (5307/5308, perf passa sozinho; tsc 0; build ok). Desvios: sem contagem de agendados por canal, sem busca só de canais, paginação no cliente. Juntar com etapa-4-ideias quando o bloco F terminar.
+- 02/12 00:32 B4b, e-mails de resultado e nova tentativa feitos em etapa-4-canais (273/5444). Desvios: e-mails em inglês e sem novas tentativas; 3 de 5 preferências visíveis.

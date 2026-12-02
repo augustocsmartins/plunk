@@ -1154,7 +1154,7 @@ export class WorkflowExecutionService {
    * NAT64, Teredo) are unwrapped and the embedded IPv4 re-validated — otherwise
    * e.g. `2002:a9fe:a9fe::` would reach 169.254.169.254 unblocked.
    */
-  private static isPrivateIp(ip: string): boolean {
+  static isPrivateIp(ip: string): boolean {
     if (net.isIPv4(ip)) {
       return WorkflowExecutionService.isPrivateIpv4(ip);
     }

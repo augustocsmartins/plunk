@@ -306,6 +306,48 @@ Connect Telegram channels and groups. Create a bot with [@BotFather](https://t.m
 | `TELEGRAM_API`            | No           | Bot API host. Only change it to use a local Bot API server.                                                                               | `https://api.telegram.org` |
 | `TELEGRAM_DEEP_LINK`      | No           | Host of the bot link.                                                                                                                     | `https://t.me`             |
 
+## Media Sources
+
+The composer's **Add media** menu offers GIPHY, Unsplash, Google Drive, Google Photos and Canva. A source appears only while its keys are set. The server downloads the picked file from the provider into the media bucket (see Storage) without processing it. Google and Canva connections are encrypted with `SOCIAL_TOKEN_ENCRYPTION_KEY` (or a key derived from `JWT_SECRET` when it is not set).
+
+| Variable | Required | Description | Default |
+| --- | --- | --- | --- |
+| `GIPHY_API_KEY` | No | GIPHY API key. Turns on the GIPHY GIF picker in the composer's Add media menu. | — |
+| `GIPHY_ENABLED` | No | Set to `false` to hide GIPHY even when the key is set. | `true` |
+| `UNSPLASH_ACCESS_KEY` | No | Unsplash application access key. Turns on the Unsplash photo picker; picked photos credit the photographer. | — |
+| `UNSPLASH_REQUESTS_PER_MINUTE` | No | Unsplash searches a user may make per minute. | `30` |
+| `UNSPLASH_API_URL` | No | Unsplash API base URL (change it only to point at a mock). | `https://api.unsplash.com` |
+| `UNSPLASH_WEBSITE_URL` | No | Unsplash website, the host photographer links must stay on. | `https://unsplash.com` |
+| `UNSPLASH_DOWNLOAD_HOSTS` | No | Comma-separated hosts photos may be downloaded from (`*.host` matches subdomains only). | `images.unsplash.com` |
+| `GOOGLE_MEDIA_CLIENT_ID` | No | Client ID of the Google OAuth client (Web application) used for Google Drive and Google Photos. Separate from the login client (`GOOGLE_OAUTH_CLIENT`). | — |
+| `GOOGLE_MEDIA_CLIENT_SECRET` | No | Client secret of that OAuth client. Needed for Drive and Photos: the sign-in runs on the server with PKCE. | — |
+| `GOOGLE_MEDIA_CLIENT_REDIRECT` | No | Redirect URI registered with Google for that client. | `API_URI`/media-sources/google/callback |
+| `GOOGLE_MEDIA_API_KEY` | No | Google API key of the Picker. Google Drive needs it together with `GOOGLE_MEDIA_APP_ID`. | — |
+| `GOOGLE_MEDIA_APP_ID` | No | Google Cloud project number of the Picker. | — |
+| `GOOGLE_DRIVE_ENABLED` | No | Set to `false` to hide Google Drive even when its keys are set. | `true` |
+| `GOOGLE_PHOTOS_ENABLED` | No | Set to `true` to offer Google Photos (Photos Picker API, needs the OAuth client above). | `false` |
+| `GOOGLE_PHOTOS_MAX_ITEMS` | No | Photos a picker session may bring at once (never more than a post holds, 10). | `10` |
+| `GOOGLE_PHOTOS_POLLS_PER_MINUTE` | No | Picker session polls a user may make per minute. | `60` |
+| `GOOGLE_MEDIA_AUTHORIZE_URL` | No | Google authorization endpoint (change it only to point at a mock). | `https://accounts.google.com/o/oauth2/v2/auth` |
+| `GOOGLE_MEDIA_OAUTH_API` | No | Google OAuth token API base URL. | `https://oauth2.googleapis.com` |
+| `GOOGLE_DRIVE_API_URL` | No | Google Drive API base URL. | `https://www.googleapis.com/drive/v3` |
+| `GOOGLE_PICKER_SDK_URL` | No | Script the dashboard loads for the Google Picker. | `https://apis.google.com/js/api.js` |
+| `GOOGLE_DRIVE_DOWNLOAD_HOSTS` | No | Hosts Drive files may be downloaded from. | `www.googleapis.com,*.googleusercontent.com` |
+| `GOOGLE_PHOTOS_PICKER_API_URL` | No | Google Photos Picker API base URL. | `https://photospicker.googleapis.com` |
+| `GOOGLE_PHOTOS_DOWNLOAD_HOSTS` | No | Hosts Photos items may be downloaded from. | `lh3`–`lh6.googleusercontent.com`, `video-downloads.googleusercontent.com` |
+| `CANVA_CLIENT_ID` | No | Canva Connect integration client ID. In Canva set the redirect URL to `API_URI`/media-sources/canva/callback and the return navigation URL to `API_URI`/media-sources/canva/return. | — |
+| `CANVA_CLIENT_SECRET` | No | Canva Connect integration client secret. | — |
+| `CANVA_ENABLED` | No | Set to `false` to hide Canva even when its keys are set. | `true` |
+| `CANVA_API_URL` | No | Canva Connect API base URL. | `https://api.canva.com/rest/v1` |
+| `CANVA_AUTHORIZE_URL` | No | Canva authorization endpoint. | `https://www.canva.com/api/oauth/authorize` |
+| `CANVA_CODE_CHALLENGE_METHOD` | No | PKCE method for the Canva sign-in (`s256` or `plain`). | `s256` |
+| `CANVA_DOWNLOAD_HOSTS` | No | Hosts an exported design may be downloaded from. | `*.canva.com` |
+| `CANVA_EDITOR_HOSTS` | No | Hosts a design's edit URL may point at. | `*.canva.com` |
+| `CANVA_EXPORT_TIMEOUT_SECONDS` | No | Seconds to wait for Canva to export a design. | `120` |
+| `CANVA_EXPORT_POLL_SECONDS` | No | Seconds between checks of a running export. | `2` |
+| `MEDIA_IMPORT_TIMEOUT_SECONDS` | No | Seconds a media download job may run. | `600` |
+| `MEDIA_IMPORTS_PER_MINUTE` | No | Imports, Google and Canva sign-ins a user may start per minute. | `30` |
+
 ## AI Writing Assistant
 
 The composer can suggest captions, rewrite or shorten text, write image alt text and generate content ideas. It uses [WaveSpeed AI](https://wavespeed.ai/docs/llm-service-quick-start), whose text API is OpenAI-compatible. Without `WAVESPEED_API_KEY` the AI is off and its buttons are hidden. AI never saves or publishes anything: it only suggests, and you apply it. Only what you type in the AI panel (or the image you pick for alt text) is sent to the provider. Phishing detection keeps using OpenRouter (see below) and is independent.

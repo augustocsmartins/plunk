@@ -20,7 +20,10 @@ import {filterBySearch} from '../../../lib/search';
 import {openPostComposer} from '../../publish/composer/composerStore';
 import {MediaEditorDialog} from '../../publish/composer/media/MediaEditorDialog';
 import {MediaLightbox} from '../../publish/composer/media/MediaLightbox';
+import {MediaSourceMenu} from '../../publish/composer/media/MediaSourceMenu';
 import {MediaTray, type TrayUploader} from '../../publish/composer/media/MediaTray';
+import {useMediaSourceActions} from '../../../lib/mediaSources/useMediaSourceActions';
+import {useMediaSources} from '../../../lib/mediaSources/useMediaSources';
 import {WritingAssistant} from '../../publish/composer/WritingAssistant';
 import {LabelBadge} from '../../publish/LabelBadge';
 import {LabelFilterPopover} from '../../publish/LabelFilterPopover';
@@ -88,7 +91,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
   onLabelCreated: (label: IdeaLabelDto) => void;
   onGenerate?: () => void;
 }) {
-  const {t} = useTranslation();
+  const {t, locale} = useTranslation();
   const router = useRouter();
   const {data: config} = useConfig();
   const limits = mediaUploadLimitsFor(config);
@@ -135,6 +138,8 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
   });
   const room = Math.max(0, IDEA_MAX_MEDIA - media.length - uploader.entries.filter(entry => entry.state === 'uploading').length);
   const tray: TrayUploader = {...uploader, add: files => uploader.add(files.slice(0, room))};
+  const sources = useMediaSources(workspaceId);
+  const {track, editItemInCanva} = useMediaSourceActions(workspaceId, uploader.queue);
 
   const allLabels = useMemo(() => [...labels, ...created.filter(label => !labels.some(known => known.id === label.id))], [labels, created]);
   const chosen = allLabels.filter(label => labelIds.includes(label.id));
@@ -236,6 +241,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
                   {aiEnabled && (
                     <Button type="button" variant="ghost" size="sm" data-testid="idea-editor-assistant" aria-pressed={assistant} onClick={() => setAssistant(open => !open)}><Sparkles className="size-4" />{t('Use the AI assistant')}</Button>
                   )}
+                  <MediaSourceMenu testIdPrefix="idea-editor" workspaceId={workspaceId} sources={sources} heic={limits.heic} disabled={saving || room === 0} disabledReason={t('The idea already has the most media it can hold.')} locale={locale} onUpload={() => document.querySelector<HTMLInputElement>('[data-testid="idea-editor-file-input"]')?.click()} onImportStarted={started => void track(started)} />
                   {aiEnabled && onGenerate && !ideaId && <Button type="button" variant="ghost" size="sm" data-testid="idea-editor-generate" onClick={onGenerate}>{t('Generate ideas')}</Button>}
                 </div>
                 <MediaTray
@@ -255,6 +261,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
                   itemsOnly={room === 0}
                   onEdit={(index, tab) => setEditor({index, tab})}
                   onOpen={setLightbox}
+                  onEditInCanva={index => void editItemInCanva(media[index]!)}
                 />
                 {otherErrors.map(([field, message]) => <p key={field} className="text-sm text-red-600" role="alert" data-testid={`idea-editor-error-${field}`}>{message}</p>)}
               </>

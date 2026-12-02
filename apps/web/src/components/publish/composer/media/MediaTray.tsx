@@ -1,4 +1,4 @@
-import {AlertTriangle, FileText, GripVertical, ImagePlus, Loader2, Pencil, Play, Tag, Text, X} from 'lucide-react';
+import {AlertTriangle, FileText, GripVertical, ImagePlus, Loader2, Palette, Pencil, Play, Tag, Text, X} from 'lucide-react';
 import {type DragEvent, useEffect, useRef, useState} from 'react';
 
 import {type EditorRules, type EditorTab, editorTabsFor} from '../../../../lib/composer/mediaEditor';
@@ -8,6 +8,7 @@ import {heicDisplayName, heicPreviewUrl, uploadErrorMessage} from '../../../../l
 import {acceptAttribute, isDocument, isHeic, isVideo, mediaKey, type UploadLimits} from '../../../../lib/media/mediaType';
 import {isRetryable, type MediaUploadQueue, type PendingImport, type UploadEntry} from '../../../../lib/media/uploadClient';
 import {withCoversFor, videoFrameUrl} from '../../../../lib/media/videoCover';
+import {canvaDesignId} from '../../../../lib/mediaSources/canva';
 
 /** What a tray reads of an upload queue (`useMediaUpload`). */
 export interface TrayUploader {
@@ -84,6 +85,7 @@ export function MediaTray({
   editingLocked = false,
   onEdit,
   onOpen,
+  onEditInCanva,
   extra,
 }: {
   items: MediaItem[];
@@ -102,6 +104,8 @@ export function MediaTray({
   editingLocked?: boolean;
   onEdit: (index: number, tab: EditorTab) => void;
   onOpen?: (index: number) => void;
+  /** Reopens the Canva design a tile came from (shown only on tiles made in Canva); what comes back replaces the tile. */
+  onEditInCanva?: (index: number) => void;
   extra?: React.ReactNode;
 }) {
   const {t} = useTranslation();
@@ -227,6 +231,9 @@ export function MediaTray({
                     ) : null}
                     {tabs.includes('alt') && (
                       <button type="button" data-testid={`${testIdPrefix}-alt-${index}`} aria-label={t('Add alt text to {name}', {name})} title={t('Alt text')} disabled={disabled} className={`flex h-6 items-center justify-center rounded-md border px-1.5 text-[10px] font-semibold ${item.meta?.alt_text ? 'bg-neutral-900 text-white' : 'bg-white/90'}`} onClick={() => onEdit(index, 'alt')}><Text className="mr-0.5 size-3" />ALT</button>
+                    )}
+                    {onEditInCanva && canvaDesignId(item) && (
+                      <button type="button" data-testid={`${testIdPrefix}-canva-${index}`} aria-label={t('Edit {name} in Canva', {name})} title={t('Edit in Canva')} disabled={disabled} className="flex size-6 items-center justify-center rounded-md border bg-white/90" onClick={() => onEditInCanva(index)}><Palette className="size-3.5" /></button>
                     )}
                     {tabs.includes('tags') && (
                       <button type="button" data-testid={`${testIdPrefix}-tag-${index}`} aria-label={t('Tag people in {name}', {name})} title={t('Tag people')} disabled={disabled} className="flex size-6 items-center justify-center rounded-md border bg-white/90" onClick={() => onEdit(index, 'tags')}><Tag className="size-3.5" /></button>

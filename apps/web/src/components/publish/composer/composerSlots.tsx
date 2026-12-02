@@ -4,6 +4,7 @@ import {ComposerNetworkSettings} from './network-settings/ComposerNetworkSetting
 import {NETWORK_LABELS} from './ComposerAccountOptions';
 import {WritingAssistant} from './WritingAssistant';
 import {addFilesToTray, CardMedia} from './media/CardMedia';
+import {ComposerMediaMenu} from './media/ComposerMediaMenu';
 import {ComposerPreviews} from './previews/ComposerPreviews';
 import type {ComposerSlots} from './PostComposerDialog';
 
@@ -15,6 +16,7 @@ import type {ComposerSlots} from './PostComposerDialog';
 export function composerSlots(options: {fetchLinkCard?: FetchLinkCard} = {}): ComposerSlots {
   return {
     mediaTray: context => <CardMedia context={context} fetchLinkCard={options.fetchLinkCard} />,
+    mediaMenu: context => <ComposerMediaMenu context={context} />,
     networkSettings: context => {
       if (!context.destination) return null;
       const anchor = context.group.anchor;

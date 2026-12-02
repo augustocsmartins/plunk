@@ -85,6 +85,8 @@ export interface ComposerSlots {
   templatesPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void}) => ReactNode;
   /** D6: the writing assistant panel (shows the assistant button when given and `aiEnabled`). */
   assistantPanel?: (context: ComposerSlotContext & {close: () => void; insert: (text: string) => void; replace: (text: string) => void}) => ReactNode;
+  /** F: the toolbar's media button: the upload and the external sources (Giphy, Unsplash, Google, Canva). */
+  mediaMenu?: (context: ComposerSlotContext) => ReactNode;
   /** D5: files pasted or dropped on a text box; true when the card's tray took them. */
   pasteFiles?: (context: ComposerSlotContext, files: File[]) => boolean;
   /** D4: the network previews; the shell shows the text as plain preview cards without it. */
@@ -434,6 +436,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
             onSelectEmoji={emoji => writeContent(group, `${contentOf(group)}${emoji}`)}
             onSelectSignature={signature => appendSignature(signature, group)}
             onSaveSignature={saveSignature}
+            extra={slots.mediaMenu?.(slotContext(group))}
           />
         }
       />

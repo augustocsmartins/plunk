@@ -47,6 +47,12 @@ import {Segments} from './controllers/Segments.js';
 import {Templates} from './controllers/Templates.js';
 import {Unsubscribe} from './controllers/Unsubscribe.js';
 import {Media} from './controllers/Media.js';
+import {MediaCanva} from './controllers/MediaCanva.js';
+import {MediaGiphy} from './controllers/MediaGiphy.js';
+import {MediaGoogle} from './controllers/MediaGoogle.js';
+import {MediaImport} from './controllers/MediaImport.js';
+import {MediaSources} from './controllers/MediaSources.js';
+import {MediaUnsplash} from './controllers/MediaUnsplash.js';
 import {Posts} from './controllers/Posts.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
 import {WorkspaceLabels} from './controllers/WorkspaceLabels.js';
@@ -201,6 +207,12 @@ const server = new (class extends Server {
       new Unsubscribe(),
       new Uploads(),
       new Media(),
+      new MediaSources(),
+      new MediaGiphy(),
+      new MediaUnsplash(),
+      new MediaImport(),
+      new MediaGoogle(),
+      new MediaCanva(),
       new Posts(),
       new PostsSchedule(),
       new PostsCalendar(),

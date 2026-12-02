@@ -9,6 +9,8 @@ import type {MediaItem} from '../../../../lib/composer/types';
 import {mediaUploadLimitsFor} from '../../../../lib/media/heic';
 import {directUpload, type UploadedMedia} from '../../../../lib/media/uploadClient';
 import {useMediaUpload} from '../../../../lib/media/useMediaUpload';
+import {registerCardMedia} from '../../../../lib/mediaSources/cardRegistry';
+import {useMediaSourceActions} from '../../../../lib/mediaSources/useMediaSourceActions';
 import type {ComposerSlotContext} from '../PostComposerDialog';
 import {ComposerLinkCard} from './LinkCardView';
 import {MediaEditorDialog} from './MediaEditorDialog';
@@ -58,6 +60,15 @@ export function CardMedia({context, fetchLinkCard}: {context: ComposerSlotContex
     },
   });
   const tray: TrayUploader = uploader;
+  const {track, editItemInCanva} = useMediaSourceActions(workspaceId ?? '', uploader.queue);
+  useEffect(
+    () =>
+      registerCardMedia(key, {
+        track,
+        pickFiles: () => document.querySelector<HTMLInputElement>(`[data-testid="${prefix}-file-input"]`)?.click(),
+      }),
+    [key, prefix, track],
+  );
 
   useEffect(() => context.reportUploads(key, {busy: uploader.busy, failed: uploader.failed}), [uploader.busy, uploader.failed, key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => reportUploads(key, {busy: false, failed: false}), [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,7 +91,7 @@ export function CardMedia({context, fetchLinkCard}: {context: ComposerSlotContex
 
   return (
     <div className="space-y-3" data-testid={`${prefix}-media`}>
-      <MediaTray items={items} onItems={setMedia} uploader={tray} limits={limits} transformBaseUrl={transformBaseUrl} disabled={disabled} testIdPrefix={prefix} contentTypes={contentTypes} rules={rules} itemErrors={itemErrors} editingLocked={editingLocked} onEdit={(index, tab) => setEditor({index, tab})} onOpen={setLightbox} />
+      <MediaTray items={items} onItems={setMedia} uploader={tray} limits={limits} transformBaseUrl={transformBaseUrl} disabled={disabled} testIdPrefix={prefix} contentTypes={contentTypes} rules={rules} itemErrors={itemErrors} editingLocked={editingLocked} onEdit={(index, tab) => setEditor({index, tab})} onOpen={setLightbox} onEditInCanva={index => void editItemInCanva(items[index]!)} />
       {card && (
         <ComposerLinkCard card={card} testIdPrefix={`${prefix}-link-card`} disabled={disabled} onRemove={() => destination && setMeta({...destination.meta, link_preview: false})} />
       )}
