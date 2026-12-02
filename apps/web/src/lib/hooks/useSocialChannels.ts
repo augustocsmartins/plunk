@@ -23,7 +23,7 @@ interface ConnectOptions {
 export function useSocialChannels(workspaceId: string) {
   const path = `/workspaces/${encodeURIComponent(workspaceId)}/social-channels`;
   const instagramPath = `${path}/instagram`;
-  const {data, error, isLoading, mutate} = useSWR<SocialChannelsResponse>(path, {keepPreviousData: false});
+  const {data, error, isLoading, mutate} = useSWR<SocialChannelsResponse>(workspaceId ? path : null, {keepPreviousData: false});
 
   return {
     channels: data?.data ?? [],

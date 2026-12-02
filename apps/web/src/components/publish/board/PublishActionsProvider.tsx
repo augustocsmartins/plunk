@@ -36,10 +36,25 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
   const abilities = usePublishAbilities(workspaceId);
   const {channels} = useSocialChannels(workspaceId);
   const [deleting, setDeleting] = useState<PostCardDto | null>(null);
+  const [confirmingRetry, setConfirmingRetry] = useState<PostCardDto | null>(null);
   const base = `/workspaces/${workspaceId}`;
   const reload = useCallback(() => mutate(isPublishKey(workspaceId)), [mutate, workspaceId]);
   const message = (failure: unknown) => (failure instanceof Error && failure.message ? failure.message : t('Something went wrong!'));
   const viewPost = useCallback((post: {id: string; status: PostCardDto['status']; socialAccountId: string | null}) => void router.push(detailsHref(post, {pathname: router.pathname, query: router.query as Query})), [router]);
+
+  const sendRetry = useCallback(
+    async (post: PostCardDto, commentChecked: boolean) => {
+      try {
+        await network.fetch('POST', `${base}/posts/${post.id}/retry`, (commentChecked ? {confirm_comment_checked: true} : {}) as never);
+        toast.success(t('Your post was queued to be published again.'));
+      } catch (failure) {
+        toast.error(message(failure));
+      } finally {
+        void reload();
+      }
+    },
+    [base, reload, t], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const actions = useMemo<PostActions>(
     () => ({
@@ -66,6 +81,14 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
         } finally {
           void reload();
         }
+      },
+      async retry(post) {
+        // A first comment whose write was never confirmed may already exist: the user checks Instagram before the retry is queued.
+        if (post.retryAsksCommentCheck) {
+          setConfirmingRetry(post);
+          return;
+        }
+        await sendRetry(post, false);
       },
       async duplicate(post) {
         try {
@@ -95,7 +118,7 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
         return response.data;
       },
     }),
-    [workspaceId, timezone, labels, abilities.canManageAccounts, base, reload, channels, router, t, viewPost], // eslint-disable-line react-hooks/exhaustive-deps
+    [workspaceId, timezone, labels, abilities.canManageAccounts, base, reload, channels, router, t, viewPost, sendRetry], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const confirmDelete = async () => {
@@ -119,6 +142,11 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
     <PostActionsContext.Provider value={actions}>
       {children}
       <ConfirmDialog open={deleting !== null} onOpenChange={open => !open && setDeleting(null)} variant="destructive" title={t('Delete Post')} description={t('Are you sure you want to delete this post? This action cannot be undone.')} confirmText={t('Delete post')} cancelText={t('Cancel')} onConfirm={confirmDelete} />
+      <ConfirmDialog open={confirmingRetry !== null} onOpenChange={open => !open && setConfirmingRetry(null)} title={t('Try again')} description={t('Did you check Instagram and confirm the first comment is missing?')} confirmText={t('I checked, try again')} cancelText={t('Cancel')} onConfirm={async () => {
+        const post = confirmingRetry;
+        setConfirmingRetry(null);
+        if (post) await sendRetry(post, true);
+      }} />
     </PostActionsContext.Provider>
   );
 }

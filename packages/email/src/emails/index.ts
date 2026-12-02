@@ -7,3 +7,6 @@ export {EmailVerificationEmail} from './EmailVerification';
 export {PasswordResetEmail} from './PasswordReset';
 export {DomainVerifiedEmail} from './DomainVerified';
 export {DomainUnverifiedEmail} from './DomainUnverified';
+export {PostPublishedEmail, type PostMailPreview, type PostPublishedEmailProps} from './PostPublished';
+export {PostPublishFailedEmail, type PostPublishFailedEmailProps} from './PostPublishFailed';
+export {PostAtRiskEmail, type PostAtRiskEmailProps, type PostAtRiskGroup} from './PostAtRisk';

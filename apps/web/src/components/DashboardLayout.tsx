@@ -5,6 +5,7 @@ import {useLogout} from '../lib/hooks/useLogout';
 import {useUser} from '../lib/hooks/useUser';
 import {WIKI_URI} from '../lib/constants';
 import {OnboardingBanner} from './onboarding/OnboardingBanner';
+import {SidebarChannels} from './SidebarChannels';
 import {
   Activity,
   BarChart3,
@@ -216,7 +217,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 overflow-y-auto">
+      <nav className="max-h-[55%] shrink-0 px-3 py-4 overflow-y-auto">
         {navigation.map((section, sectionIndex) => (
           <div key={sectionIndex} className={sectionIndex > 0 ? 'mt-6' : ''}>
             {section.title && (
@@ -250,6 +251,11 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           </div>
         ))}
       </nav>
+
+      {/* Connected channels: publish links, submenus and, for admins, the order by drag (TryPost's NavChannels). */}
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="sidebar-channels-area">
+        <SidebarChannels onNavigate={() => setShowMobileMenu(false)} />
+      </div>
 
       {/* Settings & User Menu */}
       <div className="border-t border-neutral-200 p-3 space-y-1">

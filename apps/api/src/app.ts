@@ -54,6 +54,7 @@ import {MediaImport} from './controllers/MediaImport.js';
 import {MediaSources} from './controllers/MediaSources.js';
 import {MediaUnsplash} from './controllers/MediaUnsplash.js';
 import {Posts} from './controllers/Posts.js';
+import {NotificationPreferences} from './controllers/NotificationPreferences.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
 import {WorkspaceLabels} from './controllers/WorkspaceLabels.js';
 import {PostTemplates} from './controllers/PostTemplates.js';
@@ -215,6 +216,7 @@ const server = new (class extends Server {
       new MediaCanva(),
       new Posts(),
       new PostsSchedule(),
+      new NotificationPreferences(),
       new PostsCalendar(),
       new PostsBoard(),
       new PostsPublishPage(),

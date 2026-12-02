@@ -6,6 +6,7 @@ import {REDIS_URL} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {parseRedisUrl} from '../../utils/redis.js';
 import {setPublishDispatcher} from '../posts/PublishDispatch.js';
+import {registerPostNotifications} from './PostNotifications.js';
 import {finalizePublication} from './PublicationState.js';
 
 /** One queue per network in TryPost (`social-<platform>`); Instagram is the only network that publishes in this stage. */
@@ -42,6 +43,11 @@ export function createPostPublishQueue(): Queue {
 }
 
 let shared: Queue | undefined;
+/** The process-wide producer of the publish queue (the sweep hands per-workspace jobs to it). */
+export function sharedPostPublishQueue(): Queue {
+  shared ??= createPostPublishQueue();
+  return shared;
+}
 
 export const publishJobOptions = (uniqueAttempt: number, postId: string, delayMs = 0): JobsOptions => ({
   jobId: publishJobId(postId, uniqueAttempt),
@@ -63,6 +69,7 @@ export async function enqueuePostPublish(postId: string, uniqueAttempt = 0, dela
 /** Connects scheduling to publishing: a post written as `publishing` is queued after its transaction commits. */
 export function registerPostPublishing(): void {
   setPublishDispatcher(post => startPublish(post.id));
+  registerPostNotifications();
 }
 
 /** `PublishPost`: a post with a channel goes to the queue, one without is settled at once. */
@@ -82,3 +89,6 @@ export async function startPublish(postId: string, enqueue: (postId: string) => 
     signale.error('[POST-PUBLISH] Could not queue post', postId);
   }
 }
+
+/** A manual retry of a failed post: a fresh attempt number, so a finished job of the same post kept for the unique window never swallows it. */
+export const startManualRetry = (post: {id: string}): Promise<void> => startPublish(post.id, id => enqueuePostPublish(id, Date.now()));

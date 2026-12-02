@@ -47,6 +47,7 @@ export function PostBoardCard({post, showStatus, timezone}: {post: PostCardDto; 
   };
   const select = (action: PostCardMenuAction) => {
     if (action === 'details') open();
+    else if (action === 'retry') void actions.retry(post);
     else if (action === 'publish_now') void actions.schedule(post, 'publish_now');
     else if (action === 'move_drafts') void actions.schedule(post, 'draft');
     else if (action === 'duplicate') void actions.duplicate(post);

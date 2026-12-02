@@ -39,6 +39,7 @@ import {
   markPublicationWaitingForLimitRetry,
   writePublication,
 } from '../services/publishing/PublicationState.js';
+import {bindPublishedReel, type PublishedReel, publishesAsReel} from '../services/social/InstagramNextReelService.js';
 import {
   type PublishCredentials,
   markAccountTokenExpired,
@@ -90,6 +91,8 @@ export interface PublishProcessorDeps {
   /** Hands a failure that can be ours to the error tracker; documented rejections and expired tokens are not reported. */
   report: (error: unknown, context: Record<string, unknown>) => void;
   now: () => Date;
+  /** Hands a Reel that just went out to the "next Reel" automations (B4b); defaults to {@link bindPublishedReel}. */
+  bindReel?: (reel: PublishedReel) => Promise<unknown>;
   log: {warn: (message: string, data?: unknown) => void; error: (message: string, data?: unknown) => void};
 }
 
@@ -232,12 +235,23 @@ class PublishRun {
   private async recordPublishResult(result: PublishResult): Promise<void> {
     const threadReplyIds = result.thread_reply_ids;
     await markPublicationPublished(this.post, String(result.id), result.url ?? null, threadReplyIds);
+    await this.bindNextReel(String(result.id));
 
     const warnings = result[MEDIA_WARNINGS_RESULT];
     if (result[COMMENT_SKIPPED] === true || (warnings && warnings.length > 0)) {
       await writePublication(this.post.id, {
         errorContext: {...(result[COMMENT_SKIPPED] === true ? {[COMMENT_SKIPPED]: true} : {}), ...(warnings && warnings.length > 0 ? {[MEDIA_WARNINGS]: warnings} : {})},
       });
+    }
+  }
+
+  /** A Reel Plunk just published is the next Reel of the automations armed before it; a failure here never fails the publication. */
+  private async bindNextReel(mediaId: string): Promise<void> {
+    if (!publishesAsReel(this.post)) return;
+    try {
+      await (this.deps.bindReel ?? bindPublishedReel)({workspaceId: this.post.workspaceId, socialAccountId: this.account.id, mediaId, publishedAt: this.deps.now()});
+    } catch (error) {
+      this.deps.log.warn('[POST-PUBLISH] Could not bind the published Reel to its automations', {postId: this.post.id, error: error instanceof Error ? error.name : 'unknown'});
     }
   }
 

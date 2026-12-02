@@ -115,12 +115,13 @@ export async function buildApp() {
   const {WorkspaceSignatures} = await import('../../../controllers/WorkspaceSignatures.js');
   const {PostTemplates} = await import('../../../controllers/PostTemplates.js');
   const {Ideas} = await import('../../../controllers/Ideas.js');
+  const {NotificationPreferences} = await import('../../../controllers/NotificationPreferences.js');
   class TestServer extends Server {
     constructor() {
       super();
       this.app.use(json());
       this.app.use(cookieParser());
-      this.addControllers([new Posts(), new PostsSchedule(), new PostsCalendar(), new PostsBoard(), new PostsPublishPage(), new ComposerData(), new InstagramAudio(), new WorkspaceLabels(), new WorkspaceSignatures(), new PostTemplates(), new Ideas()]);
+      this.addControllers([new Posts(), new PostsSchedule(), new PostsCalendar(), new PostsBoard(), new PostsPublishPage(), new ComposerData(), new InstagramAudio(), new WorkspaceLabels(), new WorkspaceSignatures(), new PostTemplates(), new Ideas(), new NotificationPreferences()]);
       this.app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         const errors = error instanceof ValidationError ? error.errors : undefined;
         res.status(error instanceof HttpException ? error.code : 500).json({success: false, message: (error as Error).message, errors});
