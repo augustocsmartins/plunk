@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plunk-story-composer",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-01-01",
+  // Cloudflare Images binding: transforma e compõe a imagem dentro do Worker.
+  "images": { "binding": "IMAGES" },
+  "vars": {
+    // Origens (separadas por vírgula) de onde o Worker aceita ler a imagem: o domínio público do R2 (S3_PUBLIC_URL).
+    "ALLOWED_SRC_ORIGINS": "https://media.example.com",
+    // Raio do desfoque do fundo (1 a 250) e limite do arquivo de origem em bytes.
+    "BLUR_RADIUS": "100",
+    "MAX_SOURCE_BYTES": "26214400"
+  }
+  // Rota personalizada (opcional; sem ela o Worker responde em *.workers.dev):
+  // "routes": [{ "pattern": "story.example.com", "custom_domain": true }]
+  // O segredo STORY_COMPOSER_SECRET NÃO vai aqui: use `wrangler secret put STORY_COMPOSER_SECRET`.
+}
