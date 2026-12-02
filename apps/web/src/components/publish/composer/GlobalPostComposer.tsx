@@ -1,6 +1,6 @@
 import type {ComposerDataDto, PostDto, SignatureDto, SocialChannelDto} from '@plunk/types';
 import {useRouter} from 'next/router';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR, {useSWRConfig} from 'swr';
 
@@ -141,6 +141,10 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
   const edit = request?.edit ?? null;
   const start = useMemo(() => (edit ? editStart(edit, accounts) : null), [edit, accounts]);
   const ready = Boolean(bundle) && !isValidating;
+  // The dialog waits for fresh data only when it opens. A later revalidation (a second request, a reconnect) must not tear down a composer the user is typing in.
+  const freshFor = useRef<number | null>(null);
+  if (!open) freshFor.current = null;
+  else if (ready) freshFor.current = request.id;
   useEffect(() => {
     if (!start?.gone || !ready) return;
     closePostComposer();
@@ -149,7 +153,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
 
   // The dialog starts from the channels it is given (the ones asked for are selected when it opens), so it waits for the fresh data of the workspace.
   if (!open || !workspaceId) return null;
-  if (!loadError && (!bundle || isValidating)) return null;
+  if (!loadError && (!bundle || freshFor.current !== request.id)) return null;
   if (start?.gone) return null;
 
   const stepBack = (status: PostComposition['status']) => {
