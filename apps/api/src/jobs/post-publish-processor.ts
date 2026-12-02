@@ -291,6 +291,17 @@ class PublishRun {
         errorContext: {...(result[COMMENT_SKIPPED] === true ? {[COMMENT_SKIPPED]: true} : {}), ...(warnings && warnings.length > 0 ? {[MEDIA_WARNINGS]: warnings} : {})},
       });
     }
+    await this.afterPublish(result);
+  }
+
+  /** What the network does once its post is out (a Facebook Reel's cover); a failure here never fails the publication. */
+  private async afterPublish(result: PublishResult): Promise<void> {
+    if (this.factory?.afterPublish === undefined) return;
+    try {
+      await this.factory.afterPublish(this.post, result);
+    } catch (error) {
+      this.deps.log.warn('[POST-PUBLISH] Could not run what follows the publication', {postId: this.post.id, error: error instanceof Error ? error.name : 'unknown'});
+    }
   }
 
   /** A Reel Plunk just published is the next Reel of the automations armed before it; a failure here never fails the publication. */
@@ -523,12 +534,18 @@ export async function processPostPublishJob(job: Job<PostPublishJobData>, token?
   }
 }
 
-function createWorker(queueName: string, label: string, deps?: PublishProcessorDeps): Worker {
+/** The extra jobs a network's queue runs (the Facebook Reel cover), by job name. */
+const networkJobs = (network: SocialNetwork | undefined, deps?: PublishProcessorDeps) =>
+  network === undefined ? undefined : (deps?.registry ?? (stageRegistry ??= defaultPublisherRegistry())).get(network)?.jobs;
+
+function createWorker(queueName: string, label: string, deps?: PublishProcessorDeps, network?: SocialNetwork): Worker {
   const connection: RedisOptions = {maxRetriesPerRequest: null, enableReadyCheck: false, ...parseRedisUrl(REDIS_URL)};
   const worker = new Worker(
     queueName,
     async (job, token) => {
       if (job.name === 'publish') return processPostPublishJob(job as Job<PostPublishJobData>, token, deps);
+      const own = networkJobs(network, deps)?.[job.name];
+      if (own !== undefined) return own(job, token);
       return processPostPublishSchedule(job);
     },
     {connection, concurrency: 5, lockDuration: JOB_TIMEOUT_MS},
@@ -542,7 +559,7 @@ function createWorker(queueName: string, label: string, deps?: PublishProcessorD
 }
 
 /** One worker per network queue (`social-<network>`): the same job for every network, the network only picks the registry row. */
-export const createPostPublishWorker = (deps?: PublishProcessorDeps, network: SocialNetwork = 'INSTAGRAM'): Worker => createWorker(postPublishQueueName(network), network, deps);
+export const createPostPublishWorker = (deps?: PublishProcessorDeps, network: SocialNetwork = 'INSTAGRAM'): Worker => createWorker(postPublishQueueName(network), network, deps, network);
 
 /** The worker of the control queue: the minute sweep, the stuck-post recovery and the upcoming-connection checks. */
 export const createPostControlWorker = (): Worker => createWorker(POST_CONTROL_QUEUE, 'control');

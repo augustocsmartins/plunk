@@ -16,16 +16,20 @@ import {
 } from '../PublishErrors.js';
 
 describe('publisher registry', () => {
-  it('has a row for each of the six stage 5 networks, all still skeletons, and none for Instagram (the job builds that one)', () => {
+  it('has a row for each of the six stage 5 networks (Facebook publishes, the rest are still skeletons), and none for Instagram (the job builds that one)', () => {
     const registry = defaultPublisherRegistry();
     for (const network of PUBLISH_NETWORKS.filter(item => item !== 'INSTAGRAM')) {
       const factory = registry.get(network);
       expect(factory, network).not.toBeNull();
+      if (network === 'FACEBOOK') {
+        expect(factory).toMatchObject({network, implemented: true});
+        continue;
+      }
       expect(factory).toMatchObject({network, implemented: false});
       expect(() => factory!.createPublisher({} as never, {} as never, {} as never)).toThrow('not implemented');
     }
     expect(registry.get('INSTAGRAM')).toBeNull();
-    expect(registry.configuredNetworks()).toEqual([]);
+    expect(registry.configuredNetworks().filter(network => network !== 'FACEBOOK')).toEqual([]);
   });
 
   it('lists as configured only a network that publishes for real and has its configuration', () => {

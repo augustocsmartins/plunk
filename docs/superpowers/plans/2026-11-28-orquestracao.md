@@ -152,3 +152,5 @@ Início: 28/11/2026 23:25
 - 02/12 01:47 merge canais+ideias, correção do composer (7a2a4a9), suíte 5852 verde; publicado no forge-2. Rollback: plunk-rollback-d8.
 - 02/12 02:17 ciclo: Sonnet escreve o plano da etapa 5 (publicação nas outras 6 redes).
 - 02/12 06:45 usuário aceitou as recomendações da etapa 5 (D5 endurecida). Lançados: agente 1 (base A1-A5, plunk) e agente 2 (Worker do Story, plunk-canais branch etapa-5-story).
+- 02/12 09:20 base da etapa 5 + Worker do Story juntos (6017/6018; perf passa sozinho; tsc 0; build web ok). Lançados: Facebook (plunk) e Threads (plunk-canais, etapa-5-threads).
+- 02/12 09:47 etapa1-pg caiu por memória (duas suítes completas ao mesmo tempo; Docker 7,7 GB) e ficou em recuperação. clever_wing (suíte do Threads) segue rodando; encerramento negado ao subagente, aguardando autorização do usuário. Lição: nunca duas suítes completas em paralelo; paralelismo só em código, suíte uma por vez.

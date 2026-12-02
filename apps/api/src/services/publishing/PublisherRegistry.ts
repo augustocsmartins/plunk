@@ -5,7 +5,7 @@
  */
 import type {SocialNetwork} from '@plunk/shared';
 
-import {FACEBOOK_FACTORY} from './FacebookPublisher.js';
+import {FACEBOOK_FACTORY} from './FacebookFactory.js';
 import type {NetworkPublisherFactory} from './NetworkPublisher.js';
 import {PINTEREST_FACTORY} from './PinterestPublisher.js';
 import {TELEGRAM_FACTORY} from './TelegramPublisher.js';

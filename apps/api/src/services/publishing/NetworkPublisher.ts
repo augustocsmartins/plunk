@@ -18,6 +18,7 @@
  * its own); on a retry `once` returns the stored answer instead of calling again.
  */
 import type {Post, SocialAccount} from '@plunk/db';
+import type {Job} from 'bullmq';
 import type {SocialNetwork} from '@plunk/shared';
 
 import type {PostContext} from './PublishCheckpoint.js';
@@ -56,6 +57,9 @@ export interface PublishResult {
   thread_reply_ids?: string[];
   [COMMENT_SKIPPED]?: true;
   [MEDIA_WARNINGS_RESULT]?: string[];
+  /** Facebook: the feed video went out with the cover Facebook picked, and why (stored next to the publication, the post stays published). */
+  facebook_cover_warning?: true;
+  facebook_cover_failure?: Record<string, string>;
 }
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | {[key: string]: JsonValue};
@@ -106,4 +110,11 @@ export interface NetworkPublisherFactory<Config = unknown> {
   resumeCheckpoints: readonly string[];
   /** Checkpoints a wait for a network limit drops besides the common ones (see `withoutLimitWaitCheckpoints`). */
   discardOnLimitWait: readonly string[];
+  /**
+   * Work that follows a publication that went out (a cover set once the video is processed, a warning kept next to the result). It
+   * never fails the publication: the job logs what it throws.
+   */
+  afterPublish?(post: PublishPostRow, result: PublishResult): Promise<void>;
+  /** Jobs the network's queue runs besides the publish job (by job name); the worker of the network's queue dispatches to them. */
+  jobs?: Readonly<Record<string, (job: Job, token?: string) => Promise<void>>>;
 }

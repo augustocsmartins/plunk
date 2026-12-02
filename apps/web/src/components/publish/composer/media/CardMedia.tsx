@@ -1,4 +1,4 @@
-import {altTextMaxLength} from '@plunk/shared';
+import {altTextMaxLength, facebookLinkPreviewUrl} from '@plunk/shared';
 import {useEffect, useMemo, useRef, useState} from 'react';
 
 import {useConfig} from '../../../../lib/hooks/useConfig';
@@ -82,7 +82,7 @@ export function CardMedia({context, fetchLinkCard}: {context: ComposerSlotContex
 
   const anchor = group?.anchor;
   const takesLinkCard = Boolean(anchor && LINK_CARD_NETWORKS.includes(anchor.platform) && destination?.meta.link_preview !== false);
-  const {card} = useLinkCard(destination?.content ?? '', items, takesLinkCard ? fetchLinkCard : undefined);
+  const {card} = useLinkCard(destination?.content ?? '', items, takesLinkCard ? fetchLinkCard : undefined, anchor?.platform === 'FACEBOOK' ? facebookLinkPreviewUrl : undefined);
 
   const altLimit = Math.min(1000, ...context.accounts.filter(account => state.selectedAccountIds.includes(account.id)).map(account => altTextMaxLength(account.platform) ?? 1000));
   // The editor waits for exactly one network: with none picked there is nothing to edit for, and with several each card edits its own.

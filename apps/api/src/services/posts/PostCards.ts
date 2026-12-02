@@ -4,6 +4,7 @@ import {blocksDeletion, type PostStatusValue} from '@plunk/shared';
 import type {PostCardDto, PostCardLabel, PostMediaItem, PublishChannelSummary} from '@plunk/types';
 
 import {prisma} from '../../database/prisma.js';
+import {FACEBOOK_COVER_FAILURE, FACEBOOK_COVER_WARNING} from '../publishing/FacebookCover.js';
 import {COMMENT_SKIPPED} from '../publishing/InstagramPublisher.js';
 import {toPostDto} from './PostDto.js';
 import {contextOf, instagramCommentIsUnconfirmed, publishedSegments} from '../publishing/PublishCheckpoint.js';
@@ -62,7 +63,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => value !==
 /** What the card shows of a failed post: the category and when it failed, nothing else of the context (`PostCardResource`). */
 function failureOf(context: unknown): PostCardDto['failure'] {
   if (!isRecord(context)) return null;
-  const rest = Object.keys(context).filter(key => key !== COMMENT_SKIPPED && key !== 'media_warnings');
+  const rest = Object.keys(context).filter(key => key !== COMMENT_SKIPPED && key !== 'media_warnings' && key !== FACEBOOK_COVER_WARNING && key !== FACEBOOK_COVER_FAILURE);
   if (rest.length === 0) return null;
   return {category: typeof context.category === 'string' ? context.category : null, failedAt: typeof context.failed_at === 'string' ? context.failed_at : null};
 }
@@ -113,6 +114,7 @@ export async function loadCards(workspaceId: string, postIds: string[], options:
         retryAsksCommentCheck: isRetryable(post) && instagramCommentIsUnconfirmed(contextOf(post.errorContext)) && publishedSegments(contextOf(post.errorContext)).length > 0,
         failure: failureOf(post.errorContext),
         instagramCommentSkipped: isRecord(post.errorContext) && post.errorContext[COMMENT_SKIPPED] === true,
+        facebookCoverWarning: isRecord(post.errorContext) && post.errorContext[FACEBOOK_COVER_WARNING] === true,
         calendarAt: at?.toISOString() ?? null,
       },
     ];

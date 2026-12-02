@@ -58,6 +58,8 @@ export interface PostCardDto extends PostDto {
   retryAsksCommentCheck: boolean;
   failure: {category: string | null; failedAt: string | null} | null;
   instagramCommentSkipped: boolean;
+  /** A Facebook video kept Facebook's own cover instead of the one picked for it (the post is published). */
+  facebookCoverWarning: boolean;
   /** The instant the calendar places the card at: when it went out for a sent post, else when it is scheduled. */
   calendarAt: string | null;
 }
