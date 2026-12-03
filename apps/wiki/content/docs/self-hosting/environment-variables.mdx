@@ -369,7 +369,8 @@ All optional. They apply to the social publishing features.
 | --- | --- | --- | --- |
 | `PUBLICATION_DISCOVERY_INTERVAL_HOURS` | No | Hours between scans for new publications on each connected account (1 to 24). | `3` |
 | `PUBLICATION_DISCOVERY_OVERLAP_HOURS` | No | Hours each scan overlaps the previous one, so nothing published during a delay is missed. | `6` |
-| `ANALYTICS_REPORT_CACHE_SECONDS` | No | Seconds a computed report (Instagram automation stats) stays cached per workspace. `0` turns the cache off. | `60` |
+| `ANALYTICS_REPORT_CACHE_SECONDS` | No | Seconds a computed report (Instagram automation stats and social network insights) stays cached per workspace and filters. `0` turns the cache off. | `60` |
+| `ANALYTICS_EXPORT_INLINE_MAX_ROWS` | No | Posts above which an insights export (CSV or Markdown) is built by a background job and returned as a link instead of in the request (100 to 100000). | `2000` |
 | `REPURPOSE_POLL_INTERVAL_MINUTES` | No | Minutes between polls of a repurpose source account. | `15` |
 | `REPURPOSE_BACKOFF_MINUTES` | No | Minutes a repurpose waits after a failed poll. | `60` |
 | `RSS_FEEDS_POLL_INTERVAL_MINUTES` | No | Minutes between refreshes of each RSS feed. | `480` |

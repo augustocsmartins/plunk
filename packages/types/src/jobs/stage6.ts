@@ -26,7 +26,13 @@ export interface PostEventPayload {
 /** Jobs of the `analytics` queue. Per-account jobs carry the account; the scheduled sweeps carry nothing. */
 export type AnalyticsJobData =
   | {kind: 'followers-sweep' | 'discovery-sweep' | 'metrics-sweep' | 'day-close' | 'recovery-sweep'}
-  | {kind: 'followers' | 'discovery' | 'backfill' | 'metrics'; socialAccountId: string};
+  | {kind: 'followers' | 'discovery' | 'backfill' | 'metrics'; socialAccountId: string; attempt?: number}
+  /** Carries the latest follower count over a day without an observation. `date` is a UTC `YYYY-MM-DD`. */
+  | {kind: 'finalize'; socialAccountId: string; date: string}
+  /** One post's metrics for one observation day (`date`, UTC); `baseline` reads a post outside the 30-day window once. */
+  | {kind: 'publication-metrics'; publicationId: string; date: string; attempt?: number; baseline?: boolean}
+  /** A report export too large for the request: built in the worker and stored (D2 of the plan). */
+  | {kind: 'insights-export'; exportId: string};
 
 export interface RssJobData {
   kind: 'poll-sweep' | 'fetch-feed';

@@ -8,7 +8,7 @@ import {useActiveWorkspace} from '../contexts/ActiveWorkspaceProvider';
 import {network} from '../network';
 import {t} from '../i18n';
 
-export const ANALYTICS_TABS = ['overview', 'deliverability', 'engagement', 'audience'] as const;
+export const ANALYTICS_TABS = ['overview', 'deliverability', 'engagement', 'audience', 'social'] as const;
 export type AnalyticsTab = (typeof ANALYTICS_TABS)[number];
 
 export const RANGE_PRESETS = [

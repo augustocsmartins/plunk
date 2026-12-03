@@ -243,6 +243,8 @@ export const PUBLICATION_DISCOVERY_INTERVAL_HOURS = intEnv('PUBLICATION_DISCOVER
 export const PUBLICATION_DISCOVERY_OVERLAP_HOURS = intEnv('PUBLICATION_DISCOVERY_OVERLAP_HOURS', 6, 0, 168);
 // Seconds a computed report (Instagram automation stats, later network insights) stays cached per workspace and filters
 export const ANALYTICS_REPORT_CACHE_SECONDS = intEnv('ANALYTICS_REPORT_CACHE_SECONDS', 60, 0, 3600);
+// Posts above which an insights export is built by a background job instead of the request
+export const ANALYTICS_EXPORT_INLINE_MAX_ROWS = intEnv('ANALYTICS_EXPORT_INLINE_MAX_ROWS', 2000, 100, 100000);
 
 // Repurpose: minutes between polls of a source account, and the wait after a failed poll
 export const REPURPOSE_POLL_INTERVAL_MINUTES = intEnv('REPURPOSE_POLL_INTERVAL_MINUTES', 15, 1);

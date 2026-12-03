@@ -75,7 +75,8 @@ describe('tool registration', () => {
     expect(names).toContain('plunk_send_campaign');
     expect(names).toContain('plunk_delete_contact');
     expect(names).toContain('plunk_cancel_email');
-    expect(tools).toHaveLength(45);
+    // 45 email tools plus the 4 read-only results tools of the social networks (stage 6, block D)
+    expect(tools).toHaveLength(49);
 
     await close();
   });
@@ -86,7 +87,8 @@ describe('tool registration', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
 
     expect(names.length).toBeGreaterThan(0);
-    expect(names.filter((name) => /toggle|pause|social|channel/i.test(name))).toEqual([]);
+    // The results tools (read-only) are the only social ones; there is still no tool that toggles or pauses a channel.
+    expect(names.filter((name) => /toggle|pause|social|channel/i.test(name) && !/^plunk_(get_social_insights|get_channel_insights|list_channel_publications)$/.test(name))).toEqual([]);
 
     await close();
   });

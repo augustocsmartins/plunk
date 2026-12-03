@@ -47,6 +47,7 @@ import {createScheduledCampaignWorker} from './scheduled-processor.js';
 import {createSegmentCountWorker} from './segment-count-processor.js';
 import {createSocialWebhookWorker} from './social-webhook-processor.js';
 import {createWhatsAppWorker} from './whatsapp-processor.js';
+import {registerAnalyticsHandlers} from './analytics-processor.js';
 import {createStage6Workers} from './stage6-processors.js';
 import {createWorkflowWorker} from './workflow-processor-queue.js';
 
@@ -206,6 +207,7 @@ async function startWorkers() {
     signale.success('[WORKER] Social channel workers started');
 
     // Stage 6: results, RSS, repurpose, webhooks and notifications (each block registers its own handlers)
+    registerAnalyticsHandlers();
     workers.push(...createStage6Workers());
 
     signale.success('[WORKER] All workers started successfully');

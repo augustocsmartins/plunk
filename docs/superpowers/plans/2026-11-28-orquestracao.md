@@ -162,3 +162,4 @@ Início: 28/11/2026 23:25
 - 02/12 16:47 CI verde (14da5a7); PR #3 mergeado.
 - 02/12 19:18 PR #4 mergeado pelo usuário. D9: nada a migrar. Branch etapa-6 criada da next. Lançado bloco A da etapa 6.
 - 02/12 19:23 D10 revisada pelo usuário: manter 'Análises' e acrescentar aba 'Redes sociais'. Agente avisado.
+- 02/12 23:48 respostas do usuário registradas (§12). Bloco D: 2 falhas em 7467; agente corrige e aplica o fuso da instalação.

@@ -6,6 +6,7 @@ import {AudienceTab} from '../../components/analytics/AudienceTab';
 import {DeliverabilityTab} from '../../components/analytics/DeliverabilityTab';
 import {EngagementTab} from '../../components/analytics/EngagementTab';
 import {OverviewTab} from '../../components/analytics/OverviewTab';
+import {SocialInsightsTab} from '../../components/analytics/social/SocialInsightsTab';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {type AnalyticsTab, useAnalyticsFilters} from '../../lib/hooks/useAnalytics';
 import {t} from '../../lib/i18n';
@@ -15,6 +16,7 @@ const TABS: {value: AnalyticsTab; label: string}[] = [
   {value: 'deliverability', label: t('Deliverability')},
   {value: 'engagement', label: t('Engagement')},
   {value: 'audience', label: t('Audience')},
+  {value: 'social', label: t('Social networks')},
 ];
 
 export default function AnalyticsPage() {
@@ -34,7 +36,7 @@ export default function AnalyticsPage() {
         <div className="space-y-6">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold text-neutral-900">{t('Analytics')}</h1>
-            <p className="mt-2 text-sm text-neutral-500">{period}</p>
+            {filters.tab !== 'social' && <p className="mt-2 text-sm text-neutral-500">{period}</p>}
           </div>
 
           <Tabs value={filters.tab} onValueChange={value => void filters.setState({tab: value as AnalyticsTab})}>
@@ -49,7 +51,8 @@ export default function AnalyticsPage() {
                 </TabsList>
               </div>
               {/* Contacts are not tied to a stream, so the stream filter would do nothing there */}
-              <AnalyticsFilters filters={filters} showStream={filters.tab !== 'audience'} />
+              {/* The social networks tab brings its own period and channel filters */}
+              {filters.tab !== 'social' && <AnalyticsFilters filters={filters} showStream={filters.tab !== 'audience'} />}
             </div>
 
             <TabsContent value="overview" className="mt-6">
@@ -63,6 +66,9 @@ export default function AnalyticsPage() {
             </TabsContent>
             <TabsContent value="audience" className="mt-6">
               <AudienceTab filters={filters} />
+            </TabsContent>
+            <TabsContent value="social" className="mt-6">
+              <SocialInsightsTab />
             </TabsContent>
           </Tabs>
         </div>

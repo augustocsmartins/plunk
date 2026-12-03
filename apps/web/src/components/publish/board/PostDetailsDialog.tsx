@@ -10,6 +10,7 @@ import {isDeletedOnNetwork, isEditablePost, postChannelLabel, postDisplayStatus,
 import {MediaLightbox} from '../composer/media/MediaLightbox';
 import {ApprovalActions} from '../approvals/ApprovalActions';
 import {PostNotes} from '../notes/PostNotes';
+import {PostMetricsBand} from './PostMetricsBand';
 import {RecurrenceBanner} from '../recurrence/RecurrenceDialog';
 import {useUser} from '../../../lib/hooks/useUser';
 import {NetworkIcon, networkLabel} from '../NetworkIcon';
@@ -181,6 +182,7 @@ export function PostDetailsDialog({post, testKey, timezone, open, onOpenChange}:
             <PostCardLabels key={current.id} postId={current.id} labels={current.labels} testKey={`details-${key}`} />
             {current.recurrence && <RecurrenceBanner post={current} timezone={timezone} />}
             {current.status === 'pending_approval' && <ApprovalActions post={current} timezone={timezone} />}
+            {current.status === 'published' && current.publishStatus === 'published' && current.platform && <PostMetricsBand key={current.id} workspaceId={actions.workspaceId} postId={current.id} platform={current.platform} contentType={current.contentType ?? null} />}
             <div className="space-y-2" data-testid={`post-details-notes-${key}`}>
               <Button type="button" variant="ghost" size="sm" aria-expanded={notesOpen} data-testid={`post-details-notes-toggle-${key}`} onClick={() => setNotesOpen(open => !open)}>
                 <MessageSquare className="size-4" />{notesOpen ? t('Hide notes') : t('Show notes')}{noteCount !== null && ` (${noteCount})`}

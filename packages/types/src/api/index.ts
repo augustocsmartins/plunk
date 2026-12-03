@@ -21,3 +21,4 @@ export * from './post.js';
 export * from './publish.js';
 export * from './automationStats.js';
 export * from './postNotes.js';
+export * from './socialInsights.js';

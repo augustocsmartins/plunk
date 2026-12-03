@@ -16,6 +16,10 @@ export interface CollectorAccount {
   platform: string;
   platformUserId: string;
   scopes: readonly string[];
+  /** Instagram only: which login the connection used (`UNIFIED` is Facebook Login). */
+  metaLogin?: string | null;
+  /** The channel's own meta (a Telegram chat id, a YouTube uploads playlist...). */
+  meta?: unknown;
 }
 
 export type CollectorFactory<T> = (account: CollectorAccount) => T;
