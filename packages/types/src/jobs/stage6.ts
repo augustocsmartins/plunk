@@ -35,13 +35,18 @@ export type AnalyticsJobData =
   | {kind: 'insights-export'; exportId: string};
 
 export interface RssJobData {
-  kind: 'poll-sweep' | 'fetch-feed';
+  kind: 'poll-sweep' | 'fetch-feed' | 'fetch-item-image';
   feedId?: string;
+  itemId?: string;
+  /** Minutes between fetches of one feed (the sweep carries the configured value). */
+  intervalMinutes?: number;
 }
 
 export interface RepurposeJobData {
   kind: 'poll-sweep' | 'poll-source' | 'process-item';
   repurposeId?: string;
+  /** A source account is polled once for every repurpose that watches it. */
+  socialAccountId?: string;
   itemId?: string;
 }
 

@@ -18,14 +18,17 @@ export async function deletePost(workspaceId: string, postId: string, options: {
   const deleted = await withMediaDeletion(async deleter => {
     const tx = deleter.tx;
     await tx.$queryRaw`SELECT "id" FROM "posts" WHERE "id" = ${postId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
-    const locked = await tx.post.findFirst({where: {id: postId, workspaceId}, select: {id: true, status: true, publishStatus: true, socialAccountId: true}});
+    const locked = await tx.post.findFirst({where: {id: postId, workspaceId}, select: {id: true, status: true, publishStatus: true, socialAccountId: true, origin: true}});
     if (!locked) return false;
-    if (options.respectStatus && blocksDeletion(locked)) {
+    if (options.respectStatus && locked.origin !== 'network' && blocksDeletion(locked)) {
       throw new ValidationError([fieldError('post', 'posts.flash.cannot_delete_published')], messageFor('posts.flash.cannot_delete_published'));
     }
     await deleter.forPosts([postId]);
+    // What the network still shows is never imported back after the user deleted its post here (TryPost `PostObserver::deleting`).
+    await tx.analyticsPublication.updateMany({where: {postId}, data: {postDismissedAt: new Date()}});
     await tx.post.delete({where: {id: postId}});
-    gone.post = {id: postId, workspaceId, socialAccountId: locked.socialAccountId};
+    // A post imported from the network is not one of ours: deleting it announces nothing (TryPost `ImportedPostActionsTest`).
+    if (locked.origin !== 'network') gone.post = {id: postId, workspaceId, socialAccountId: locked.socialAccountId};
     return true;
   });
   if (deleted && gone.post) await PostEvents.emit('post.deleted', gone.post);

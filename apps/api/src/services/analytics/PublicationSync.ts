@@ -11,6 +11,7 @@ import type {AnalyticsSyncState, Prisma, SocialAccount} from '@plunk/db';
 
 import {PUBLICATION_DISCOVERY_OVERLAP_HOURS} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
+import {importExternalPosts} from '../posts/ImportExternalPosts.js';
 import {ChannelPermissions} from '../social/ChannelPermissions.js';
 import {AnalyticsCollectionError, asCollectionError} from './AnalyticsErrors.js';
 import {type ContextResolver, resolveCollectorContext} from './AnalyticsCredentials.js';
@@ -92,7 +93,16 @@ export interface SyncDeps {
   overlapHours: number;
 }
 
-export const defaultSyncDeps = (): SyncDeps => ({now: () => new Date(), context: account => resolveCollectorContext(account), overlapHours: PUBLICATION_DISCOVERY_OVERLAP_HOURS});
+/** Posts made outside Plunk become posts of the workspace once their page is stored (task G3); a failure here never fails the sync. */
+const importPage = async (account: SocialAccount): Promise<void> => {
+  try {
+    await importExternalPosts(account);
+  } catch {
+    // The next page or run imports them.
+  }
+};
+
+export const defaultSyncDeps = (): SyncDeps => ({now: () => new Date(), context: account => resolveCollectorContext(account), overlapHours: PUBLICATION_DISCOVERY_OVERLAP_HOURS, onPage: importPage});
 
 const historyGranted = (account: SocialAccount): boolean => ChannelPermissions.permits(subjectOf(collectorAccountOf(account)), 'post_history');
 

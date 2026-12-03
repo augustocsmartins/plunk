@@ -95,7 +95,7 @@ export function buildServer(config: PlunkMcpConfig): McpServer {
   registerSocialPostsTools(ctx, client);
   registerSocialChannelsTools(ctx, client);
   registerSocialResultsTools(ctx, client);
-  registerSocialRepurposeTools(ctx);
+  registerSocialRepurposeTools(ctx, client);
   registerSocialWebhooksTools(ctx, client);
 
   return server;

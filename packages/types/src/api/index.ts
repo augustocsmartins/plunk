@@ -23,3 +23,5 @@ export * from './automationStats.js';
 export * from './postNotes.js';
 export * from './socialInsights.js';
 export * from './developer.js';
+export * from './rss.js';
+export * from './repurpose.js';

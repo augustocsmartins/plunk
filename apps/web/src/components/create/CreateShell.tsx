@@ -3,12 +3,14 @@ import type {ReactNode} from 'react';
 
 import {useTranslation} from '../../lib/i18n';
 
-/** The Create area (TryPost `create.tabs`): a title, the Ideas and Templates tabs and the page of the tab (the tabs are links, the current one is marked). */
-export function CreateShell({tab, children}: {tab: 'ideas' | 'templates'; children: ReactNode}) {
+/** The Create area (TryPost `create.tabs`): a title, the Ideas, Templates, Feeds and Repurpose tabs and the page of the tab (the tabs are links, the current one is marked). */
+export function CreateShell({tab, children}: {tab: 'ideas' | 'templates' | 'feeds' | 'repurpose'; children: ReactNode}) {
   const {t} = useTranslation();
   const tabs = [
     {id: 'ideas' as const, label: t('Ideas'), href: '/create/ideas'},
     {id: 'templates' as const, label: t('Templates'), href: '/create/templates'},
+    {id: 'feeds' as const, label: t('Feeds'), href: '/create/feeds'},
+    {id: 'repurpose' as const, label: t('Repurpose'), href: '/create/repurpose'},
   ];
   return (
     <div className="space-y-6" data-testid={`create-${tab}`}>

@@ -12,6 +12,7 @@ import {FacebookCoverWarningCard} from '../FacebookCoverWarningCard';
 import {YouTubeCoverWarningCard} from '../YouTubeCoverWarningCard';
 import {InstagramCommentWarningCard} from '../InstagramCommentWarningCard';
 import {MediaLightbox} from '../composer/media/MediaLightbox';
+import {ImportedCover} from './ImportedCover';
 import {NetworkIcon, networkLabel} from '../NetworkIcon';
 import {ApprovalActions} from '../approvals/ApprovalActions';
 import {RecurrenceDialog, RecurrenceMarker} from '../recurrence/RecurrenceDialog';
@@ -175,6 +176,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
               {hiddenVisuals > 0 && <button type="button" aria-label={t('Open media')} className="absolute bottom-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-full bg-neutral-900/60 text-xs font-medium text-white" data-testid={`post-thumbnail-more-${post.id}`} onClick={() => setLightbox(MAX_THUMBNAILS)}>+{hiddenVisuals}</button>}
             </div>
           )}
+          {post.origin === 'network' && thumbnails.length === 0 && thread.length === 0 && <ImportedCover postId={post.id} meta={post.meta} platformUrl={post.platformUrl} />}
           <MediaLightbox items={visuals} startIndex={lightbox ?? 0} open={lightbox !== null} onOpenChange={value => !value && setLightbox(null)} />
         </div>
         {!publishing && <PostCardLabels className="-mt-1 px-4 pb-4" postId={post.id} labels={post.labels} testKey={post.id} />}

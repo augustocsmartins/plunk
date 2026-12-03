@@ -165,3 +165,4 @@ Início: 28/11/2026 23:25
 - 02/12 23:48 respostas do usuário registradas (§12). Bloco D: 2 falhas em 7467; agente corrige e aplica o fuso da instalação.
 - 03/12 11:09 bloco D commitado (perf falha sob carga, passa sozinho); publicando etapa 6 (A-D).
 - 03/12 11:16 etapa 6 (A-D) publicada no forge-2. Rollback: plunk-rollback-etapa5.
+- 03/12 12:24 decisões: importação sem baixar mídia; manter sk_/pk_ e ak_. Agente do bloco G avisado.

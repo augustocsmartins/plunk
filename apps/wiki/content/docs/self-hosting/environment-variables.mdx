@@ -382,6 +382,10 @@ All optional. They apply to the social publishing features.
 | `RSS_FEEDS_OG_IMAGE_MAX_ITEMS` | No | Items per refresh looked up for a cover image. | `20` |
 | `RSS_FEEDS_OG_IMAGE_MAX_AGE_DAYS` | No | Oldest item, in days, looked up for a cover image. | `14` |
 | `RSS_FEEDS_OG_IMAGE_MAX_PAGE_BYTES` | No | Largest article page read for a cover image, in bytes. | `262144` |
+| `RSS_FEEDS_FETCH_BUDGET_SECONDS` | No | Seconds one feed fetch may take, redirects and feed discovery included. | `10` |
+| `EXTERNAL_POSTS_IMPORT_LIMIT` | No | Newest publications made outside Plunk looked at per channel and run when importing them as posts. | `50` |
+| `EXTERNAL_POSTS_MATCH_WINDOW_MINUTES` | No | Minutes either side of a publication in which a Plunk post with the same text is taken as the same post. | `120` |
+| `POST_HISTORY_RETENTION_DAYS` | No | Days of network history imported as posts. | `730` |
 | `PUBLIC_API_REQUESTS_PER_MINUTE` | No | Requests per minute, per workspace, on the public API (API keys). | `60` |
 | `MCP_REQUESTS_PER_MINUTE` | No | MCP requests per minute per key. | `240` |
 | `MCP_REQUESTS_PER_HOUR` | No | MCP requests per hour per key. | `2400` |
