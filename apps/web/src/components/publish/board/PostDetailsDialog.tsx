@@ -1,6 +1,6 @@
 import type {PostCardDto} from '@plunk/types';
 import {Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Skeleton} from '@plunk/ui';
-import {ExternalLink, FileText, Pencil, Play, RotateCw, Send} from 'lucide-react';
+import {ExternalLink, FileText, MessageSquare, Pencil, Play, RotateCw, Send} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 
 import {formatMonthDayTime} from '../../../lib/calendar/dates';
@@ -8,6 +8,10 @@ import {useTranslation} from '../../../lib/i18n';
 import {isDocument, isVideo} from '../../../lib/media/mediaType';
 import {isDeletedOnNetwork, isEditablePost, postChannelLabel, postDisplayStatus, postPermalink, postPreview, postThreadOf, relativeTime} from '../../../lib/publish/postCard';
 import {MediaLightbox} from '../composer/media/MediaLightbox';
+import {ApprovalActions} from '../approvals/ApprovalActions';
+import {PostNotes} from '../notes/PostNotes';
+import {RecurrenceBanner} from '../recurrence/RecurrenceDialog';
+import {useUser} from '../../../lib/hooks/useUser';
 import {NetworkIcon, networkLabel} from '../NetworkIcon';
 import {ChannelAvatar} from './ChannelAvatar';
 import {Hint} from './Hint';
@@ -58,6 +62,9 @@ export function PostDetailsDialog({post, testKey, timezone, open, onOpenChange}:
   const [lightbox, setLightbox] = useState<{items: PostCardDto['media']; index: number} | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [noteCount, setNoteCount] = useState<number | null>(null);
+  const {data: viewer} = useUser();
   const text = useRef<HTMLParagraphElement>(null);
   const grouped = (post.groupPostsCount ?? 0) > 1;
 
@@ -172,6 +179,14 @@ export function PostDetailsDialog({post, testKey, timezone, open, onOpenChange}:
               </>
             )}
             <PostCardLabels key={current.id} postId={current.id} labels={current.labels} testKey={`details-${key}`} />
+            {current.recurrence && <RecurrenceBanner post={current} timezone={timezone} />}
+            {current.status === 'pending_approval' && <ApprovalActions post={current} timezone={timezone} />}
+            <div className="space-y-2" data-testid={`post-details-notes-${key}`}>
+              <Button type="button" variant="ghost" size="sm" aria-expanded={notesOpen} data-testid={`post-details-notes-toggle-${key}`} onClick={() => setNotesOpen(open => !open)}>
+                <MessageSquare className="size-4" />{notesOpen ? t('Hide notes') : t('Show notes')}{noteCount !== null && ` (${noteCount})`}
+              </Button>
+              {notesOpen && <PostNotes key={current.id} workspaceId={actions.workspaceId} postId={current.id} viewerId={viewer?.id} timezone={timezone} onCount={setNoteCount} />}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2" data-testid={`post-details-footer-${key}`}>
               <p className={`min-w-0 truncate text-sm ${current.origin === 'network' ? 'max-sm:hidden' : ''}`}>
                 {current.origin === 'network' && channel ? (

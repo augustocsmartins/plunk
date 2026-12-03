@@ -53,6 +53,8 @@ import {MediaGoogle} from './controllers/MediaGoogle.js';
 import {MediaImport} from './controllers/MediaImport.js';
 import {MediaSources} from './controllers/MediaSources.js';
 import {MediaUnsplash} from './controllers/MediaUnsplash.js';
+import {PostApprovals} from './controllers/PostApprovals.js';
+import {PostNotes} from './controllers/PostNotes.js';
 import {Posts} from './controllers/Posts.js';
 import {NotificationPreferences} from './controllers/NotificationPreferences.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
@@ -216,6 +218,8 @@ const server = new (class extends Server {
       new MediaGoogle(),
       new MediaCanva(),
       new Posts(),
+      new PostApprovals(),
+      new PostNotes(),
       new PostsSchedule(),
       new NotificationPreferences(),
       new PostsCalendar(),

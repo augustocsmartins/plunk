@@ -101,6 +101,9 @@ export async function finalizePublication(postId: string): Promise<SettledPost |
   if (outcome !== null) {
     // The post is settled for good once the transaction commits: a notifier that fails (e-mail down) never undoes it.
     await PostEvents.emit(outcome.successful ? 'post.published' : 'post.failed', outcome);
+    // A recurring post, published or failed, hands its rule to the next occurrence (idempotent under the post's lock).
+    const {scheduleNextOccurrence} = await import('../posts/PostRecurrence.js');
+    await scheduleNextOccurrence(outcome.id);
     try {
       await settledNotifier(outcome);
     } catch (error) {

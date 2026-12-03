@@ -11,7 +11,7 @@ import {LabelBadge} from '../LabelBadge';
 import {ChannelAvatar} from './ChannelAvatar';
 import {PostBoardCard} from './PostBoardCard';
 
-const STATUS_NAMES: Record<string, string> = {draft: 'Draft', scheduled: 'Scheduled', published: 'Published', failed: 'Failed'};
+const STATUS_NAMES: Record<string, string> = {draft: 'Draft', approvals: 'Approvals', scheduled: 'Scheduled', published: 'Published', failed: 'Failed'};
 
 /** The name of a column: the label's or the channel's own, else the status's, Untagged or No channel. */
 export function columnName(column: BoardColumnDefinition, t: (key: string) => string): string {

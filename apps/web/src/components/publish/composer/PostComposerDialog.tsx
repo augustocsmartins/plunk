@@ -103,6 +103,8 @@ export interface PostComposerDialogProps {
   userId?: string;
   socialAccounts: ComposerAccount[];
   initialPost?: ComposerInitialPost | null;
+  /** A member who needs approval never publishes directly: no "Now", and scheduling reads "Request approval" (default true). */
+  canPublishDirectly?: boolean;
   initialDraft?: ComposerInitialDraft | null;
   postId?: string | null;
   openAssistant?: boolean;
@@ -149,7 +151,7 @@ const scheduleDescription = (mode: ComposerScheduleMode): string =>
  * through `slots` (D4 to D6).
  */
 export function PostComposerDialog(props: PostComposerDialogProps) {
-  const {open, onOpenChange, workspaceId, userId, socialAccounts, initialPost = null, initialDraft = null, postId = null, labels = NO_LABELS, signatures = NO_SIGNATURES, aiEnabled = false, userTimezone = 'UTC', slots = {}, submitting = false, now} = props;
+  const {open, onOpenChange, workspaceId, userId, socialAccounts, initialPost = null, initialDraft = null, postId = null, labels = NO_LABELS, signatures = NO_SIGNATURES, aiEnabled = false, userTimezone = 'UTC', slots = {}, submitting = false, now, canPublishDirectly = true} = props;
   const {t} = useTranslation();
   const nextRouter = useRouter();
   const router = props.router ?? (nextRouter as unknown as GuardRouter);
@@ -180,6 +182,11 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   const singleChannel = selected.length === 1;
 
   const schedule = useComposerSchedule({accounts: selected, userId, initialPost, scheduledAt: state.scheduledAt, setScheduledAt, userTimezone});
+  // A member who needs approval never starts on "Now": it moves to the queue, or to a custom time when a channel has no posting times.
+  useEffect(() => {
+    if (canPublishDirectly || schedule.mode !== 'now') return;
+    if (!schedule.selectMode('next')) schedule.setMode('custom');
+  }, [canPublishDirectly, schedule.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const validation = useComposerValidation(state, selected, schedule.mode, schedule.scheduledInstant);
 
   const [openGroupKey, setOpenGroupKey] = useState<string | null>(null);
@@ -278,7 +285,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
   // --- schedule and submit --------------------------------------------------------------------------------------
   const withoutSlots = accountsWithoutSlots(selected);
   const isBatch = !postId && selected.length > 1;
-  const movesToDrafts = initialPost?.status === 'scheduled';
+  const movesToDrafts = initialPost?.status === 'scheduled' || initialPost?.status === 'pending_approval';
   const canSubmit = selected.length > 0 && !submitting && !uploading && !uploadFailed;
   const blocking = schedule.mode === 'custom' && !state.scheduledAt ? null : validation.blocking;
   const customWithoutTime = schedule.mode === 'custom' && !state.scheduledAt;
@@ -364,7 +371,9 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
 
   const submitLabel = isBatchLabel();
   function isBatchLabel(): string {
+    if (!canPublishDirectly) return t('Request approval');
     if (schedule.isQueueMode && !postId) return isBatch ? t('Add {count} to queue', {count: selected.length}) : t('Add to queue');
+    if (!canPublishDirectly) return t('Request approval');
     if (schedule.mode === 'now') return isBatch ? t('Publish posts') : t('Publish now');
     return isBatch ? t('Schedule posts') : t('Schedule');
   }
@@ -477,7 +486,7 @@ export function PostComposerDialog(props: PostComposerDialogProps) {
 
   const scheduleMenu = (
     <div className="space-y-0.5" data-testid="composer-schedule-menu">
-      {(['next', 'top', 'now', 'custom'] as const).map(mode => {
+      {(['next', 'top', 'now', 'custom'] as const).filter(mode => canPublishDirectly || mode !== 'now').map(mode => {
         const disabled = (mode === 'next' || mode === 'top') && schedule.queueBlocked;
         return (
           <div key={mode} className="group/option relative" data-testid={`composer-schedule-row-${mode}`}>

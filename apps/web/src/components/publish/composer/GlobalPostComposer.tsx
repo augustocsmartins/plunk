@@ -15,7 +15,7 @@ import {useTranslation} from '../../../lib/i18n';
 import {linkIdea} from '../../../lib/ideas/ideasApi';
 import {network} from '../../../lib/network';
 import {detailsHref, landingAfterSave, type Query, readEditId, safeReturnPath} from '../../../lib/publish/returnTo';
-import {isPublishKey} from '../board/PublishActionsProvider';
+import {isPublishKey, usePublishAbilities} from '../board/PublishActionsProvider';
 import {closePostComposer, openPostComposer, usePostComposerRequest} from './composerStore';
 import {composerSlots} from './composerSlots';
 import {PostComposerDialog, type ComposerSlots} from './PostComposerDialog';
@@ -71,7 +71,7 @@ export function editStart(post: PostDto, accounts: ComposerAccount[]): {initialP
   if (post.socialAccountId === null || (!channelKnown && post.status === 'draft')) return {initialPost: null, initialDraft: draft, gone: false};
   if (!channelKnown) return {initialPost: null, initialDraft: null, gone: true};
   return {
-    initialPost: {id: post.id, content: post.content ?? '', media: post.media as never, scheduled_at: post.scheduledAt, status: post.status, schedule_mode: post.scheduleMode, social_account_id: post.socialAccountId as string, content_type: post.contentType ?? undefined, meta: post.meta, label_ids: post.labelIds},
+    initialPost: {id: post.id, content: post.content ?? '', media: post.media as never, scheduled_at: post.scheduledAt, status: post.status, schedule_mode: post.scheduleMode, queue_position: post.approvalQueuePosition, social_account_id: post.socialAccountId as string, content_type: post.contentType ?? undefined, meta: post.meta, label_ids: post.labelIds},
     initialDraft: null,
     gone: false,
   };
@@ -88,6 +88,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
   const request = usePostComposerRequest();
   const {activeWorkspace} = useActiveWorkspace();
   const workspaceId = activeWorkspace?.id;
+  const abilities = usePublishAbilities(workspaceId);
   const {data: user} = useUser();
   const {data: config} = useConfig();
   const {mutate} = useSWRConfig();
@@ -229,6 +230,7 @@ export function GlobalPostComposer({slots}: {slots?: ComposerSlots}) {
       aiEnabled={config?.features.ai?.enabled === true}
       userTimezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       canManageAccounts
+      canPublishDirectly={abilities.canPublishDirectly}
       submitting={saving}
       error={error}
       loadFailed={Boolean(loadError)}

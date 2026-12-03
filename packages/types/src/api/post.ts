@@ -45,8 +45,27 @@ export interface PostDto {
   platformUrl: string | null;
   errorMessage: string | null;
   labelIds: string[];
+  /** Approval (stage 6): who asked, when, who approved and, for a queue request, where it goes in the queue. */
+  approvalRequestedAt: string | null;
+  approvalRequestedBy: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  approvalQueuePosition: 'next' | 'top' | null;
+  /** The rule of a recurring post (stage 6), or null. */
+  recurrence: PostRecurrenceDto | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PostRecurrenceDto {
+  interval: number;
+  frequency: 'day' | 'week' | 'month' | 'year';
+  /** Occurrences still to be scheduled after this post. */
+  remaining: number;
+  /** The series' first occurrence in the channel zone; null on the first post of a series. */
+  originAt: string | null;
+  /** The occurrence a publish-now consumed. */
+  anchorAt: string | null;
 }
 
 export interface QueueTimelineItem {

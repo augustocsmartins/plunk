@@ -54,6 +54,8 @@ interface Member {
   userId: string;
   email: string;
   role: 'OWNER' | 'ADMIN' | 'MEMBER';
+  /** Stage 6: this member's posts wait for approval. */
+  requiresApproval?: boolean;
 }
 
 interface TeamSettingsProps {
@@ -135,6 +137,20 @@ export function TeamSettings({workspaceId, currentUserRole, currentUserId}: Team
       }
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleRequiresApproval = async (userId: string, requiresApproval: boolean) => {
+    setError(null);
+    setSuccess(null);
+
+    try {
+      await network.fetch('PUT', `/workspaces/${workspaceId}/members/${userId}/requires-approval`, {requires_approval: requiresApproval} as never);
+      setSuccess(requiresApproval ? t('Posts of this member now wait for approval') : t('This member now publishes directly'));
+      await mutate();
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('Something went wrong!'));
     }
   };
 
@@ -274,6 +290,11 @@ export function TeamSettings({workspaceId, currentUserRole, currentUserId}: Team
                             {member.role.toLowerCase()}
                           </Badge>
                         )}
+                        {member.role === 'MEMBER' && member.requiresApproval && (
+                          <Badge variant="outline" className="ml-2 text-xs" data-testid={`member-needs-approval-${member.userId}`}>
+                            {t('Needs approval')}
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell>
                         {canModify && (
@@ -284,6 +305,14 @@ export function TeamSettings({workspaceId, currentUserRole, currentUserId}: Team
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              {member.role === 'MEMBER' && (
+                                <DropdownMenuItem
+                                  data-testid={`member-requires-approval-${member.userId}`}
+                                  onClick={() => handleRequiresApproval(member.userId, !member.requiresApproval)}
+                                >
+                                  {member.requiresApproval ? t('Let publish directly') : t('Require approval')}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 className="text-red-600 focus:text-red-600"
                                 onClick={() => setMemberToRemove(member)}

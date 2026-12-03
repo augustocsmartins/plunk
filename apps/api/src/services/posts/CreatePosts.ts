@@ -14,13 +14,15 @@ import {syncReplyMedia} from './ThreadReplyMedia.js';
 import {PostEvents} from './PostEvents.js';
 import {dispatchPublish} from './PublishDispatch.js';
 import {enqueue, isFreeSlot, loadQueueChannel, type QueuePositionValue} from './ReflowQueue.js';
+import {requiresApprovalIn} from './PostApproval.js';
+import {notifyApprovalRequested} from './ApprovalNotifications.js';
 
 type Json = Record<string, unknown>;
 
 export interface DestinationWrite {
   destination: ResolvedPostDestination;
   postGroupId: string;
-  status: 'draft' | 'scheduled' | 'publishing';
+  status: 'draft' | 'pending_approval' | 'scheduled' | 'publishing';
   scheduledAt: Date | null;
   queue: QueuePositionValue | null;
   queueSlot: boolean;
@@ -40,6 +42,7 @@ export async function createChannelPost(ctx: PostTx, userId: string | null, work
   const account = await tx.socialAccount.findFirst({where: {id: write.destination.socialAccountId, workspaceId}});
   if (!account) throw new NotFound('Social channel');
   const queued = write.queue !== null || write.queueSlot;
+  const pending = write.status === 'pending_approval';
   const post = await tx.post.create({
     data: {
       workspaceId,
@@ -48,7 +51,7 @@ export async function createChannelPost(ctx: PostTx, userId: string | null, work
       content: write.destination.content,
       media: [],
       status: write.status,
-      scheduleMode: queued ? 'queue' : write.status === 'scheduled' ? 'custom' : null,
+      scheduleMode: queued ? 'queue' : write.status === 'scheduled' || (pending && write.scheduledAt !== null) ? 'custom' : null,
       createdVia: write.createdVia,
       scheduledAt: write.queue === null ? write.scheduledAt : null,
       socialAccountId: account.id,
@@ -59,13 +62,14 @@ export async function createChannelPost(ctx: PostTx, userId: string | null, work
       contentType: write.destination.contentType,
       publishStatus: 'pending',
       meta: metaForChannel(write.destination.meta) as object,
+      ...(pending ? {approvalRequestedAt: new Date(), approvalRequestedBy: userId, approvalQueuePosition: write.queue} : {}),
     },
   });
   await syncOwnedMedia(ctx, post, write.destination.media, {errorKey: write.destination.mediaErrorKey, legacyItems: write.legacyMedia});
   await syncReplyMedia(ctx, post, metaForChannel(write.destination.meta), write.destination.mediaErrorKey.replace(/media$/, 'meta'));
   await assertPostMediaPublic(tx, post.id, write.status);
   if (write.labelIds.length > 0) await tx.postLabel.createMany({data: write.labelIds.map(labelId => ({postId: post.id, labelId})), skipDuplicates: true});
-  if (write.queue !== null) await enqueue(tx, account.id, post.id, write.queue, write.now);
+  if (write.queue !== null && !pending) await enqueue(tx, account.id, post.id, write.queue, write.now);
   return tx.post.findUniqueOrThrow({where: {id: post.id}});
 }
 
@@ -83,6 +87,8 @@ export async function createPosts(
   const groupId = randomUUID();
   const channelIds = resolved.destinations.map(destination => destination.socialAccountId);
   const needsLock = resolved.queue !== null || resolved.queueSlot !== null;
+  const pending = await requiresApprovalIn(prisma, workspaceId, userId, resolved.status);
+  const storedStatus = pending ? 'pending_approval' : resolved.status;
 
   const created = await postTransaction(
     needsLock ? channelIds : [],
@@ -96,8 +102,9 @@ export async function createPosts(
         const post = await createChannelPost(ctx, userId, workspaceId, {
           destination,
           postGroupId: groupId,
-          status: resolved.status,
-          scheduledAt: resolved.queueSlot ?? resolved.scheduledAt,
+          status: storedStatus,
+          // A request to publish now carries no time; a queue request carries none either (the slot is chosen on approval).
+          scheduledAt: pending && resolved.status === 'publishing' ? null : (resolved.queueSlot ?? resolved.scheduledAt),
           queue: resolved.queue,
           queueSlot: resolved.queueSlot !== null,
           labelIds: resolved.labelIds,
@@ -112,6 +119,7 @@ export async function createPosts(
           if (post.status === 'scheduled') await PostEvents.emit('post.scheduled', post);
         });
       }
+      if (pending) ctx.afterCommit(() => notifyApprovalRequested(posts.map(post => post.id), userId));
       return posts;
     },
     options.lockWaitMs,

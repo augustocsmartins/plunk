@@ -12,6 +12,8 @@ export interface MemberWithEmail {
   email: string;
   role: Role;
   createdAt: Date;
+  /** Stage 6: a member who needs approval writes posts, but scheduling or publishing waits for an approver. */
+  requiresApproval?: boolean;
 }
 
 /**

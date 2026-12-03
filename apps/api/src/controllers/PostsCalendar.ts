@@ -4,6 +4,7 @@ import type {NextFunction, Request, Response} from 'express';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
 import {buildCalendarPage} from '../services/posts/CalendarPage.js';
+import {pendingViewerOf} from '../services/posts/PostApproval.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
 /**
@@ -15,8 +16,9 @@ export class PostsCalendar {
   private async render(req: Request, res: Response, channelId: string | null) {
     const workspaceId = req.params.workspaceId as string;
     await MembershipService.requireAccess(res.locals.auth.userId, workspaceId);
+    const viewerId = await pendingViewerOf(workspaceId, res.locals.auth.userId);
     const view = typeof req.query.view === 'string' ? req.query.view : undefined;
-    const data = await buildCalendarPage({workspaceId, channelId, view, query: req.query});
+    const data = await buildCalendarPage({workspaceId, channelId, view, viewerId, query: req.query});
     return res.set('Cache-Control', 'no-store').json({success: true, data});
   }
 

@@ -108,6 +108,8 @@ export interface CalendarInput {
   channelId: string | null;
   view: unknown;
   query: Query;
+  /** A requester sees only their own pending requests; null reads all. */
+  viewerId?: string | null;
   now?: Date;
 }
 
@@ -142,7 +144,7 @@ export async function buildCalendarPage(input: CalendarInput): Promise<CalendarP
   const rangeEnd = startInstant(after, zone);
 
   const accounts = channel ? [] : await workspaceChannels(input.workspaceId);
-  const where = [...cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: filters.labelIds, untagged: filters.untagged}), ...statusCondition(status)];
+  const where = [...cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: filters.labelIds, untagged: filters.untagged, viewerId: input.viewerId ?? null}), ...statusCondition(status)];
 
   const cards: CalendarCard[] = [];
   if (type !== 'campaign') cards.push(...(await loadCards(input.workspaceId, await rangeIds(where, rangeStart, rangeEnd), {calendarAt})));
@@ -174,7 +176,7 @@ export async function buildCalendarPage(input: CalendarInput): Promise<CalendarP
     const {ids, nextCursor} = await keysetIds({
       from: Prisma.sql`"posts" p`,
       idColumn: Prisma.sql`p."id"`,
-      where: [...cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: filters.labelIds, untagged: filters.untagged}), statusIn(['draft']), Prisma.sql`p."scheduledAt" IS NULL`],
+      where: [...cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: filters.labelIds, untagged: filters.untagged, viewerId: input.viewerId ?? null}), statusIn(['draft']), Prisma.sql`p."scheduledAt" IS NULL`],
       keys: [{sql: Prisma.sql`p."createdAt"`, dir: 'desc', type: 'ts'}],
       limit: pageLimit(input.query.limit),
       cursor: scalarParam(input.query.undated_cursor),

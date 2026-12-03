@@ -12,6 +12,7 @@ import {duplicatePost} from '../services/posts/DuplicatePost.js';
 import {POST_WITH_LABELS, toPostDto} from '../services/posts/PostDto.js';
 import {fieldError} from '../services/posts/PostErrors.js';
 import {postGroup, setPostLabels} from '../services/posts/PostGroup.js';
+import {assertPostAccess} from '../services/posts/PostPolicy.js';
 import {updatePost} from '../services/posts/UpdatePost.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -20,7 +21,7 @@ const body = (req: Request): Record<string, unknown> => {
   return req.body as Record<string, unknown>;
 };
 
-/** Every member may write posts (approval is stage 6); the role only decides who may be told to reconnect a channel. */
+/** Every member may write posts (one who needs approval has the limits of `PostPolicy`); the role only decides who may be told to reconnect a channel. */
 async function access(req: Request, res: Response): Promise<{workspaceId: string; userId: string; canManageAccounts: boolean}> {
   const workspaceId = req.params.workspaceId as string;
   const userId = res.locals.auth.userId as string;
@@ -47,7 +48,8 @@ export class Posts {
   @Middleware([isAuthenticated])
   @CatchAsync
   public async show(req: Request, res: Response, _next: NextFunction) {
-    const {workspaceId} = await access(req, res);
+    const {workspaceId, userId} = await access(req, res);
+    await assertPostAccess(workspaceId, req.params.postId as string, userId);
     const post = await prisma.post.findFirst({where: {id: req.params.postId as string, workspaceId}, include: POST_WITH_LABELS});
     if (!post) throw new NotFound('Post');
     return res.json({success: true, data: toPostDto(post)});
@@ -58,6 +60,7 @@ export class Posts {
   @CatchAsync
   public async update(req: Request, res: Response, _next: NextFunction) {
     const {workspaceId, userId, canManageAccounts} = await access(req, res);
+    await assertPostAccess(workspaceId, req.params.postId as string, userId);
     const result = await updatePost(workspaceId, req.params.postId as string, body(req), userId, {canManageAccounts});
     return res.json({success: true, data: {post: toPostDto(result.post), action: result.action}});
   }
@@ -66,7 +69,8 @@ export class Posts {
   @Middleware([isAuthenticated])
   @CatchAsync
   public async destroy(req: Request, res: Response, _next: NextFunction) {
-    const {workspaceId} = await access(req, res);
+    const {workspaceId, userId} = await access(req, res);
+    await assertPostAccess(workspaceId, req.params.postId as string, userId, {forDelete: true});
     await deletePostOrFail(workspaceId, req.params.postId as string, {respectStatus: true});
     return res.status(204).end();
   }

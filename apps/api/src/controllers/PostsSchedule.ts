@@ -7,6 +7,7 @@ import {prisma} from '../database/prisma.js';
 import {NotFound, ValidationError} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
+import {assertPostAccess} from '../services/posts/PostPolicy.js';
 import {moveToSlot} from '../services/posts/MoveToSlot.js';
 import {toPostDto} from '../services/posts/PostDto.js';
 import {fieldError, messageFor, postValidation} from '../services/posts/PostErrors.js';
@@ -76,6 +77,7 @@ export class PostsSchedule {
       throw new ValidationError([fieldError('action', action === undefined ? 'validation.required' : 'validation.in')], messageFor('validation.in'));
     }
     const kind = action as PostScheduleActionValue;
+    await assertPostAccess(workspaceId, postId, userId);
     const post = await prisma.post.findFirst({where: {id: postId, workspaceId}, select: {id: true, status: true, socialAccountId: true}});
     if (!post) throw new NotFound('Post');
 

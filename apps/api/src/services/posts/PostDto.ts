@@ -43,6 +43,15 @@ export function toPostDto(post: PostWithLabels): PostDto {
     platformUrl: post.platformUrl,
     errorMessage: post.errorMessage,
     labelIds: post.labels.map(label => label.labelId).sort(),
+    approvalRequestedAt: post.approvalRequestedAt?.toISOString() ?? null,
+    approvalRequestedBy: post.approvalRequestedBy,
+    approvedBy: post.approvedBy,
+    approvedAt: post.approvedAt?.toISOString() ?? null,
+    approvalQueuePosition: post.approvalQueuePosition === 'next' || post.approvalQueuePosition === 'top' ? post.approvalQueuePosition : null,
+    recurrence:
+      post.recurrenceFrequency !== null && post.recurrenceInterval !== null
+        ? {interval: post.recurrenceInterval, frequency: post.recurrenceFrequency, remaining: post.recurrenceRemaining ?? 0, originAt: post.recurrenceOriginAt?.toISOString() ?? null, anchorAt: post.recurrenceAnchorAt?.toISOString() ?? null}
+        : null,
     createdAt: post.createdAt.toISOString(),
     updatedAt: post.updatedAt.toISOString(),
   };

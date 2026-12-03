@@ -50,13 +50,13 @@ export function viewHref(view: PublishView, query: ListQuery, options: {phone?: 
 }
 
 /** The address of a list tab with the filters kept and what only opened something dropped. */
-export function tabHref(tab: 'queue' | 'drafts' | 'sent', query: Query): string {
+export function tabHref(tab: 'queue' | 'drafts' | 'sent' | 'approvals', query: Query): string {
   const search = queryString(query, ['edit', 'post', 'compose', 'return', 'tab', 'cursor']);
   return `/publish/${tab}${search ? `?${search}` : ''}`;
 }
 
 /** The query string of `GET publish/list`: the filters, the tab, the display zone and the post a link asks to open. */
-export function listSearch(query: ListQuery, tab: 'queue' | 'drafts' | 'sent', zone: string): string {
+export function listSearch(query: ListQuery, tab: 'queue' | 'drafts' | 'sent' | 'approvals', zone: string): string {
   const params = filterParams(query, {withZone: false});
   params.set('tab', tab);
   params.set('tz', zone);

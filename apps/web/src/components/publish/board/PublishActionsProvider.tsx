@@ -15,11 +15,12 @@ import {openPostComposer} from '../composer/composerStore';
 import {defaultPostActions, type PostActions, PostActionsContext} from './PostActionsContext';
 
 /** Whether the viewer can manage the workspace's channels and team: owners and admins (members create posts but do not manage). */
-export function usePublishAbilities(workspaceId: string | undefined): {canManageAccounts: boolean; canManageTeam: boolean} {
+export function usePublishAbilities(workspaceId: string | undefined): {canManageAccounts: boolean; canManageTeam: boolean; canPublishDirectly: boolean} {
   const {data} = useWorkspaces();
-  const role = Array.isArray(data) ? data.find(workspace => workspace.id === workspaceId)?.role : undefined;
-  const manager = role === 'OWNER' || role === 'ADMIN';
-  return {canManageAccounts: manager, canManageTeam: manager};
+  const workspace = Array.isArray(data) ? data.find(candidate => candidate.id === workspaceId) : undefined;
+  const manager = workspace?.role === 'OWNER' || workspace?.role === 'ADMIN';
+  // A member whose posts wait for approval (stage 6) does not publish directly; owners and admins always do.
+  return {canManageAccounts: manager, canManageTeam: manager, canPublishDirectly: manager || workspace?.requiresApproval !== true};
 }
 
 /** Every key the Publish views loaded for this workspace: after an action they all fetch again, so counts, the queue and the board agree. */
@@ -63,24 +64,42 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
       timezone,
       labels,
       canCreatePost: true,
-      canPublishDirectly: true,
+      canPublishDirectly: abilities.canPublishDirectly,
+      canApprove: abilities.canPublishDirectly,
       canManageAccounts: abilities.canManageAccounts,
       async schedule(post, action) {
         try {
           const response = await network.fetch<{success: true; data: {post: PostCardDto; notice: 'queue_added' | 'queue_moved_to_top' | null}}>('PUT', `${base}/posts/${post.id}/schedule`, {action} as never);
           const notice = response.data?.notice ?? null;
           const target = response.data?.post ?? post;
+          if (target.status === 'pending_approval') toast.success(t('Approval requested'));
           // Publishing now lands on the queue tab, where the post shows as publishing; the other actions stay on the tab they came from.
           if (action === 'publish_now') {
             const landing = landingAfterSave({pathname: router.pathname, query: router.query as Query}, {status: 'publishing'});
             if (landing && landing !== router.asPath) void router.push(landing);
           }
-          if (notice) toast.success(notice === 'queue_added' ? t('Your post was added to the queue.') : t('Your post was moved to the top of the queue.'), {action: {label: t('View post'), onClick: () => viewPost({id: target.id, status: target.status, socialAccountId: target.socialAccountId})}});
+          if (notice && target.status !== 'pending_approval') toast.success(notice === 'queue_added' ? t('Your post was added to the queue.') : t('Your post was moved to the top of the queue.'), {action: {label: t('View post'), onClick: () => viewPost({id: target.id, status: target.status, socialAccountId: target.socialAccountId})}});
         } catch (failure) {
           toast.error(message(failure));
         } finally {
           void reload();
         }
+      },
+      async approve(post, choice = {}) {
+        const response = await network.fetch<{success: true; data: {action: 'scheduled' | 'publishing' | null; post: PostCardDto}}>('POST', `${base}/posts/${post.id}/approve`, choice as never);
+        const {action, post: approved} = response.data;
+        toast.success(action === 'publishing' ? t('Post approved and publishing now') : approved.scheduleMode === 'queue' ? t('Post approved and added to queue') : t('Post approved and scheduled'));
+        void reload();
+      },
+      async reject(post) {
+        await network.fetch('POST', `${base}/posts/${post.id}/reject`, {} as never);
+        toast.success(t('Post rejected and moved to drafts'));
+        void reload();
+      },
+      async setRecurrence(post, rule) {
+        if (rule === null) await network.fetch('DELETE', `${base}/posts/${post.id}/recurrence`);
+        else await network.fetch('PUT', `${base}/posts/${post.id}/recurrence`, rule as never);
+        void reload();
       },
       async retry(post) {
         // A first comment whose write was never confirmed may already exist: the user checks Instagram before the retry is queued.
@@ -118,7 +137,7 @@ export function PublishActionsProvider({workspaceId, timezone, labels, children}
         return response.data;
       },
     }),
-    [workspaceId, timezone, labels, abilities.canManageAccounts, base, reload, channels, router, t, viewPost, sendRetry], // eslint-disable-line react-hooks/exhaustive-deps
+    [workspaceId, timezone, labels, abilities.canManageAccounts, abilities.canPublishDirectly, base, reload, channels, router, t, viewPost, sendRetry], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const confirmDelete = async () => {

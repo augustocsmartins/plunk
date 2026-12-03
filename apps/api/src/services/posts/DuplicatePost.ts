@@ -19,6 +19,25 @@ const SYSTEM_KEYS = ['reactions'];
  * Duplicates a post into an independent draft for the same channel, with its content, media (copied), labels and
  * settings (TryPost `DuplicatePost`). The copy never needs the queue: it is a draft.
  */
+/** The destination of a copy of `original`: its content, media, meta (without system keys) and labels (also the next occurrence of a series). */
+export function duplicateDestination(original: PostWithLabels): {write: Pick<DestinationWrite, 'destination' | 'labelIds' | 'legacyMedia'>} {
+  const stored = Array.isArray(original.media) ? (original.media as Json[]) : [];
+  const media = stored.map((item): MediaItemInput => ({
+    id: item.id as string,
+    meta: isRecord(item.meta) ? item.meta : undefined,
+    ...(item.source ? {source: item.source as string} : {}),
+    ...(item.source_meta ? {source_meta: item.source_meta as Record<string, unknown>} : {}),
+  }));
+  const meta = Object.fromEntries(Object.entries(isRecord(original.meta) ? original.meta : {}).filter(([key]) => !SYSTEM_KEYS.includes(key)));
+  return {
+    write: {
+      destination: {socialAccountId: original.socialAccountId!, network: original.platform as SocialNetwork, contentType: original.contentType!, content: original.content ?? '', meta: metaForChannel(meta), media, mediaErrorKey: 'media'},
+      labelIds: original.labels.map(label => label.labelId),
+      legacyMedia: stored,
+    },
+  };
+}
+
 export async function duplicatePost(workspaceId: string, postId: string, userId: string): Promise<PostWithLabels> {
   const original = await prisma.post.findFirst({where: {id: postId, workspaceId}, include: POST_WITH_LABELS});
   if (!original) throw new NotFound('Post');

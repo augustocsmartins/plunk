@@ -12,7 +12,10 @@ import {type PostTx, postTransaction} from './PostTransaction.js';
 import {syncReplyMedia} from './ThreadReplyMedia.js';
 import {PostEvents} from './PostEvents.js';
 import {dispatchPublish} from './PublishDispatch.js';
-import {enqueue, hasPostingSchedule, loadQueueChannel} from './ReflowQueue.js';
+import {enqueue, hasPostingSchedule, isFreeSlot, loadQueueChannel, type QueuePositionValue} from './ReflowQueue.js';
+import {approvalTransition, isApproval, isApprovalRequest, lockApproval, requiresApprovalIn} from './PostApproval.js';
+import {notifyApprovalDecision, notifyApprovalRequested} from './ApprovalNotifications.js';
+import {approvalRequesterId} from './PostApproval.js';
 
 type Json = Record<string, unknown>;
 export interface UpdateResult {
@@ -37,6 +40,7 @@ export async function updatePost(workspaceId: string, postId: string, data: Json
 /** {@link updatePost} inside a transaction whose channel lock the caller already holds. */
 export async function updatePostIn(ctx: PostTx, workspaceId: string, postId: string, data: Json, actorId: string, options: {canManageAccounts?: boolean; now?: Date} = {}): Promise<UpdateResult> {
   const {tx} = ctx;
+  await lockApproval(tx, postId, ctx.waitMs);
   await tx.$queryRaw`SELECT "id" FROM "posts" WHERE "id" = ${postId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
   const post = await tx.post.findFirst({where: {id: postId, workspaceId}, include: POST_WITH_LABELS});
   if (!post) throw new NotFound('Post');
@@ -71,7 +75,7 @@ function keepsQueuedTime(post: PostWithLabels, data: Json, status: string, now: 
   return (
     status === 'scheduled' &&
     post.scheduleMode === 'queue' &&
-    post.status === 'scheduled' &&
+    (post.status === 'scheduled' || post.status === 'pending_approval') &&
     post.scheduledAt !== null &&
     post.scheduledAt.getTime() > now.getTime() &&
     !has(data, 'queue') &&
@@ -91,25 +95,39 @@ async function updateChannelPost(ctx: PostTx, post: PostWithLabels, data: Json, 
   if (position !== null && !hasPostingSchedule(channel)) throw postValidation('queue', 'posts.errors.queue_requires_schedule');
 
   const previousStatus = post.status;
-  const status = String(data.status ?? previousStatus);
+  // A pending request edited without a status stays a request (its status is only validated as a draft).
+  const keepsPending = previousStatus === 'pending_approval' && !has(data, 'status');
+  const status = keepsPending ? 'draft' : String(data.status ?? previousStatus);
   if (position === null && hasPostingSchedule(channel) && keepsQueuedTime(post, data, status, now)) position = 'next';
-  const keepsQueueSlot = position === 'next' && post.scheduleMode === 'queue' && post.scheduledAt !== null && post.scheduledAt.getTime() > now.getTime() && previousStatus === 'scheduled';
+  const pending = keepsPending || (await requiresApprovalIn(tx, post.workspaceId, actorId, status));
+  const keepsQueueSlot =
+    position === 'next' &&
+    post.scheduleMode === 'queue' &&
+    post.scheduledAt !== null &&
+    post.scheduledAt.getTime() > now.getTime() &&
+    (previousStatus === 'scheduled' || (previousStatus === 'pending_approval' && (await isFreeSlot(tx, channel, post.scheduledAt, post.id, now))));
   if (keepsQueueSlot) position = null;
-  const queueSlot = position === null && filled(data.queue_slot) ? String(data.queue_slot) : null;
+  if (keepsPending) position = (post.approvalQueuePosition as QueuePositionValue | null) ?? null;
+  const queueSlot = position === null && !keepsPending && filled(data.queue_slot) ? String(data.queue_slot) : null;
 
   let scheduledAt: string | null;
-  if (position !== null) scheduledAt = null;
+  if (keepsPending) scheduledAt = post.scheduledAt?.toISOString() ?? null;
+  else if (position !== null) scheduledAt = null;
   else if (keepsQueueSlot) scheduledAt = post.scheduledAt!.toISOString();
   else if (queueSlot) scheduledAt = queueSlot;
+  else if ((pending || previousStatus === 'pending_approval') && status === 'publishing') scheduledAt = null;
   else if (has(data, 'scheduled_at')) scheduledAt = (data.scheduled_at as string | null) ?? null;
   else scheduledAt = post.scheduledAt?.toISOString() ?? null;
 
   let mode: 'queue' | 'custom' | null;
-  if (position !== null) mode = 'queue';
+  if (keepsPending) mode = post.scheduleMode;
+  else if (position !== null) mode = 'queue';
   else if (status !== 'scheduled') mode = null;
   else if (keepsQueueSlot || queueSlot) mode = 'queue';
   else if (filled(data.scheduled_at)) mode = 'custom';
+  else if (pending) mode = 'custom';
   else mode = post.scheduleMode ?? 'custom';
+  const storedStatus = pending ? 'pending_approval' : (status as 'draft' | 'scheduled' | 'publishing');
 
   const meta = mergeMeta(post.meta, data.meta);
   const contentTypeInput =
@@ -119,10 +137,10 @@ async function updateChannelPost(ctx: PostTx, post: PostWithLabels, data: Json, 
     post.workspaceId,
     {
       status,
-      queue: position,
+      queue: keepsPending ? null : position,
       content: has(data, 'content') ? data.content : post.content,
       media: (data.media as unknown[] | null | undefined) ?? storedMedia,
-      scheduled_at: scheduledAt,
+      scheduled_at: keepsPending ? null : scheduledAt,
       label_ids: (data.label_ids as string[] | undefined) ?? post.labels.map(label => label.labelId),
       destinations: [{social_account_id: post.socialAccountId, content_type: contentTypeInput, meta}],
     },
@@ -134,28 +152,39 @@ async function updateChannelPost(ctx: PostTx, post: PostWithLabels, data: Json, 
     where: {id: post.id},
     data: {
       content: destination.content,
-      status: status as 'draft' | 'scheduled' | 'publishing',
+      status: storedStatus,
       scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
       scheduleMode: mode,
+      ...approvalTransition(previousStatus, storedStatus, actorId, pending ? position : null),
+      // A post taken back to drafts leaves its series.
+      ...(storedStatus === 'draft' ? {recurrenceInterval: null, recurrenceFrequency: null, recurrenceRemaining: null, recurrenceAnchorAt: null, recurrenceOriginAt: null} : {}),
       contentType: destination.contentType,
       meta: metaForChannel(destination.meta) as object,
     },
   });
   await syncOwnedMedia(ctx, post, destination.media);
   await syncReplyMedia(ctx, post, metaForChannel(destination.meta), 'meta');
-  await assertPostMediaPublic(tx, post.id, status);
+  await assertPostMediaPublic(tx, post.id, storedStatus);
   if (has(data, 'label_ids')) await syncLabels(ctx, post.id, (data.label_ids as string[]) ?? []);
-  if (position !== null) await enqueue(tx, post.socialAccountId!, post.id, position, now);
+  if (position !== null && !pending) await enqueue(tx, post.socialAccountId!, post.id, position, now);
 
-  if (status === 'scheduled' && previousStatus !== 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.scheduled', post));
-  if (status === 'draft' && previousStatus === 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.unscheduled', post));
+  if (storedStatus === 'scheduled' && previousStatus !== 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.scheduled', post));
+  if ((storedStatus === 'draft' || storedStatus === 'pending_approval') && previousStatus === 'scheduled') ctx.afterCommit(() => PostEvents.emit('post.unscheduled', post));
+  if (isApprovalRequest(previousStatus, storedStatus)) ctx.afterCommit(() => notifyApprovalRequested([post.id], actorId));
+  if (isApproval(previousStatus, storedStatus)) {
+    const requesterId = approvalRequesterId(post);
+    ctx.afterCommit(() => notifyApprovalDecision(post.id, 'approved', actorId, requesterId));
+  }
 
-  if (status === 'publishing') {
-    await tx.post.update({where: {id: post.id}, data: {scheduledAt: now}});
+  if (storedStatus === 'publishing') {
+    // Publishing now consumes the occurrence the post stood for, so a recurring series keeps its rhythm.
+    const occurrence = post.recurrenceAnchorAt ?? post.scheduledAt;
+    const recurring = post.recurrenceFrequency !== null && post.recurrenceInterval !== null;
+    await tx.post.update({where: {id: post.id}, data: {scheduledAt: now, recurrenceAnchorAt: recurring ? occurrence : null}});
     const fresh = await tx.post.findUniqueOrThrow({where: {id: post.id}, include: POST_WITH_LABELS});
     ctx.afterCommit(() => dispatchPublish(fresh));
     return {post: fresh, action: 'publishing'};
   }
   const fresh = await tx.post.findUniqueOrThrow({where: {id: post.id}, include: POST_WITH_LABELS});
-  return {post: fresh, action: status === 'scheduled' ? 'scheduled' : null};
+  return {post: fresh, action: storedStatus === 'pending_approval' ? 'pending_approval' : storedStatus === 'scheduled' ? 'scheduled' : null};
 }
