@@ -92,11 +92,11 @@ export function buildServer(config: PlunkMcpConfig): McpServer {
   registerDomainTools(ctx, client);
   registerWorkflowTools(ctx, client);
   // Social domains (stage 6): registered here once; each block fills its own module
-  registerSocialPostsTools(ctx);
-  registerSocialChannelsTools(ctx);
+  registerSocialPostsTools(ctx, client);
+  registerSocialChannelsTools(ctx, client);
   registerSocialResultsTools(ctx, client);
   registerSocialRepurposeTools(ctx);
-  registerSocialWebhooksTools(ctx);
+  registerSocialWebhooksTools(ctx, client);
 
   return server;
 }

@@ -11,3 +11,5 @@ export {PostPublishedEmail, type PostMailPreview, type PostPublishedEmailProps} 
 export {PostPublishFailedEmail, type PostPublishFailedEmailProps} from './PostPublishFailed';
 export {PostAtRiskEmail, type PostAtRiskEmailProps, type PostAtRiskGroup} from './PostAtRisk';
 export {PostCollaborationEmail, type PostCollaborationEmailProps, type PostCollaborationKind} from './PostCollaboration';
+export {WebhookPausedEmail, type WebhookPausedEmailProps} from './WebhookPaused';
+export {AccountDisconnectedEmail, type AccountDisconnectedEmailProps} from './AccountDisconnected';

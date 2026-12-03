@@ -48,11 +48,18 @@ export interface RepurposeJobData {
 export interface WebhookJobData {
   kind: 'deliver' | 'retention-sweep';
   webhookLogId?: string;
+  /** A replay delivers even when the webhook is not enabled. */
+  force?: boolean;
 }
 
-export interface NotificationJobData {
+export interface SendNotificationJobData {
   kind: 'send';
   type: string;
   userId: string;
+  /** The post, note or channel the notification is about. */
   subjectId: string;
+  /** What the type needs besides the subject (the kind of approval notice, the number of posts at risk). */
+  data?: Record<string, string | number>;
 }
+
+export type NotificationJobData = SendNotificationJobData | {kind: 'retention-sweep'};

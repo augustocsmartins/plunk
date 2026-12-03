@@ -65,6 +65,7 @@ export function stage6Schedules(discoveryHours = PUBLICATION_DISCOVERY_INTERVAL_
     sweep('poll-sweep', 'rss-poll-repeatable', '*/5 * * * *', {kind: 'poll-sweep', intervalMinutes: rssMinutes}, rssQueue),
     sweep('poll-sweep', 'repurpose-poll-repeatable', '*/5 * * * *', {kind: 'poll-sweep'}, repurposeQueue),
     sweep('retention-sweep', 'webhook-retention-repeatable', '15 4 * * *', {kind: 'retention-sweep'}, webhooksQueue),
+    sweep('retention-sweep', 'notification-retention-repeatable', '45 4 * * *', {kind: 'retention-sweep'}, notificationsQueue),
   ];
 }
 

@@ -15,6 +15,7 @@ import {
   type InstagramAdapterOptions,
   instagramAdapterForAccount,
 } from '../social/InstagramAdapter.js';
+import {notifyAccountDisconnected} from '../notifications/Notifications.js';
 import {isTransientGraphFailure} from '../social/MetaGraphError.js';
 import {TelegramApi} from '../social/TelegramApi.js';
 import {decryptSocialToken, encryptSocialToken} from '../social/socialTokenCrypto.js';
@@ -98,6 +99,7 @@ export async function verifyPublishCredentials(account: PublishAccount, config: 
  */
 export async function markAccountTokenExpired(accountId: string, message: string): Promise<boolean> {
   const {count} = await prisma.socialAccount.updateMany({where: {id: accountId, status: 'CONNECTED'}, data: {status: 'TOKEN_EXPIRED', errorMessage: message.slice(0, 500), webhookSubscribed: false, disconnectedAt: new Date()}});
+  if (count === 1) await notifyAccountDisconnected(accountId);
   return count === 1;
 }
 

@@ -35,6 +35,7 @@ import {NextSeo} from 'next-seo';
 import {
   AlertTriangle,
   CreditCard,
+  Code,
   Database,
   Globe,
   Instagram,
@@ -59,6 +60,7 @@ import {UnpaidInvoiceBanner} from '../../components/UnpaidInvoiceBanner';
 import {ApiKeyDisplay} from '../../components/ApiKeyDisplay';
 import {SmtpSettings} from '../../components/SmtpSettings';
 import {DataManagementSettings} from '../../components/DataManagementSettings';
+import {DeveloperSettings} from '../../components/developer/DeveloperSettings';
 import {TeamSettings} from '../../components/TeamSettings';
 import {SecuritySettings} from '../../components/SecuritySettings';
 import {WhatsAppSettings} from '../../components/WhatsAppSettings';
@@ -74,7 +76,7 @@ import {useWorkspaceSecurity} from '../../lib/hooks/useWorkspaceSecurity';
 import useSWR from 'swr';
 import {t} from '../../lib/i18n';
 
-type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'social' | 'labels' | 'signatures' | 'data' | 'team' | 'security';
+type TabId = 'general' | 'billing' | 'domains' | 'smtp' | 'whatsapp' | 'social' | 'labels' | 'signatures' | 'data' | 'team' | 'security' | 'developer';
 
 interface Tab {
   id: TabId;
@@ -98,8 +100,9 @@ const buildTabs = (options: {
   smtpEnabled: boolean;
   whatsappEnabled: boolean;
   publishingEnabled: boolean;
+  developerEnabled?: boolean;
 }): Tab[] => {
-  const {billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled} = options;
+  const {billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled, developerEnabled = false} = options;
   const allTabs: Tab[] = [
     {id: 'general', label: t('General'), icon: SettingsIcon},
     {id: 'team', label: t('Team'), icon: Users},
@@ -111,6 +114,7 @@ const buildTabs = (options: {
     {id: 'social', label: t('Social channels'), icon: Instagram},
     {id: 'labels', label: t('Labels'), icon: Tag, condition: publishingEnabled},
     {id: 'signatures', label: t('Signatures'), icon: PenLine, condition: publishingEnabled},
+    {id: 'developer', label: t('Developer'), icon: Code, condition: developerEnabled},
     {id: 'data', label: t('Data'), icon: Database},
   ];
   return allTabs.filter(tab => tab.condition !== false);
@@ -411,7 +415,7 @@ export default function Settings() {
           {/* Tabs */}
           <Tabs value={currentTab} onValueChange={handleTabChange} className="max-w-4xl">
             <TabsList className="max-w-full overflow-x-auto">
-              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled}).map(tab => {
+              {buildTabs({billingEnabled, smtpEnabled, whatsappEnabled, publishingEnabled, developerEnabled: currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'}).map(tab => {
                 const Icon = tab.icon;
                 return (
                   <TabsTrigger key={tab.id} value={tab.id} className="flex items-center gap-2" title={tab.label}>
@@ -874,6 +878,10 @@ export default function Settings() {
 
             <TabsContent value="signatures">
               <SignaturesPage key={activeWorkspace.id} workspaceId={activeWorkspace.id} />
+            </TabsContent>
+
+            <TabsContent value="developer">
+              <DeveloperSettings key={activeWorkspace.id} canManage={currentUserRole === 'OWNER' || currentUserRole === 'ADMIN'} />
             </TabsContent>
 
             {/* Data Management Tab */}

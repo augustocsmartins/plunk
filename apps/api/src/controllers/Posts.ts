@@ -21,6 +21,9 @@ const body = (req: Request): Record<string, unknown> => {
   return req.body as Record<string, unknown>;
 };
 
+/** Where a post came from: the dashboard, the REST API (a user API key) or the MCP server (a key sent by the MCP client). */
+const createdVia = (req: Request, res: Response): 'web' | 'api' | 'mcp' => (!res.locals.auth.apiKeyId ? 'web' : String(req.headers['user-agent'] ?? '').startsWith('plunk-mcp') ? 'mcp' : 'api');
+
 /** Every member may write posts (one who needs approval has the limits of `PostPolicy`); the role only decides who may be told to reconnect a channel. */
 async function access(req: Request, res: Response): Promise<{workspaceId: string; userId: string; canManageAccounts: boolean}> {
   const workspaceId = req.params.workspaceId as string;
@@ -40,7 +43,7 @@ export class Posts {
   @CatchAsync
   public async create(req: Request, res: Response, _next: NextFunction) {
     const {workspaceId, userId, canManageAccounts} = await access(req, res);
-    const posts = await createPosts(workspaceId, userId, {...body(req), created_via: 'web'}, {canManageAccounts});
+    const posts = await createPosts(workspaceId, userId, {...body(req), created_via: createdVia(req, res)}, {canManageAccounts});
     return res.status(201).json({success: true, data: posts.map(toPostDto)});
   }
 

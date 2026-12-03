@@ -5,6 +5,7 @@ import React from 'react';
 import {DASHBOARD_URI} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {wantsEmailFor} from '../NotificationPreferences.js';
+import {notify} from '../notifications/Notifications.js';
 import {mailPlatformUser, postPreview} from '../publishing/PostNotifications.js';
 import {approversOf} from './PostApproval.js';
 import {networkLabelOf, postDisplayName} from './PostPublication.js';
@@ -57,6 +58,7 @@ export async function notifyApprovalRequested(postIds: string[], requesterId: st
     });
     for (const approver of await approversOf(prisma, post.workspaceId)) {
       if (approver.id === requesterId || !wantsEmailFor(approver.notificationPreference, 'collaboration')) continue;
+      await notify({type: 'collaboration', userId: approver.id, subjectId: postId, data: {kind: 'post_approval_requested', actorId: requesterId}});
       await mailPlatformUser(approver.email, postMailText('en', 'post_approval_requested.subject', {name: requester.email}), element);
     }
   }
@@ -75,6 +77,7 @@ export async function notifyApprovalDecision(postId: string, decision: 'approved
   ]);
   if (!post || !approver || !requester || !wantsEmailFor(requester.notificationPreference, 'collaboration')) return;
   const kind = decision === 'approved' ? 'post_approved' : 'post_rejected';
+  await notify({type: 'collaboration', userId: requesterId, subjectId: postId, data: {kind, actorId: approverId}});
   const timezone = post.socialAccount?.timezone ?? 'UTC';
   const goesOut = post.scheduledAt ? inZone(post.scheduledAt, timezone) : post.status === 'publishing' ? postMailText('en', 'post_approved.now') : null;
   const element = React.createElement(PostCollaborationEmail, {

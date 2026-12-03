@@ -1,4 +1,8 @@
+import {ApiKeys} from '../controllers/ApiKeys.js';
+import {InAppNotifications} from '../controllers/InAppNotifications.js';
+import {SocialApi} from '../controllers/SocialApi.js';
 import {AutomationStats} from '../controllers/AutomationStats.js';
+import {SocialWebhooks} from '../controllers/SocialWebhooks.js';
 import {SocialInsights} from '../controllers/SocialInsights.js';
 import {SocialInsightsApi} from '../controllers/SocialInsightsApi.js';
 import {PublicReports} from '../controllers/PublicReports.js';
@@ -29,7 +33,7 @@ export function mountMetaWebhookParser(app: Application): void {
 }
 
 export function socialControllers() {
-  return [new SocialChannels(), new FacebookOAuth(), new PinterestOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new TelegramWebhooks(), new InstagramInbox(), new TrackedLinks(), new AutomationStats(), new SocialInsights(), new SocialInsightsApi(), new PublicReports()];
+  return [new SocialChannels(), new FacebookOAuth(), new PinterestOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new TelegramWebhooks(), new InstagramInbox(), new TrackedLinks(), new AutomationStats(), new SocialInsights(), new SocialInsightsApi(), new PublicReports(), new ApiKeys(), new SocialWebhooks(), new InAppNotifications(), new SocialApi()];
 }
 
 export {registerAccessLogTokens};

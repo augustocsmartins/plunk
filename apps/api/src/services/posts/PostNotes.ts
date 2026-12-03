@@ -7,6 +7,7 @@ import {DASHBOARD_URI} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {NotAllowed, NotFound, ValidationError} from '../../exceptions/index.js';
 import {wantsEmailFor} from '../NotificationPreferences.js';
+import {notify} from '../notifications/Notifications.js';
 import {mailPlatformUser, postPreview} from '../publishing/PostNotifications.js';
 import {approvalRequesterId, publishesDirectly} from './PostApproval.js';
 import {fieldError, messageFor} from './PostErrors.js';
@@ -144,6 +145,7 @@ async function sendNoteMail(member: Audience[number], note: NoteRow, postId: str
   const fresh = await prisma.postNote.findUnique({where: {id: note.id}, select: {id: true}});
   const post = await prisma.post.findUnique({where: {id: postId}, include: {socialAccount: {select: {displayName: true, username: true}}, workspace: {select: {name: true}}}});
   if (!fresh || !post) return;
+  await notify({type: 'post_note_added', userId: member.id, subjectId: note.id, data: {kind}});
   const people = audience.map(user => ({id: user.id, name: user.email}));
   const search = new URLSearchParams();
   if (post.socialAccountId) search.set('channel', post.socialAccountId);

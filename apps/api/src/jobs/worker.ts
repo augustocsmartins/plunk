@@ -48,6 +48,9 @@ import {createSegmentCountWorker} from './segment-count-processor.js';
 import {createSocialWebhookWorker} from './social-webhook-processor.js';
 import {createWhatsAppWorker} from './whatsapp-processor.js';
 import {registerAnalyticsHandlers} from './analytics-processor.js';
+import {registerWebhookEvents} from '../services/webhooks/WebhookEvents.js';
+import {registerNotificationHandlers} from './notification-processor.js';
+import {registerWebhookHandlers} from './webhook-processor.js';
 import {createStage6Workers} from './stage6-processors.js';
 import {createWorkflowWorker} from './workflow-processor-queue.js';
 
@@ -208,6 +211,9 @@ async function startWorkers() {
 
     // Stage 6: results, RSS, repurpose, webhooks and notifications (each block registers its own handlers)
     registerAnalyticsHandlers();
+    registerWebhookHandlers();
+    registerNotificationHandlers();
+    registerWebhookEvents();
     workers.push(...createStage6Workers());
 
     signale.success('[WORKER] All workers started successfully');
