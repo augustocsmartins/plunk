@@ -4,12 +4,15 @@ import Link from 'next/link';
 import {useState} from 'react';
 import {toast} from 'sonner';
 
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useTranslation} from '../../lib/i18n';
+import {AiSuggest} from '../AiSuggest';
 
 import {type EditStepDialogProps, getStepConfig, StepDialogShell, useStepUpdate} from './shared';
 
 export function SendWhatsAppStepDialog({step, workflowId, open, onOpenChange, onSuccess}: EditStepDialogProps) {
   const {t} = useTranslation();
+  const {activeWorkspace} = useActiveWorkspace();
   const config = getStepConfig(step);
   const recipient = config.recipient as {type?: string; phoneField?: string; customPhone?: string} | undefined;
 
@@ -22,6 +25,9 @@ export function SendWhatsAppStepDialog({step, workflowId, open, onOpenChange, on
   const [customPhone, setCustomPhone] = useState(recipient?.customPhone ?? '');
 
   const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
+  const aiPath = `/workspaces/${activeWorkspace?.id}/ai/whatsapp`;
+  const brief = name.trim() || message.trim();
+  const fits = (result: string): string | null => (result.length > WHATSAPP_MAX_MESSAGE_LENGTH ? t('Adding this would pass the {limit}-character limit. Shorten the message first.', {limit: WHATSAPP_MAX_MESSAGE_LENGTH}) : null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +83,16 @@ export function SendWhatsAppStepDialog({step, workflowId, open, onOpenChange, on
             onChange={e => setMessage(e.target.value)}
             placeholder={t('Hi {{firstName}}, your order {{event.orderId}} has shipped!')}
           />
+          {activeWorkspace && (
+            <div className="mt-2 flex flex-wrap items-start gap-2">
+              <AiSuggest path={aiPath} body={{task: 'subject', brief}} label={t('Suggest opening lines')} disabled={!brief}
+                canUse={line => fits(`${line}${message ? `\n${message}` : ''}`)} onPick={line => setMessage(`${line}${message ? `\n${message}` : ''}`)} />
+              <AiSuggest path={aiPath} body={{task: 'body', brief}} label={t('Draft message')} disabled={!brief}
+                canUse={text => fits(`${message}${message ? '\n\n' : ''}${text}`)} onPick={text => setMessage(`${message}${message ? '\n\n' : ''}${text}`)} />
+              <AiSuggest path={aiPath} body={{task: 'variations', current_content: message}} label={t('Suggest variations')} disabled={!message.trim()}
+                canUse={text => fits(text)} onPick={setMessage} />
+            </div>
+          )}
           <p className="text-xs text-neutral-500 mt-1.5">
             {t('Use the same variables as email templates, e.g.')}{' '}
             <code className="font-mono">{'{{firstName}}'}</code>, <code className="font-mono">{'{{event.orderId}}'}</code>.{' '}

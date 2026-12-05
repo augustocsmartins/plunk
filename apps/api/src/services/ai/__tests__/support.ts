@@ -65,13 +65,14 @@ export async function buildAiApp() {
   const {HttpException, ValidationError} = await import('../../../exceptions/index.js');
   const {PostAi} = await import('../../../controllers/PostAi.js');
   const {IdeasAi} = await import('../../../controllers/IdeasAi.js');
+  const {MessagingAi} = await import('../../../controllers/MessagingAi.js');
   const {Config} = await import('../../../controllers/Config.js');
   class TestServer extends Server {
     constructor() {
       super();
       this.app.use(json());
       this.app.use(cookieParser());
-      this.addControllers([new PostAi(), new IdeasAi(), new Config()]);
+      this.addControllers([new PostAi(), new IdeasAi(), new MessagingAi(), new Config()]);
       this.app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         const errors = error instanceof ValidationError ? error.errors : undefined;
         res.status(error instanceof HttpException ? error.code : 500).json({success: false, message: (error as Error).message, errors});

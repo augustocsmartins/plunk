@@ -10,6 +10,8 @@ export const AI_MESSAGES = {
   promptMinWords: `Use at least ${AI_PROMPT_MIN_WORDS} words.`,
   altError: 'Could not generate alt text. Please try again.',
   altImageOnly: 'Alt text can only be generated for images.',
+  messagingError: 'Could not generate suggestions. Please try again.',
+  confirmShare: 'Confirm that the conversation text may be sent to the AI provider.',
   ideasError: 'Could not generate ideas. Try again.',
   required: 'This field is required.',
   string: 'This must be text.',

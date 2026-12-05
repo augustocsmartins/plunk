@@ -18,6 +18,7 @@ import {
 import type {Segment, Template} from '@plunk/db';
 import {CampaignAudienceType, TemplateType} from '@plunk/db';
 import {NextSeo} from 'next-seo';
+import {EmailAiTools} from '../../components/EmailAiTools';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {EmailSettings} from '../../components/EmailSettings';
 import {EmailEditor} from '../../components/EmailEditor';
@@ -45,6 +46,7 @@ export default function CreateCampaignPage() {
   const [description, setDescription] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [htmlMode, setHtmlMode] = useState(false);
   const [from, setFrom] = useState('');
   const [fromName, setFromName] = useState('');
   const [replyTo, setReplyTo] = useState('');
@@ -326,6 +328,7 @@ export default function CreateCampaignPage() {
                       onChange={e => setSubject(e.target.value)}
                       required
                     />
+                    <EmailAiTools name={name} subject={subject} body={body} htmlMode={htmlMode} onSubject={setSubject} onBody={setBody} />
                   </div>
                 </CardContent>
               </Card>
@@ -339,6 +342,7 @@ export default function CreateCampaignPage() {
                   <EmailEditor
                     value={body}
                     onChange={setBody}
+                    onModeChange={mode => setHtmlMode(mode === 'html')}
                     segmentId={audienceType === CampaignAudienceType.SEGMENT ? segmentId || undefined : undefined}
                   />
                 </CardContent>

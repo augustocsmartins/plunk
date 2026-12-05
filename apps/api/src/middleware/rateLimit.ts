@@ -213,6 +213,8 @@ const aiBucket = (name: string) => rateLimit({name, refillPerSecond: AI_PER_MINU
 export const aiAssistRateLimit = aiBucket('ai:assist');
 export const aiAltTextRateLimit = aiBucket('ai:alt-text');
 export const aiIdeasRateLimit = aiBucket('ai:ideas');
+export const aiMessagingRateLimit = aiBucket('ai:messaging');
+export const aiInboxRateLimit = aiBucket('ai:inbox');
 
 /**
  * The media sources are throttled per user, like TryPost's `giphy`, `unsplash`, `media-imports` and `google-photos-polling`

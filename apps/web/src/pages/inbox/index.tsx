@@ -5,6 +5,7 @@ import {NextSeo} from 'next-seo';
 import Link from 'next/link';
 import {useRef, useState} from 'react';
 
+import {AiSuggest} from '../../components/AiSuggest';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useConfig} from '../../lib/hooks/useConfig';
@@ -127,12 +128,12 @@ function AccountInbox({workspaceId, accountId}: {workspaceId: string; accountId:
           {t(conversation.detailsUnavailable ? 'Conversation details unavailable' : describeError(thread.error))}
           {!conversation.detailsUnavailable && <Button variant="ghost" onClick={() => void thread.mutate()}>{t('Try again')}</Button>}
         </div>
-      ) : thread.data ? <Conversation key={conversation.id} thread={thread.data.data} send={send} /> : <Skeleton className="m-4 h-36" />}
+      ) : thread.data ? <Conversation key={conversation.id} workspaceId={workspaceId} accountId={accountId} thread={thread.data.data} send={send} /> : <Skeleton className="m-4 h-36" />}
     </Card>
   );
 }
 
-function Conversation({thread, send}: {thread: InstagramInboxThread; send: ReturnType<typeof useInstagramInbox>['send']}) {
+function Conversation({workspaceId, accountId, thread, send}: {workspaceId: string; accountId: string; thread: InstagramInboxThread; send: ReturnType<typeof useInstagramInbox>['send']}) {
   const {t, locale} = useTranslation();
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState('');
@@ -185,6 +186,9 @@ function Conversation({thread, send}: {thread: InstagramInboxThread; send: Retur
           <p role="status" className="text-sm text-amber-700">{t(notice)}</p>}
         {!thread.windowOpen && <p role="status" className="text-sm text-amber-700">{t('The Instagram messaging window is closed.')}</p>}
         <Label htmlFor="inbox-reply">{t('Reply on Instagram')}</Label>
+        <AiSuggest path={`/workspaces/${workspaceId}/social-channels/${accountId}/inbox/${encodeURIComponent(thread.id)}/ai/suggest-reply`} body={{confirm_share: true}}
+          label={t('Suggest a reply')} notice={t('The conversation text is sent to the AI provider.')} disabled={sending || !thread.windowOpen || !thread.messages.length}
+          onPick={text => setDraft(text.slice(0, 1000))} />
         <div className="flex items-end gap-2">
           <Textarea id="inbox-reply" rows={2} maxLength={1000} value={draft} disabled={sending || !thread.windowOpen}
             onChange={event => setDraft(event.target.value)} onKeyDown={event => {

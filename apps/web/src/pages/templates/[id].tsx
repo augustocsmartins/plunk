@@ -38,6 +38,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 import {TemplateSchemas, detectUnsubscribeSignal} from '@plunk/shared';
+import {EmailAiTools} from '../../components/EmailAiTools';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
 
@@ -52,6 +53,7 @@ export default function TemplateEditorPage() {
 
   const [editedTemplate, setEditedTemplate] = useState<Partial<Template>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [htmlMode, setHtmlMode] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isTestEmailDialogOpen, setIsTestEmailDialogOpen] = useState(false);
   const [testEmailAddress, setTestEmailAddress] = useState('');
@@ -289,6 +291,9 @@ export default function TemplateEditorPage() {
                   required
                   placeholder={t('e.g., Welcome to Acme')}
                 />
+                <EmailAiTools name={editedTemplate.name || ''} subject={editedTemplate.subject || ''} body={editedTemplate.body || ''} htmlMode={htmlMode}
+                  onSubject={subject => setEditedTemplate({...editedTemplate, subject})}
+                  onBody={body => setEditedTemplate({...editedTemplate, body})} />
                 <p className="text-xs text-neutral-500">{t('Use')}{' '}{'{{variableName}}'} {t('for dynamic content')}</p>
               </div>
 
@@ -319,6 +324,7 @@ export default function TemplateEditorPage() {
               <EmailEditor
                 value={editedTemplate.body || ''}
                 onChange={body => setEditedTemplate({...editedTemplate, body})}
+                onModeChange={mode => setHtmlMode(mode === 'html')}
               />
             </CardContent>
           </Card>

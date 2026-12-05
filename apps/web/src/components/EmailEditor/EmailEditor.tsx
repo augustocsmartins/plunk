@@ -50,6 +50,8 @@ interface EmailEditorProps {
   // When set, the "Preview as" dropdown is scoped to this segment's members
   // instead of all contacts in the workspace (used for SEGMENT-audience campaigns)
   segmentId?: string;
+  // Told whenever the editor switches between the visual editor and the HTML source (the AI tools do not rewrite HTML)
+  onModeChange?: (mode: 'visual' | 'html') => void;
 }
 
 const commonVariables = [
@@ -60,11 +62,12 @@ const commonVariables = [
   {name: 'manageUrl', description: t('Manage link')},
 ];
 
-export function EmailEditor({value, onChange, placeholder, subject, from, replyTo, segmentId}: EmailEditorProps) {
+export function EmailEditor({value, onChange, placeholder, subject, from, replyTo, segmentId, onModeChange}: EmailEditorProps) {
   // Detect if initial value has custom HTML and start in appropriate mode
   const initialMode = detectCustomHtmlPatterns(value) ? 'html' : 'visual';
 
   const [mode, setMode] = useState<'visual' | 'html'>(initialMode);
+  useEffect(() => onModeChange?.(mode), [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const [htmlContent, setHtmlContent] = useState(value);
   const [showVariableDialog, setShowVariableDialog] = useState(false);
   const [showImageDialog, setShowImageDialog] = useState(false);
