@@ -15,6 +15,8 @@ import type {Repurpose, RepurposeItem, SocialAccount} from '@plunk/db';
 
 import {REPURPOSE_BACKOFF_MINUTES, REPURPOSE_POLL_INTERVAL_MINUTES} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
+import {isAiAllowed} from '../ai/AiErrors.js';
+import {CaptionAdapter} from '../ai/CaptionAdapter.js';
 import {withMediaDeletion} from '../media/DeleteMedia.js';
 import {importRemoteFile} from '../media/RemoteMediaImporter.js';
 import {notifyApprovalRequested} from '../posts/ApprovalNotifications.js';
@@ -141,14 +143,14 @@ export async function pollSource(accountId: string, deps: PollDeps = {}): Promis
 
 const escapeHtml = (value: string): string => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** The caption cut to what the network allows, at a word boundary (hard when there is none); escaped, since content is stored as markup. */
-export function adaptCaption(caption: string, network: SocialNetwork, meta: Record<string, unknown> | null | undefined): string {
+/**
+ * The caption fitted to what the network allows (`CaptionAdapter`): untouched when it fits, else shortened by the AI (when configured), else cut at a
+ * word boundary (hard when there is none); escaped, since content is stored as markup. The adapter is shared by the destinations of one item so
+ * networks with the same limit ask the AI once.
+ */
+export async function adaptCaption(caption: string, network: SocialNetwork, meta: Record<string, unknown> | null | undefined, adapter: CaptionAdapter = new CaptionAdapter()): Promise<string> {
   const limit = Math.max(1, maxContentLength(network) - reservedLength(network, meta as never));
-  const chars = [...caption];
-  if (chars.length <= limit) return escapeHtml(caption);
-  const head = chars.slice(0, limit).join('');
-  const space = head.search(/\s\S*$/);
-  return escapeHtml((space > 0 ? head.slice(0, space) : head).trimEnd());
+  return escapeHtml(await adapter.adapt(caption, network, limit));
 }
 
 async function deleteItemPosts(item: RepurposeItem, only?: {status: 'draft'}): Promise<void> {
@@ -194,7 +196,7 @@ export async function processItem(itemId: string, downloadUrl: string, caption: 
   const accounts = new Map((await prisma.socialAccount.findMany({where: {workspaceId: repurpose.workspaceId, id: {in: destinations.map(destination => destination.social_account_id)}}})).map(account => [account.id, account]));
   const targets = destinations.flatMap(destination => {
     const account = accounts.get(destination.social_account_id);
-    return account ? [{account, destination, content: adaptCaption(caption, account.platform as SocialNetwork, destination.meta)}] : [];
+    return account ? [{account, destination}] : [];
   });
   if (targets.length === 0) {
     await prisma.repurposeItem.update({where: {id: item.id}, data: {status: 'failed', reason: 'no_usable_destinations'}});
@@ -204,13 +206,19 @@ export async function processItem(itemId: string, downloadUrl: string, caption: 
   const imported = await importRemoteFile(repurpose.workspaceId, {url: downloadUrl, filename: 'video.mp4'}, ['video'], {followRedirects: true, timeoutSeconds: 600});
   if (imported.media === undefined) throw new SourceDownloadError(`Could not download the source video for repurpose item ${item.id}.`);
   const upload = imported.media;
+  // After the download, so a retry of a failed download never asks the AI again; the adapter is shared so networks with one limit ask it once.
+  // Only a draft (a person reads it before anything goes out) may carry a model-written caption; publish mode only fits and cuts.
+  // The workspace gate of every other AI path applies too: a workspace that may not use the AI gets the word-boundary cut and no provider call.
+  const adapter = new CaptionAdapter({ai: repurpose.publishMode === 'draft' && (await isAiAllowed(repurpose.workspaceId))});
+  const contents: string[] = [];
+  for (const target of targets) contents.push(await adaptCaption(caption, target.account.platform as SocialNetwork, target.destination.meta, adapter));
 
   let postIds: string[];
   try {
     const created = await createPosts(repurpose.workspaceId, userId, {
       status: 'draft',
       created_via: 'repurpose',
-      destinations: targets.map(target => ({social_account_id: target.account.id, content_type: target.destination.content_type, content: target.content, media: [{...itemOf(upload), upload_token: upload.uploadToken}], meta: target.destination.meta ?? {}})),
+      destinations: targets.map((target, index) => ({social_account_id: target.account.id, content_type: target.destination.content_type, content: contents[index]!, media: [{...itemOf(upload), upload_token: upload.uploadToken}], meta: target.destination.meta ?? {}})),
     });
     postIds = created.map(post => post.id);
   } catch (error) {

@@ -66,13 +66,17 @@ export async function buildAiApp() {
   const {PostAi} = await import('../../../controllers/PostAi.js');
   const {IdeasAi} = await import('../../../controllers/IdeasAi.js');
   const {MessagingAi} = await import('../../../controllers/MessagingAi.js');
+  const {ResultsAi} = await import('../../../controllers/ResultsAi.js');
+  const {SocialAiApi} = await import('../../../controllers/SocialAiApi.js');
+  const {SocialInsights} = await import('../../../controllers/SocialInsights.js');
+  const {SocialInsightsApi} = await import('../../../controllers/SocialInsightsApi.js');
   const {Config} = await import('../../../controllers/Config.js');
   class TestServer extends Server {
     constructor() {
       super();
       this.app.use(json());
       this.app.use(cookieParser());
-      this.addControllers([new PostAi(), new IdeasAi(), new MessagingAi(), new Config()]);
+      this.addControllers([new PostAi(), new IdeasAi(), new MessagingAi(), new ResultsAi(), new SocialAiApi(), new SocialInsights(), new SocialInsightsApi(), new Config()]);
       this.app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
         const errors = error instanceof ValidationError ? error.errors : undefined;
         res.status(error instanceof HttpException ? error.code : 500).json({success: false, message: (error as Error).message, errors});

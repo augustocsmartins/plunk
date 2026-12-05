@@ -16,6 +16,7 @@ import {registerDomainTools} from './tools/domains.js';
 import {registerEmailTools} from './tools/email.js';
 import {registerEventTools} from './tools/events.js';
 import {registerSegmentTools} from './tools/segments.js';
+import {registerSocialAiTools} from './tools/social-ai.js';
 import {registerSocialChannelsTools} from './tools/social-channels.js';
 import {registerSocialPostsTools} from './tools/social-posts.js';
 import {registerSocialRepurposeTools} from './tools/social-repurpose.js';
@@ -95,6 +96,7 @@ export function buildServer(config: PlunkMcpConfig): McpServer {
   registerSocialPostsTools(ctx, client);
   registerSocialChannelsTools(ctx, client);
   registerSocialResultsTools(ctx, client);
+  registerSocialAiTools(ctx, client);
   registerSocialRepurposeTools(ctx, client);
   registerSocialWebhooksTools(ctx, client);
 

@@ -16,10 +16,10 @@ import {prisma} from '../../database/prisma.js';
 import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError, maxMessage} from './AiErrors.js';
 import {AiError, chat, promptLanguage} from './AiService.js';
-import {adaptCaption} from './PostShortener.js';
+import {adaptCaption} from './CaptionAdapter.js';
 import {ASSISTANT_MODES, type AssistantMode, assistantInstructions, modeRequiresPrompt} from './prompts.js';
 
-const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
+export const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
 
 export interface AssistInput {
   mode: AssistantMode;

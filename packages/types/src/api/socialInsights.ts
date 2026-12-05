@@ -107,6 +107,12 @@ export interface WorkspaceInsightsReport {
   sync: InsightsSyncStatus;
 }
 
+/** The AI summary of a period (stage 6, H2): a short reading of the numbers and ideas that follow from them; nothing is saved. */
+export interface InsightsAiSummary {
+  summary: string;
+  ideas: Array<{title: string; body: string}>;
+}
+
 export const CHANNEL_METRICS = [
   'posts', 'followers', 'net_followers', 'reactions', 'comments', 'engagement_rate', 'reposts', 'quotes', 'impressions',
   'clicks', 'views', 'shares', 'saves', 'follows_gained', 'profile_visits', 'reach', 'watch_time_minutes', 'average_watch_time_seconds',

@@ -34,6 +34,7 @@ vi.mock('nuqs', async () => {
 vi.mock('../../../../lib/network', () => ({network: {fetch: mocks.fetch}}));
 vi.mock('../../../../lib/constants', () => ({API_URI: 'https://api.example.com'}));
 vi.mock('../../../../lib/contexts/ActiveWorkspaceProvider', () => ({useActiveWorkspace: () => ({activeWorkspace: {id: 'studio'}})}));
+vi.mock('../../../../lib/hooks/useConfig', () => ({useConfig: () => ({data: {features: {ai: {enabled: false}}}})}));
 vi.mock('../../../../lib/hooks/useUser', () => ({useUser: () => ({data: {id: 'u1'}})}));
 vi.mock('next/link', () => ({default: ({children, href}: {children: ReactNode; href: string}) => <a href={href}>{children}</a>}));
 vi.mock('recharts', async () => {

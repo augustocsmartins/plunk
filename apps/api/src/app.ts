@@ -40,6 +40,7 @@ import {InstagramAudio} from './controllers/InstagramAudio.js';
 import {Ideas} from './controllers/Ideas.js';
 import {IdeasAi} from './controllers/IdeasAi.js';
 import {MessagingAi} from './controllers/MessagingAi.js';
+import {ResultsAi} from './controllers/ResultsAi.js';
 import {PostAi} from './controllers/PostAi.js';
 import {Invitations} from './controllers/Invitations.js';
 import {Oauth} from './controllers/Oauth/index.js';
@@ -235,6 +236,7 @@ const server = new (class extends Server {
       new Ideas(),
       new IdeasAi(),
       new MessagingAi(),
+      new ResultsAi(),
       new Webhooks(),
       new WhatsApp(),
       new WhatsAppActions(),

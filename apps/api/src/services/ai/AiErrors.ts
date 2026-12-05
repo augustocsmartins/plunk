@@ -11,6 +11,9 @@ export const AI_MESSAGES = {
   altError: 'Could not generate alt text. Please try again.',
   altImageOnly: 'Alt text can only be generated for images.',
   messagingError: 'Could not generate suggestions. Please try again.',
+  resultsError: 'Could not summarize the results. Please try again.',
+  noResults: 'There are no results in this period to summarize.',
+  captionRequired: 'Write the caption to adapt.',
   confirmShare: 'Confirm that the conversation text may be sent to the AI provider.',
   ideasError: 'Could not generate ideas. Try again.',
   required: 'This field is required.',
@@ -39,6 +42,11 @@ export function requireAiConfigured(): void {
 
 /** TryPost's `useAi` gate stops accounts without a subscription (402). Plunk has no per-account plan for AI: a disabled workspace is the stop. */
 export async function requireAiAllowed(workspaceId: string): Promise<void> {
+  if (!(await isAiAllowed(workspaceId))) throw new NeedToUpgrade(AI_MESSAGES.disabled);
+}
+
+/** The same gate as {@link requireAiAllowed} for work that has no request to refuse (a background job): it just skips the AI. */
+export async function isAiAllowed(workspaceId: string): Promise<boolean> {
   const workspace = await prisma.workspace.findUnique({where: {id: workspaceId}, select: {disabled: true}});
-  if (workspace?.disabled) throw new NeedToUpgrade(AI_MESSAGES.disabled);
+  return !workspace?.disabled;
 }

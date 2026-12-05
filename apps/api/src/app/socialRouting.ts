@@ -6,6 +6,7 @@ import {SocialRepurposes} from '../controllers/SocialRepurposes.js';
 import {SocialRss} from '../controllers/SocialRss.js';
 import {SocialWebhooks} from '../controllers/SocialWebhooks.js';
 import {SocialInsights} from '../controllers/SocialInsights.js';
+import {SocialAiApi} from '../controllers/SocialAiApi.js';
 import {SocialInsightsApi} from '../controllers/SocialInsightsApi.js';
 import {PublicReports} from '../controllers/PublicReports.js';
 import {FacebookOAuth} from '../controllers/FacebookOAuth.js';
@@ -35,7 +36,7 @@ export function mountMetaWebhookParser(app: Application): void {
 }
 
 export function socialControllers() {
-  return [new SocialChannels(), new FacebookOAuth(), new PinterestOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new TelegramWebhooks(), new InstagramInbox(), new TrackedLinks(), new AutomationStats(), new SocialInsights(), new SocialInsightsApi(), new PublicReports(), new ApiKeys(), new SocialWebhooks(), new SocialRss(), new SocialRepurposes(), new InAppNotifications(), new SocialApi()];
+  return [new SocialChannels(), new FacebookOAuth(), new PinterestOAuth(), new ThreadsOAuth(), new TikTokOAuth(), new YouTubeOAuth(), new InstagramOAuth(), new MetaWebhooks(), new TelegramWebhooks(), new InstagramInbox(), new TrackedLinks(), new AutomationStats(), new SocialInsights(), new SocialInsightsApi(), new SocialAiApi(), new PublicReports(), new ApiKeys(), new SocialWebhooks(), new SocialRss(), new SocialRepurposes(), new InAppNotifications(), new SocialApi()];
 }
 
 export {registerAccessLogTokens};

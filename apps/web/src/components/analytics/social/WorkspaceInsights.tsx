@@ -8,6 +8,7 @@ import {t} from '../../../lib/i18n';
 import {NetworkIcon, networkLabel} from '../../publish/NetworkIcon';
 import {ChartSkeleton, FigureBand, Panel, PanelEmpty, PanelError, RowsSkeleton} from '../primitives';
 import {CHANGE_TONE, contentTypeLabel, formatChange, formatMetric, metricLabel, networkKey} from './insightsFormat';
+import {ResultsAiSummary} from './ResultsAiSummary';
 import {ActivityGrid, PostsChart} from './SocialCharts';
 
 type Report = ReturnType<typeof useSocialInsightsData<WorkspaceInsightsReport>>;
@@ -66,6 +67,7 @@ export function WorkspaceInsights({filters, report}: {filters: SocialInsightsFil
         </Panel>
       ) : (
         <>
+          <ResultsAiSummary query={filters.query} />
           <Panel title={t('Top posts')} description={t('The posts with the most reactions and comments in this period.')}>
             {error && !data ? <PanelError onRetry={() => void mutate()} /> : !data ? <RowsSkeleton /> : <TopPosts reactions={data.topPosts.reactions} comments={data.topPosts.comments} />}
           </Panel>

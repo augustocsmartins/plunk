@@ -3501,5 +3501,10 @@
   "You are not allowed to manage repurposes.": "Você não tem permissão para gerenciar reaproveitamentos.",
   "You can follow up to {max} feeds.": "Você pode seguir até {max} feeds.",
   "{count} destinations": "{count} destinos",
-  "{count} of {total} feeds": "{count} de {total} feeds"
+  "{count} of {total} feeds": "{count} de {total} feeds",
+  "AI reading": "Leitura da IA",
+  "Only totals and your top posts are sent to the AI, never names or contacts.": "Só os totais e seus posts de maior destaque vão para a IA, nunca nomes nem contatos.",
+  "Summarize with AI": "Resumir com IA",
+  "Ideas from these results": "Ideias a partir destes resultados",
+  "Could not summarize the results. Please try again.": "Não foi possível resumir os resultados. Tente de novo."
 }

@@ -75,10 +75,63 @@ describe('processItem', () => {
     const posts = await postsOf(item.id);
     expect(posts[0]!.meta).toMatchObject({share_to_feed: false});
     for (const post of posts) expect([...post.content!].length).toBeLessThanOrEqual(2200);
-    expect(adaptCaption('short', 'INSTAGRAM', null)).toBe('short');
-    expect(adaptCaption('a'.repeat(3000), 'INSTAGRAM', null)).toHaveLength(2200);
-    expect(adaptCaption('one two three', 'THREADS', null)).toBe('one two three');
-    expect(adaptCaption('x '.repeat(400), 'THREADS', null).length).toBeLessThanOrEqual(500);
+    expect(await adaptCaption('short', 'INSTAGRAM', null)).toBe('short');
+    expect(await adaptCaption('a'.repeat(3000), 'INSTAGRAM', null)).toHaveLength(2200);
+    expect(await adaptCaption('one two three', 'THREADS', null)).toBe('one two three');
+    expect((await adaptCaption('x '.repeat(400), 'THREADS', null)).length).toBeLessThanOrEqual(500);
+  });
+
+  it('in draft mode (a person reviews it) the caption is shortened by the AI once for destinations that share a limit', async () => {
+    vi.stubEnv('WAVESPEED_API_KEY', 'test-key');
+    vi.stubEnv('WAVESPEED_LLM_BASE_URL', 'https://llm.example.test/v1');
+    const {item} = await setup({publishMode: 'draft'});
+    stubFetch(url => (url.hostname === 'llm.example.test' ? new Response(JSON.stringify({choices: [{message: {content: 'Tight & short <3'}}]}), {status: 200}) : bytesResponse(MP4)));
+    await processItem(item.id, URL1, 'palavra '.repeat(600));
+    expect(calls.filter(call => call.url.startsWith('https://llm.example.test'))).toHaveLength(1);
+    const posts = await postsOf(item.id);
+    expect(posts.map(post => post.content)).toEqual(['Tight &amp; short &lt;3', 'Tight &amp; short &lt;3']);
+    vi.unstubAllEnvs();
+  });
+
+  it('in draft mode a workspace that is not allowed to use the AI makes no provider call: the caption is the word-boundary cut', async () => {
+    vi.stubEnv('WAVESPEED_API_KEY', 'test-key');
+    vi.stubEnv('WAVESPEED_LLM_BASE_URL', 'https://llm.example.test/v1');
+    const {item, workspace} = await setup({publishMode: 'draft'});
+    await prisma.workspace.update({where: {id: workspace.id}, data: {disabled: true}});
+    stubFetch(url => (url.hostname === 'llm.example.test' ? new Response(JSON.stringify({choices: [{message: {content: 'AI WROTE THIS'}}]}), {status: 200}) : bytesResponse(MP4)));
+    await processItem(item.id, URL1, 'palavra '.repeat(600));
+    expect(calls.filter(call => call.url.startsWith('https://llm.example.test'))).toHaveLength(0);
+    const posts = await postsOf(item.id);
+    expect(posts).toHaveLength(2);
+    for (const post of posts) expect(post.content).toBe(('palavra '.repeat(600)).slice(0, 2200).replace(/\s\S*$/, ''));
+    expect((await prisma.repurposeItem.findUniqueOrThrow({where: {id: item.id}})).status).toBe('drafted');
+    vi.unstubAllEnvs();
+  });
+
+  it('in publish mode nothing generated is ever scheduled: no provider call, the caption is the word-boundary cut', async () => {
+    vi.stubEnv('WAVESPEED_API_KEY', 'test-key');
+    vi.stubEnv('WAVESPEED_LLM_BASE_URL', 'https://llm.example.test/v1');
+    const {item} = await setup();
+    stubFetch(url => (url.hostname === 'llm.example.test' ? new Response(JSON.stringify({choices: [{message: {content: 'AI WROTE THIS'}}]}), {status: 200}) : bytesResponse(MP4)));
+    await processItem(item.id, URL1, 'palavra '.repeat(600));
+    expect(calls.filter(call => call.url.startsWith('https://llm.example.test'))).toHaveLength(0);
+    const posts = await postsOf(item.id);
+    expect(posts.every(post => post.status === 'scheduled')).toBe(true);
+    for (const post of posts) {
+      expect(post.content).toBe(('palavra '.repeat(600)).slice(0, 2200).replace(/\s\S*$/, ''));
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it('a failing AI leaves the cut caption, never a failed item', async () => {
+    vi.stubEnv('WAVESPEED_API_KEY', 'test-key');
+    vi.stubEnv('WAVESPEED_LLM_BASE_URL', 'https://llm.example.test/v1');
+    const {item} = await setup({publishMode: 'draft'});
+    stubFetch(url => (url.hostname === 'llm.example.test' ? new Response('{}', {status: 500}) : bytesResponse(MP4)));
+    await processItem(item.id, URL1, 'palavra '.repeat(600));
+    for (const post of await postsOf(item.id)) expect([...post.content!].length).toBeLessThanOrEqual(2200);
+    expect((await prisma.repurposeItem.findUniqueOrThrow({where: {id: item.id}})).status).toBe('drafted');
+    vi.unstubAllEnvs();
   });
 
   it('a caption survives characters the sanitizer would treat as markup', async () => {

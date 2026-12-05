@@ -1,11 +1,13 @@
-import {Controller, Get, Middleware} from '@overnightjs/core';
+import {Controller, Get, Middleware, Post} from '@overnightjs/core';
 import type {NextFunction, Request, Response} from 'express';
 
 import {NotFound, ValidationError} from '../exceptions/index.js';
 import {requireAuth, requireEmailVerified} from '../middleware/auth.js';
+import {aiResultsRateLimit} from '../middleware/rateLimit.js';
 import {RANK_SORTS} from '../services/analytics/InsightsQueries.js';
 import {loadChannelInsights, loadChannelPublications, loadPublicationAnalytics, loadWorkspaceReport} from '../services/analytics/InsightsReport.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
+import {respondSummary} from './ResultsAi.js';
 import {parseReportQuery} from './SocialInsights.js';
 
 const guard = [requireAuth, requireEmailVerified];
@@ -22,6 +24,14 @@ export class SocialInsightsApi {
   @CatchAsync
   public async report(req: Request, res: Response, _next: NextFunction) {
     return res.status(200).json({success: true, data: await loadWorkspaceReport(res.locals.auth.workspaceId as string, parseReportQuery(req))});
+  }
+
+  /** The AI summary of the period (stage 6, H2): the same function as `POST /workspaces/:id/insights/ai/summary`, for the key's workspace. */
+  @Post('ai/summary')
+  @Middleware([...guard, aiResultsRateLimit])
+  @CatchAsync
+  public async aiSummary(req: Request, res: Response, _next: NextFunction) {
+    return respondSummary(res.locals.auth.workspaceId as string, req, res);
   }
 
   @Get('publications/:publicationId')
