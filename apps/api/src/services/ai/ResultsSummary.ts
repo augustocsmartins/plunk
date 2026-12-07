@@ -4,10 +4,9 @@ import type {InsightsAiSummary, InsightsFigure, InsightsPostRow, WorkspaceInsigh
 import {loadWorkspaceReport, type ReportOptions} from '../analytics/InsightsReport.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError} from './AiErrors.js';
 import {AiError, chat, parseJsonObject, promptLanguage} from './AiService.js';
-import {dataMessage} from './messagingPrompts.js';
+import {clip, dataMessage} from './payload.js';
 import {redactPersonalData} from './PersonalData.js';
 import {clipCaption, resultsInstructions, SUMMARY_IDEAS, SUMMARY_MAX_LENGTH} from './resultsPrompts.js';
-import {clip} from './suggestions.js';
 
 const keep = (figure: InsightsFigure): InsightsFigure | null => (figure.current === null && figure.previous === null ? null : {current: figure.current, previous: figure.previous, change: figure.change});
 

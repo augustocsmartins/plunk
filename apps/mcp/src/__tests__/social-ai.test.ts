@@ -151,6 +151,26 @@ describe('AI tools for results and captions', () => {
     await close();
   });
 
+  it('refuses a mistyped platform before any request (no rate-limit quota spent), and keeps accepting any case with spaces', async () => {
+    const calls = mockApi(200, {success: true, data: {content: 'ok'}});
+    const {client, close} = await connect();
+    for (const platform of ['THREDS', 'twitter', ' ', 'insta gram']) {
+      const caption = await client.callTool({name: 'plunk_fit_caption', arguments: {caption: 'x y', platform}});
+      expect(caption.isError, `fit ${platform}`).toBe(true);
+    }
+    for (const platform of ['THREDS', 'twitter', 'insta gram']) {
+      const assist = await client.callTool({name: 'plunk_suggest_post_text', arguments: {mode: 'generate', prompt: 'announce our summer launch today', platform}});
+      expect(assist.isError, `assist ${platform}`).toBe(true);
+    }
+    expect(calls).toHaveLength(0);
+    for (const platform of [' threads ', 'Instagram', 'TELEGRAM', ' youtube']) {
+      expect((await client.callTool({name: 'plunk_fit_caption', arguments: {caption: 'x y', platform}})).isError, platform).toBeFalsy();
+    }
+    expect((await client.callTool({name: 'plunk_suggest_post_text', arguments: {mode: 'generate', prompt: 'announce our summer launch today', platform: '  '}})).isError).toBeFalsy();
+    expect(calls).toHaveLength(5);
+    await close();
+  });
+
   it('does not expose the inbox reply suggestion', async () => {
     const {client, close} = await connect();
     expect((await client.listTools()).tools.filter(t => /inbox/i.test(t.name))).toEqual([]);

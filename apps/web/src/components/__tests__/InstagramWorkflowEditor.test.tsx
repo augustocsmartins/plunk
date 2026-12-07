@@ -110,6 +110,59 @@ describe('Instagram automation AI variations', () => {
   });
 });
 
+describe('Instagram automation AI variations: the 1000-character limit', () => {
+  it('never cuts a public reply: one over the limit cannot be used, and says why', async () => {
+    ai.enabled = true;
+    fetch.mockResolvedValueOnce({success: true, data: {suggestions: ['x'.repeat(1001)]}});
+    const user = edit('INSTAGRAM_PUBLIC_REPLY', {variations: ['Thanks!']});
+    await user.click(screen.getByRole('button', {name: 'Suggest variations'}));
+    expect((await screen.findByRole('button', {name: 'Use'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('This suggestion is longer than the 1000-character limit of the message.')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Use'}));
+    expect(screen.queryByLabelText('Public reply 2')).toBeNull();
+  });
+
+  const EMOJI = '\u{1F600}';
+  const pick = async (user: ReturnType<typeof userEvent.setup>, suggestion: string) => {
+    fetch.mockResolvedValueOnce({success: true, data: {suggestions: [suggestion]}});
+    await user.click(screen.getByRole('button', {name: 'Suggest variations'}));
+    return (await screen.findByRole('button', {name: 'Use'})) as HTMLButtonElement;
+  };
+
+  // The save validators measure UTF-16 units (`.length`), so the gate does too: an emoji counts as 2.
+  it('measures the direct message like the save validator: 600 emoji (1200 units) are blocked, 500 (1000) are used and saved', async () => {
+    ai.enabled = true;
+    const user = edit('INSTAGRAM_DM', {text: 'Before'});
+    expect((await pick(user, EMOJI.repeat(600))).disabled).toBe(true);
+    await user.click(screen.getByRole('button', {name: 'Suggest variations'}));
+    const use = await pick(user, EMOJI.repeat(500));
+    expect(use.disabled).toBe(false);
+    await user.click(use);
+    await save({text: EMOJI.repeat(500)}, user);
+  });
+
+  it('measures a button template against 640 units: 330 emoji are blocked, 320 are used and saved', async () => {
+    ai.enabled = true;
+    const links = [{label: 'Open', url: 'https://example.com'}];
+    const user = edit('INSTAGRAM_DM', {text: 'Before', links});
+    expect((await pick(user, EMOJI.repeat(330))).disabled).toBe(true);
+    const use = await pick(user, EMOJI.repeat(320));
+    expect(use.disabled).toBe(false);
+    await user.click(use);
+    await save({text: EMOJI.repeat(320), links}, user);
+  });
+
+  it('measures a public reply like the save validator: 501 emoji are blocked, 500 are used and saved', async () => {
+    ai.enabled = true;
+    const user = edit('INSTAGRAM_PUBLIC_REPLY', {variations: ['Thanks!']});
+    expect((await pick(user, EMOJI.repeat(501))).disabled).toBe(true);
+    const use = await pick(user, EMOJI.repeat(500));
+    expect(use.disabled).toBe(false);
+    await user.click(use);
+    await save({variations: ['Thanks!', EMOJI.repeat(500)]}, user);
+  });
+});
+
 describe('Instagram execution history', () => {
   it('shows an older published run without a contact and the held send for its step', async () => {
     const result = {

@@ -188,7 +188,8 @@ function Conversation({workspaceId, accountId, thread, send}: {workspaceId: stri
         <Label htmlFor="inbox-reply">{t('Reply on Instagram')}</Label>
         <AiSuggest path={`/workspaces/${workspaceId}/social-channels/${accountId}/inbox/${encodeURIComponent(thread.id)}/ai/suggest-reply`} body={{confirm_share: true}}
           label={t('Suggest a reply')} notice={t('The conversation text is sent to the AI provider.')} disabled={sending || !thread.windowOpen || !thread.messages.length}
-          onPick={text => setDraft(text.slice(0, 1000))} />
+          canUse={text => (text.length > 1000 ? t('This suggestion is longer than the {limit}-character limit of the message.', {limit: 1000}) : null)}
+          onPick={setDraft} />
         <div className="flex items-end gap-2">
           <Textarea id="inbox-reply" rows={2} maxLength={1000} value={draft} disabled={sending || !thread.windowOpen}
             onChange={event => setDraft(event.target.value)} onKeyDown={event => {

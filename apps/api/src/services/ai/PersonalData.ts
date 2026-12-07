@@ -1,30 +1,26 @@
 /**
- * Design 5.2: personal data of contacts and of whoever comments never goes to the provider. Free text typed in an e-mail,
- * WhatsApp or automation editor is cleaned here before it is put in a prompt. It removes what can be recognised without
- * knowing the contact: URLs that carry a profile, a token or an address, e-mail addresses, @handles, IPs, document and card
- * numbers, phone numbers and the name right after a greeting or an honorific ("Hi Maria", "Dear Mr. Silva", "Olá João", "Dr. Ana").
- * Template variables are kept. A name with no such cue cannot be told from a brand, a product, a place or an event ("Black Friday",
- * "Galaxy Phone", "São Paulo"), so it is left as written; the editors keep the text short and the person reviews every suggestion.
- * The inbox reply suggestion is the one function that does not use this.
- */
-/**
- * BEST-EFFORT defence only. The guarantee of design 5.2 is structural: the e-mail, WhatsApp and automation suggestion paths
- * never read a contact or commenter record (no database access at all), so no record field can reach the provider; only
- * the text the workspace user typed does, plus template placeholders. This file merely removes obvious identifiers the user
- * may have typed; it does not try to recognise every name. Liquid tags and outputs ({{ ... }}, {% ... %}) are template code:
- * a small tokenizer finds them, respecting quoted string literals, and keeps every delimiter, operator, variable name and
- * number outside a literal byte for byte. Only the inside of a quoted literal gets the identifier masking of plain text
- * (e-mails, phones, token and profile URLs, documents, long numbers), with its quotes kept.
+ * Design 5.2, BEST-EFFORT defence only. The guarantee is structural: the e-mail, WhatsApp and automation suggestion paths never
+ * read a contact or commenter record (no database access at all), so no record field can reach the provider; only the text the
+ * workspace user typed does, plus template placeholders. This file removes obvious identifiers the user may have typed: URLs that
+ * carry a profile, a token or an address, e-mail addresses, @handles, IPs, document, card and phone numbers, and the name right
+ * after a greeting or an honorific ("Hi Maria", "Dear Mr. Silva", "Olá João", "Dr. Ana"). A name with no such cue cannot be told from
+ * a brand, a product or a place ("Black Friday", "Galaxy Phone", "São Paulo"), so it is left as written; the person reviews every
+ * suggestion. The inbox reply suggestion is the one function that does not use this.
+ *
+ * Liquid tags and outputs ({{ ... }}, {% ... %}) are template code: a small tokenizer finds them, respecting quoted string
+ * literals, and keeps every delimiter, operator, variable name and number outside a literal byte for byte. Only the inside of a
+ * quoted literal gets the identifier masking of plain text, with its quotes kept. Template variables are kept.
  */
 const PLACEHOLDER = (index: number): string => `\u0000${index}\u0000`;
 const SOCIAL_URL = /\b(?:https?:\/\/)?(?:www\.)?(?:instagram|facebook|fb|twitter|x|tiktok|linkedin|threads|t)\.(?:com|me)\/[^\s)]+|\bwa\.me\/[^\s)]+/gi;
 const SENSITIVE_URL = /\bhttps?:\/\/[^\s)]*[?@#][^\s)]*/gi;
-const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const HANDLE = /(?<![\p{L}\p{N}_@])@[\p{L}\p{N}_.]{2,30}/gu;
 const IP = /\b\d{1,3}(?:\.\d{1,3}){3}\b/g;
 const DOCUMENT = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g;
 const NUMBER_RUN = /\+?\d[\d\s().-]{4,}\d/g;
-const ISO_DATE = /^\d{4}-\d{2}(?:-\d{2})?$/;
+// A plausible year-month or date (19xx/20xx, month 01-12): "8482-72" is a code, not a date.
+const ISO_DATE = /^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?$/;
 
 const NAME = "\\p{Lu}[\\p{L}'’-]*\\.?";
 const PARTICLE = '(?:de|da|do|dos|das|van|von|di|del|la|le|bin)';

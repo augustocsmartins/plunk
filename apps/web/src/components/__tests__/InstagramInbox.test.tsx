@@ -119,6 +119,30 @@ describe('Instagram inbox reply suggestion', () => {
     expect(mocks.fetch).toHaveBeenCalledWith('POST', suggestPath, {confirm_share: true, locale: 'en'});
     expect(mocks.fetch.mock.calls.filter(([method, path]) => method === 'POST' && path !== suggestPath)).toEqual([]);
   });
+  it.each([
+    ['one over the limit is blocked, not cut', 'x'.repeat(1001), true],
+    ['600 emoji are 1200 units, like the send validator counts them: blocked', '\u{1F600}'.repeat(600), true],
+    ['500 emoji are 1000 units: allowed, and the send goes through', '\u{1F600}'.repeat(500), false],
+  ])('%s', async (_label, suggestion, blocked) => {
+    mocks.ai = true;
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      if (path === suggestPath) return {success: true, data: {suggestions: [suggestion]}};
+      if (path === `${inbox}/thread`) return {data: {...thread, messages: [{id: 'm1', text: 'Open on Sunday?', fromMe: false, fromUsername: 'visitor', createdTime: null}]}};
+      return original(method, path, body);
+    });
+    const user = await openThread();
+    await user.click(screen.getByRole('button', {name: 'Suggest a reply'}));
+    const use = (await screen.findByRole('button', {name: 'Use'})) as HTMLButtonElement;
+    expect(use.disabled).toBe(blocked);
+    expect(screen.queryByText('This suggestion is longer than the 1000-character limit of the message.') !== null).toBe(blocked);
+    await user.click(use);
+    expect((screen.getByLabelText('Reply on Instagram') as HTMLTextAreaElement).value).toBe(blocked ? '' : suggestion);
+    if (!blocked) {
+      await user.click(screen.getByRole('button', {name: 'Send'}));
+      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith('POST', `${inbox}/thread/messages`, {text: suggestion}, {'Idempotency-Key': expect.any(String)}));
+    }
+  });
 });
 
 describe('Instagram workspace selection', () => {

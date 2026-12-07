@@ -85,6 +85,30 @@ describe('EmailAiTools', () => {
     expect(html).not.toContain('[[L');
   });
 
+  it('keeps a link label that has its own brackets: "Read [the FAQ]" stays one working link', async () => {
+    answer('See [Read [the FAQ]]([[L1]]) and [a [b [c]]]([[L2]]) or [x] ([[L1]])');
+    const body = '<p><a href="https://shop.example.com/faq">Read [the FAQ]</a> <a href="https://shop.example.com/d">a [b [c]]</a></p>';
+    render(<Harness body={body} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', {name: 'Suggest body variations'}));
+    expect(JSON.stringify(mocks.fetch.mock.calls[0])).toContain('[Read [the FAQ]]([[L1]])');
+    await user.click(await screen.findByRole('button', {name: 'Use'}));
+    const html = screen.getByTestId('body').textContent!;
+    expect(html).toContain('<a href="https://shop.example.com/faq">Read [the FAQ]</a>');
+    expect(html).toContain('<a href="https://shop.example.com/d">a [b [c]]</a>');
+    expect(html).not.toContain(']([[L');
+  });
+
+  it('disables the body variations above the 10,000 characters the server takes, and says why', async () => {
+    render(<Harness body={`<p>${'x'.repeat(10_001)}</p>`} />);
+    expect((screen.getByRole('button', {name: 'Suggest body variations'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('The body is longer than 10000 characters, the most the AI takes. Shorten it to ask for variations.')).toBeTruthy();
+    cleanup();
+    render(<Harness body={`<p>${'x'.repeat(10_000)}</p>`} />);
+    expect((screen.getByRole('button', {name: 'Suggest body variations'}) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/longer than 10000 characters/)).toBeNull();
+  });
+
   const LINKED = '<p>Read <a href="https://shop.example.com/p">our offer</a> or <a href="{{unsubscribeUrl}}">unsubscribe</a></p>';
 
   it('does not apply a variation that dropped a link: Use is disabled with an explanation and the body is kept', async () => {

@@ -1,5 +1,5 @@
 import type {WorkflowStep} from '@plunk/db';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -73,5 +73,24 @@ describe('WhatsApp step AI suggestions', () => {
     expect(message()).toBe('x'.repeat(4090));
     await ask(user, 'Draft message', 'Another');
     expect((await screen.findAllByRole('button', {name: 'Use'})).every(button => (button as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  // The workflow schema measures UTF-16 units (`.max(4096)`), so the gate does too: an emoji counts as 2.
+  it('measures the message like the save validator: 3000 emoji (6000 units) are blocked', async () => {
+    mocks.ai = true;
+    const user = open();
+    await ask(user, 'Suggest variations', '\u{1F600}'.repeat(3000));
+    expect((await screen.findByRole('button', {name: 'Use'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Adding this would pass the 4096-character limit. Shorten the message first.')).toBeTruthy();
+  });
+
+  it('uses and saves a suggestion of exactly 4096 units (2048 emoji)', async () => {
+    mocks.ai = true;
+    const user = open();
+    await ask(user, 'Suggest variations', '\u{1F600}'.repeat(2048));
+    await user.click(await screen.findByRole('button', {name: 'Use'}));
+    expect(message()).toBe('\u{1F600}'.repeat(2048));
+    await user.click(screen.getByRole('button', {name: 'Save Changes'}));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith('PATCH', '/workflows/flow/steps/step', {name: 'Order shipped', config: {message: '\u{1F600}'.repeat(2048), recipient: {type: 'CONTACT', phoneField: 'phone'}}}));
   });
 });

@@ -1,11 +1,11 @@
 import {promptLanguage} from './AiService.js';
 import {inboxReplyInstructions} from './messagingPrompts.js';
-import {clip, requestSuggestions} from './suggestions.js';
+import {clip} from './payload.js';
+import {requestSuggestions} from './suggestions.js';
 
 export const INBOX_CONTEXT_MESSAGES = 20;
 const MESSAGE_MAX = 1_000;
 const REPLY_COUNT = 3;
-const REPLY_MAX = 1_000;
 
 export interface ConversationMessage {
   fromMe: boolean;
@@ -22,5 +22,5 @@ export async function suggestInboxReply(messages: ConversationMessage[], locale:
     .filter(message => message.text.trim() !== '')
     .slice(-INBOX_CONTEXT_MESSAGES)
     .map(message => ({speaker: message.fromMe ? 'Us' : 'Customer', text: clip(message.text.trim(), MESSAGE_MAX)}));
-  return requestSuggestions(inboxReplyInstructions({count: REPLY_COUNT, language: promptLanguage(locale)}), {conversation}, REPLY_COUNT, REPLY_MAX);
+  return requestSuggestions(inboxReplyInstructions({count: REPLY_COUNT, language: promptLanguage(locale)}), {conversation}, REPLY_COUNT);
 }

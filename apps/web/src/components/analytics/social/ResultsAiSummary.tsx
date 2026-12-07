@@ -23,6 +23,12 @@ export function ResultsAiSummary({query}: {query: string}) {
   const scope = `${workspaceId ?? ''}|${query}`;
   const [shown, setShown] = useState<{scope: string; result: InsightsAiSummary | null; error: string}>({scope, result: null, error: ''});
   const [busy, setBusy] = useState(false);
+  // Leaving a scope clears what was shown, so coming back to an earlier filter starts empty instead of resurrecting its old reading or error.
+  const [seenScope, setSeenScope] = useState(scope);
+  if (seenScope !== scope) {
+    setSeenScope(scope);
+    setShown({scope, result: null, error: ''});
+  }
   const latest = useRef({scope, request: 0});
   latest.current.scope = scope;
   useEffect(() => {

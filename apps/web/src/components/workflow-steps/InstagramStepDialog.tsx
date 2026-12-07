@@ -22,6 +22,8 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
   onCreate?: (input: InstagramStepInput) => Promise<boolean>;
 }) {
   const {t} = useTranslation();
+  /** A suggestion is never cut to fit: past the limit it cannot be used. Counted in UTF-16 units (`.length`), the unit the workflow schema uses on Save. */
+  const overLimit = (picked: string, limit: number): string | null => (picked.length > limit ? t('This suggestion is longer than the {limit}-character limit of the message.', {limit}) : null);
   const {activeWorkspace} = useActiveWorkspace();
   const config = getStepConfig(step);
   const dm = InstagramWorkflowSchemas.dm.safeParse(config);
@@ -85,7 +87,7 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
             {!follow && activeWorkspace && (
               <AiSuggest path={`/workspaces/${activeWorkspace.id}/ai/automations/variations`} body={{kind: 'dm', brief: name, current_content: text}}
                 label={t('Suggest variations')} disabled={!text.trim() && !name.trim()}
-                canUse={picked => (picked.length > (button || links.length ? 640 : 1000) ? t('This suggestion is longer than the {limit}-character limit of the message.', {limit: button || links.length ? 640 : 1000}) : null)}
+                canUse={picked => overLimit(picked, button || links.length ? 640 : 1000)}
                 onPick={setText} />
             )}
           </div>
@@ -127,7 +129,8 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
             <AiSuggest path={`/workspaces/${activeWorkspace.id}/ai/automations/variations`} body={{kind: 'public_reply', brief: name, current_content: variations.find(item => item.trim()) ?? ''}}
               label={t('Suggest variations')} disabled={variationsFull || (!variations.some(item => item.trim()) && !name.trim())}
               notice={variationsFull ? t('You have 10 variations, the maximum. Remove one to add a suggestion.') : undefined}
-              onPick={picked => setVariations([...variations.filter(item => item.trim()), picked.slice(0, 1000)])} />
+              canUse={picked => overLimit(picked, 1000)}
+              onPick={picked => setVariations([...variations.filter(item => item.trim()), picked])} />
           )}
           {variations.length < 10 && <Button type="button" variant="outline" size="sm" onClick={() => setVariations([...variations, ''])}>{t('Add variation')}</Button>}
         </div>

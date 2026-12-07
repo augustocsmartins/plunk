@@ -9,8 +9,6 @@ import {requestSuggestions} from './suggestions.js';
 export const AUTOMATION_KINDS: readonly AutomationKind[] = ['dm', 'public_reply'];
 export const AUTOMATION_MAX_COUNT = 5;
 const DEFAULT_COUNT = 3;
-/** The Instagram limit of a DM and of a public reply (`InstagramWorkflowSchemas`). */
-const MAX_LENGTH = 1_000;
 
 export interface AutomationRequest {
   kind: AutomationKind;
@@ -40,5 +38,5 @@ export async function suggestAutomationVariations(request: AutomationRequest, lo
     language: promptLanguage(locale),
   });
   const data = automationData(redactPersonalData(request.brief), redactPersonalData(request.currentContent));
-  return requestSuggestions(instructions, data, request.count, MAX_LENGTH);
+  return requestSuggestions(instructions, data, request.count);
 }

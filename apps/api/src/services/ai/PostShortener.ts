@@ -2,7 +2,7 @@ import {displayLength, type SocialNetwork} from '@plunk/shared';
 import signale from 'signale';
 
 import {chat} from './AiService.js';
-import {dataMessage} from './messagingPrompts.js';
+import {dataMessage} from './payload.js';
 import {shortenerInstructions} from './prompts.js';
 
 /**

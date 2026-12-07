@@ -1,3 +1,5 @@
+import {AI_PROMPT_MAX_LENGTH, characterCount} from '@plunk/shared';
+
 import {useActiveWorkspace} from '../lib/contexts/ActiveWorkspaceProvider';
 import {htmlToAiText, isHtmlDocument, isPlainEmailBody, textToHtml} from '../lib/emailAiText';
 import {useTranslation} from '../lib/i18n';
@@ -18,12 +20,15 @@ export function EmailAiTools({name, subject, body, htmlMode = false, onSubject, 
   const path = `/workspaces/${activeWorkspace.id}/ai/email`;
   const brief = name.trim() || subject.trim();
   const {text: bodyText, links} = htmlToAiText(body);
+  // The same limit the server applies to `current_content` (AI_PROMPT_MAX_LENGTH, in characters).
+  const bodyTooLong = characterCount(bodyText) > AI_PROMPT_MAX_LENGTH;
   return (
     <div className="flex flex-wrap items-start gap-2">
       <AiSuggest path={path} body={{task: 'subject', brief}} label={t('Suggest subjects')} disabled={!brief} onPick={onSubject} />
       <AiSuggest path={path} body={{task: 'body', brief}} label={t('Draft body')} disabled={!brief} onPick={text => onBody(`${body}${textToHtml(text)}`)}
         canUse={() => (isHtmlDocument(body) ? t('The body is a full HTML document: a drafted body cannot be added after it. Edit the HTML by hand.') : null)} />
-      <AiSuggest path={path} body={{task: 'variations', current_content: bodyText}} label={t('Suggest body variations')} disabled={!bodyText} snapshot={links}
+      <AiSuggest path={path} body={{task: 'variations', current_content: bodyText}} label={t('Suggest body variations')} disabled={!bodyText || bodyTooLong} snapshot={links}
+        notice={bodyTooLong ? t('The body is longer than {limit} characters, the most the AI takes. Shorten it to ask for variations.', {limit: AI_PROMPT_MAX_LENGTH}) : undefined}
         canUse={(text, snapshot) => {
           if (htmlMode) return t('The editor is in HTML mode: a suggestion would replace your HTML with plain paragraphs. Edit the HTML by hand.');
           if (!isPlainEmailBody(body)) return t('This body has images, buttons, tables or other formatting that a suggestion would flatten into plain paragraphs. Edit it by hand, or suggest again on a plain-text body.');

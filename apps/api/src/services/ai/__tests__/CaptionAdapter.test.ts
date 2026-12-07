@@ -1,4 +1,5 @@
 import {displayTextFor, maxContentLength, type SocialNetwork} from '@plunk/shared';
+import signale from 'signale';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {adaptCaption, CaptionAdapter} from '../CaptionAdapter.js';
@@ -46,10 +47,17 @@ describe('CaptionAdapter with a provider', () => {
   });
 
   it('a provider failure falls back to truncation', async () => {
-    reply({status: 500});
-    const result = await adapt(words('palavra', 2000), 'THREADS');
-    expect(Array.from(result).length).toBeLessThanOrEqual(500);
-    expect(result.endsWith('palavra')).toBe(true);
+    const warn = vi.spyOn(signale, 'warn').mockImplementation(() => undefined);
+    try {
+      reply({status: 500});
+      const result = await adapt(words('palavra', 2000), 'THREADS');
+      expect(Array.from(result).length).toBeLessThanOrEqual(500);
+      expect(result.endsWith('palavra')).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain('[AI] Shortening a caption failed');
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('two networks sharing a character limit ask the shortener once, not twice', async () => {

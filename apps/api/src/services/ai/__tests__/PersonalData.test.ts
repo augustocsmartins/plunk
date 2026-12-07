@@ -77,6 +77,21 @@ describe('redactPersonalData inside Liquid', () => {
     expect(large).toBeLessThan(10_000);
   });
 
+  it('masks a six-digit code that only looks like a year-month, and keeps real year-months', () => {
+    expect(redactPersonalData('Your code is 8482-72 today')).toBe('Your code is [number] today');
+    expect(redactPersonalData('code 1234-56 and 2024-13 and 2024-00')).toBe('code [number] and [number] and [number]');
+    expect(redactPersonalData('Plan 2024-01 renews 1999-12 and 2031-07-09')).toBe('Plan 2024-01 renews 1999-12 and 2031-07-09');
+  });
+
+  it('finds e-mails in linear time on long alphabetic runs (no rescan from every letter)', () => {
+    const started = performance.now();
+    redactPersonalData('a'.repeat(50_000));
+    redactPersonalData(`${'a'.repeat(25_000)}@${'b'.repeat(25_000)}`);
+    // The quadratic local-part scan took ~165 ms for 10,000 letters (about a minute here); linear work is milliseconds.
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(redactPersonalData('write to ana.silva@example.com now')).toBe('write to [email] now');
+  });
+
   it('survives pathological unbalanced input quickly', () => {
     const inputs = ['{{ "'.repeat(20000), '{%'.repeat(20000) + ' "x', '{{ " }}'.repeat(5000), '}}%}{{{%"\'"'.repeat(5000)];
     const started = Date.now();

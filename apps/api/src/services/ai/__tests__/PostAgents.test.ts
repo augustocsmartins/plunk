@@ -24,20 +24,20 @@ describe('post writing assistant instructions', () => {
     ['more_casual', 'relaxed'],
     ['more_formal', 'professional'],
   ] as const)('the mode %s renders its own task', (mode, phrase) => {
-    expect(assistantInstructions({mode, currentContent: 'Existing caption', language: 'English (en)'})).toContain(phrase);
+    expect(assistantInstructions({mode, language: 'English (en)'})).toContain(phrase);
   });
 
   it('rewrites keep the caption language and generation names the user language', () => {
-    const rephrase = assistantInstructions({mode: 'rephrase', currentContent: 'Olá mundo', language: 'English (en)'});
-    const generate = assistantInstructions({mode: 'generate', currentContent: '', language: 'Brazilian Portuguese (pt-BR)'});
+    const rephrase = assistantInstructions({mode: 'rephrase', language: 'English (en)'});
+    const generate = assistantInstructions({mode: 'generate', language: 'Brazilian Portuguese (pt-BR)'});
     expect(rephrase).toContain('Keep the language of the existing caption');
     expect(rephrase).not.toContain('Write in English (en).');
     expect(generate).toContain('Write in Brazilian Portuguese (pt-BR).');
   });
 
   it('a platform adds its limits and style, and no platform adds none', () => {
-    const withNetwork = assistantInstructions({mode: 'generate', currentContent: '', language: 'English (en)', network: 'INSTAGRAM'});
-    const without = assistantInstructions({mode: 'generate', currentContent: '', language: 'English (en)'});
+    const withNetwork = assistantInstructions({mode: 'generate', language: 'English (en)', network: 'INSTAGRAM'});
+    const without = assistantInstructions({mode: 'generate', language: 'English (en)'});
     expect(withNetwork).toContain('Instagram');
     expect(withNetwork).toContain('2200 characters');
     expect(withNetwork).toContain('600 characters');
@@ -46,13 +46,13 @@ describe('post writing assistant instructions', () => {
   });
 
   it('the cap of the card being served replaces the network cap', () => {
-    expect(assistantInstructions({mode: 'generate', currentContent: '', language: 'English (en)', network: 'INSTAGRAM', hardMaxChars: 1500})).toContain('Hard limit: 1500 characters');
+    expect(assistantInstructions({mode: 'generate', language: 'English (en)', network: 'INSTAGRAM', hardMaxChars: 1500})).toContain('Hard limit: 1500 characters');
   });
 
   it('instructions never carry brand context', () => {
     for (const mode of ASSISTANT_MODES) {
       for (const network of [null, ...NETWORKS]) {
-        expect(assistantInstructions({mode, currentContent: 'Existing caption', language: 'English (en)', network, previousContent: 'Previous'}).toLowerCase()).not.toContain('brand');
+        expect(assistantInstructions({mode, language: 'English (en)', network}).toLowerCase()).not.toContain('brand');
       }
     }
   });

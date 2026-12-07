@@ -61,6 +61,22 @@ describe('ResultsAiSummary', () => {
     await waitFor(() => expect(screen.queryByText('Reactions fell while engagement rose.')).toBeNull());
   });
 
+  it('does not bring an old reading or error back when the person returns to an earlier filter', async () => {
+    mocks.fetch.mockResolvedValueOnce(ANSWER).mockRejectedValueOnce(new Error('Provider is down.'));
+    const user = userEvent.setup();
+    const {rerender} = render(<ResultsAiSummary query="range=7d" />);
+    await user.click(screen.getByRole('button', {name: 'Summarize with AI'}));
+    expect(await screen.findByText('Reactions fell while engagement rose.')).toBeTruthy();
+    rerender(<ResultsAiSummary query="range=30d" />);
+    await user.click(screen.getByRole('button', {name: 'Summarize with AI'}));
+    expect((await screen.findByRole('alert')).textContent).toBe('Provider is down.');
+    rerender(<ResultsAiSummary query="range=7d" />);
+    expect(screen.queryByText('Reactions fell while engagement rose.')).toBeNull();
+    rerender(<ResultsAiSummary query="range=30d" />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('never shows a reading under another workspace, finished or still pending', async () => {
     let resolve: (value: unknown) => void = () => undefined;
     mocks.fetch.mockResolvedValueOnce(ANSWER).mockReturnValueOnce(new Promise(done => (resolve = done)));

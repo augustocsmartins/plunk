@@ -12,6 +12,11 @@ import {jsonResult, register, runTool, type ToolContext} from './shared.js';
 
 const SUGGEST = {readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true} as const;
 
+/** The networks the API takes (the MCP does not depend on @plunk/shared). The API reads them trimmed and in any case; so is this check, which only spares a rate-limit slot on a typo. The value is sent as given. */
+const NETWORKS = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
+const isNetwork = (value: string): boolean => NETWORKS.includes(value.trim().toUpperCase());
+const NETWORK_MESSAGE = `Must be one of ${NETWORKS.join(', ')} (any case).`;
+
 export function registerSocialAiTools(ctx: ToolContext, client: PlunkClient): void {
   register(
     ctx,
@@ -68,7 +73,7 @@ export function registerSocialAiTools(ctx: ToolContext, client: PlunkClient): vo
       ].join('\n'),
       inputSchema: z.object({
         caption: z.string().min(1).describe('The caption to fit.'),
-        platform: z.string().describe('The network the caption goes to: INSTAGRAM, FACEBOOK, THREADS, TIKTOK, YOUTUBE, PINTEREST or TELEGRAM (any case; the API validates it).'),
+        platform: z.string().refine(isNetwork, NETWORK_MESSAGE).describe('The network the caption goes to: INSTAGRAM, FACEBOOK, THREADS, TIKTOK, YOUTUBE, PINTEREST or TELEGRAM (any case).'),
         limit: z.number().int().min(1).nullish().describe('A tighter cap than the network\'s own, in characters.'),
       }),
       annotations: SUGGEST,
@@ -106,7 +111,7 @@ export function registerSocialAiTools(ctx: ToolContext, client: PlunkClient): vo
       prompt: z.string().nullish().describe('What the post is about.'),
       current_content: z.string().nullish().describe('The caption to rework.'),
       previous_content: z.string().nullish().describe('With `regenerate`: the earlier suggestion to avoid repeating.'),
-      platform: z.string().nullish().describe('The network, to respect its limit: INSTAGRAM, FACEBOOK, THREADS, TIKTOK, YOUTUBE, PINTEREST or TELEGRAM (any case).'),
+      platform: z.string().refine(value => value.trim() === '' || isNetwork(value), NETWORK_MESSAGE).nullish().describe('The network, to respect its limit: INSTAGRAM, FACEBOOK, THREADS, TIKTOK, YOUTUBE, PINTEREST or TELEGRAM (any case).'),
       content_type: z.string().nullish().describe('The post format, e.g. `post`, `reel`.'),
       social_account_id: z.string().nullish().describe('A channel id of the workspace; its network decides the limit.'),
       locale,

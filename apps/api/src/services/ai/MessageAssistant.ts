@@ -1,5 +1,3 @@
-import {WHATSAPP_MAX_MESSAGE_LENGTH} from '@plunk/shared';
-
 import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, failWith, fieldError} from './AiErrors.js';
 import {promptLanguage} from './AiService.js';
@@ -8,8 +6,9 @@ import {redactPersonalData} from './PersonalData.js';
 import {readBriefAndContent, requireOneOf} from './RequestFields.js';
 import {requestSuggestions} from './suggestions.js';
 
-export const MESSAGE_TASKS: readonly MessageTask[] = ['subject', 'body', 'variations'];
+/** A safety bound on what the provider may return for an e-mail (not a field limit: the editors block what does not fit). */
 const EMAIL_MAX = 20_000;
+export const MESSAGE_TASKS: readonly MessageTask[] = ['subject', 'body', 'variations'];
 const COUNTS: Record<MessageTask, number> = {subject: 3, body: 1, variations: 3};
 
 export interface MessageRequest {
@@ -41,5 +40,5 @@ export async function suggestMessage(channel: MessageChannel, request: MessageRe
     language: promptLanguage(locale),
   });
   const data = messageData(redactPersonalData(request.brief), redactPersonalData(request.currentContent));
-  return requestSuggestions(instructions, data, count, channel === 'whatsapp' ? WHATSAPP_MAX_MESSAGE_LENGTH : EMAIL_MAX);
+  return requestSuggestions(instructions, data, count, channel === 'email' ? EMAIL_MAX : undefined);
 }

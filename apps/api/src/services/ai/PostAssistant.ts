@@ -17,7 +17,7 @@ import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError, maxMessage} from './AiErrors.js';
 import {AiError, chat, promptLanguage} from './AiService.js';
 import {adaptCaption} from './CaptionAdapter.js';
-import {dataMessage} from './messagingPrompts.js';
+import {dataMessage} from './payload.js';
 import {ASSISTANT_MODES, type AssistantMode, assistantInstructions, modeRequiresPrompt} from './prompts.js';
 
 export const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];

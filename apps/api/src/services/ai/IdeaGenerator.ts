@@ -3,7 +3,7 @@ import {AI_IDEA_ANSWER_MAX_LENGTH, AI_IDEA_TITLE_MAX_LENGTH, AI_PROMPT_MAX_LENGT
 import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError, maxMessage} from './AiErrors.js';
 import {AiError, chat, parseJsonObject, promptLanguage} from './AiService.js';
-import {dataMessage} from './messagingPrompts.js';
+import {clip, dataMessage} from './payload.js';
 import {ideaInstructions} from './prompts.js';
 
 export interface IdeaRequest {
@@ -16,8 +16,6 @@ export interface GeneratedIdea {
   title: string;
   body: string;
 }
-
-const clip = (text: string, max: number): string => Array.from(text).slice(0, max).join('');
 
 /** `GenerateIdeaRequest`: business and audience are required (at most 1000 characters), notes are optional (at most 10000). */
 export function parseIdeaRequest(body: Record<string, unknown>): IdeaRequest {

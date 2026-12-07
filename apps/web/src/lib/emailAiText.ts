@@ -1,6 +1,40 @@
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttribute = (text: string): string => escapeHtml(text).replace(/"/g, '&quot;');
 
+const LINK_TAIL = /\]\(\[\[L(\d+)\]\]\)/g;
+
+/**
+ * Turns each "[label]([[Ln]])" of already escaped text into a link to the n-th destination. The label may hold balanced brackets
+ * of its own ("[Read [the FAQ]]([[L1]])"): the opening bracket is the one that balances the closing bracket before "([[Ln]])".
+ * A label cannot span a line break; a tail with no opening bracket, or with no destination n, is left to the bare-placeholder rule.
+ */
+function labelledLinks(text: string, links: string[]): string {
+  let out = '';
+  let cursor = 0;
+  for (const tail of text.matchAll(LINK_TAIL)) {
+    const close = tail.index;
+    if (close < cursor) continue;
+    let depth = 0;
+    let open = -1;
+    for (let i = close - 1; i >= cursor && text[i] !== '\n'; i--) {
+      if (text[i] === ']') depth += 1;
+      else if (text[i] === '[') {
+        if (depth === 0) {
+          open = i;
+          break;
+        }
+        depth -= 1;
+      }
+    }
+    if (open < 0) continue;
+    const href = links[Number(tail[1]) - 1];
+    const label = text.slice(open + 1, close);
+    out += text.slice(cursor, open) + (href !== undefined ? `<a href="${escapeAttribute(href)}">${label}</a>` : label);
+    cursor = close + tail[0].length;
+  }
+  return out + text.slice(cursor);
+}
+
 /**
  * A plain-text suggestion as the paragraphs of an e-mail body (blank line = new paragraph, single line break = line break).
  * `links` are the destinations kept in the browser: a "[label]([[L1]])" in the text becomes a link to the first one, and a
@@ -8,8 +42,7 @@ const escapeAttribute = (text: string): string => escapeHtml(text).replace(/"/g,
  */
 export function textToHtml(text: string, links: string[] = []): string {
   return text.split(/\n{2,}/).filter(part => part.trim() !== '').map(part => {
-    const html = escapeHtml(part.trim())
-      .replace(/\[([^\]\n]*)\]\(\[\[L(\d+)\]\]\)/g, (match, label: string, index: string) => (links[Number(index) - 1] !== undefined ? `<a href="${escapeAttribute(links[Number(index) - 1]!)}">${label}</a>` : label))
+    const html = labelledLinks(escapeHtml(part.trim()), links)
       .replace(/\[\[L(\d+)\]\]/g, (match, index: string) => (links[Number(index) - 1] !== undefined ? `<a href="${escapeAttribute(links[Number(index) - 1]!)}">${escapeHtml(links[Number(index) - 1]!)}</a>` : ''))
       .replace(/\n/g, '<br>');
     return `<p>${html}</p>`;

@@ -1,9 +1,10 @@
-import {AI_CONTENT_MAX_LENGTH, characterCount, maxContentLength, type SocialNetwork} from '@plunk/shared';
+import {AI_CONTENT_MAX_LENGTH, maxContentLength, type SocialNetwork} from '@plunk/shared';
 
 import type {FieldError} from '../../exceptions/index.js';
-import {AI_MESSAGES, failWith, fieldError, maxMessage} from './AiErrors.js';
+import {AI_MESSAGES, failWith, fieldError} from './AiErrors.js';
 import {adaptCaption} from './CaptionAdapter.js';
 import {NETWORKS} from './PostAssistant.js';
+import {checkText} from './RequestFields.js';
 
 export interface CaptionRequest {
   caption: string;
@@ -20,9 +21,7 @@ export function parseCaptionRequest(body: Record<string, unknown>): CaptionReque
   const raw = body.caption;
   let caption = '';
   if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) errors.push(fieldError('caption', AI_MESSAGES.captionRequired, 'validation.required'));
-  else if (typeof raw !== 'string') errors.push(fieldError('caption', AI_MESSAGES.string, 'validation.string'));
-  else if (characterCount(raw) > AI_CONTENT_MAX_LENGTH) errors.push(fieldError('caption', maxMessage(AI_CONTENT_MAX_LENGTH), 'validation.max.string'));
-  else caption = raw;
+  else caption = checkText(raw, 'caption', AI_CONTENT_MAX_LENGTH, errors) ?? '';
 
   const platform = typeof body.platform === 'string' ? body.platform.trim().toUpperCase() : body.platform;
   const network = NETWORKS.find(candidate => candidate === platform);
