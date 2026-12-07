@@ -1,0 +1,65 @@
+---
+title: Social network requirements
+description: What each network needs before you can connect and publish from your own installation
+icon: Share2
+---
+
+Each network below needs its own developer app, its credentials in the environment and, for some, approval or verification by the network. Variable names, defaults and the redirect and callback paths are in [environment variables](/self-hosting/environment-variables) (Instagram, Threads, TikTok, YouTube, Pinterest, Telegram); this page lists what the code asks for.
+
+<Callout type="warn">
+Plunk's code shows which scopes it requests and which errors a network returns. It does not describe the networks' own rules. Wherever a step depends on app review, business verification, quotas or terms, **check the official documentation** of the network. Plunk has been tested against simulated responses; run a real connection and a real test post before relying on a network.
+</Callout>
+
+## For all networks
+
+- `SOCIAL_TOKEN_ENCRYPTION_KEY`: 32 bytes in hex (`openssl rand -hex 32`). Keep it across deploys; tokens are stored encrypted with it.
+- `API_URI` and `DASHBOARD_URI` must be public: networks call back to `${API_URI}/<network>/callback`. The exception is Telegram, which has no OAuth callback and posts updates to `${API_URI}/webhooks/incoming/telegram`.
+- Storage (`S3_*`): `S3_PUBLIC_URL` must be a public URL the network can fetch. The networks download media themselves, and a post whose media is not public cannot be scheduled. Plunk never processes media; optional `MEDIA_TRANSFORM_BASE_URL` and `MEDIA_STORY_COMPOSER_URL` (Cloudflare) cover cover-image and Story conversions.
+- Every network has an `<NETWORK>_ENABLED` switch; it appears as a channel option only with valid credentials.
+- Results need extra permissions (listed per network). A channel connected without them still publishes; reconnect to add them.
+
+## Instagram
+
+Two ways to connect; configure either or both.
+
+- **Instagram Login** (`INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`): requests `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_messages` and `instagram_business_manage_insights`.
+- **Facebook Login** (`FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, optional `INSTAGRAM_FACEBOOK_CONFIG_ID`). Without a configuration ID, Plunk requests `public_profile`, `business_management`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages` and `pages_manage_metadata`. Needs a professional account linked to a Facebook Page. Override with `INSTAGRAM_FACEBOOK_SCOPES` (only applies without a configuration ID). **With `INSTAGRAM_FACEBOOK_CONFIG_ID` set, Plunk sends `config_id` and no `scope` parameter**, so the permissions come from that Facebook Login for Business configuration; make sure it grants the scopes above.
+- Webhook: register `${API_URI}/webhooks/incoming/meta` for the Instagram object with `INSTAGRAM_WEBHOOK_VERIFY_TOKEN`, subscribed to `comments`, `messages`, `messaging_postbacks` and `messaging_seen`.
+- Publishing, DMs and insights use permissions that Meta may require to pass **app review** and, for some, business verification: check the official documentation.
+
+## Facebook Pages
+
+`FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET`, redirects `${API_URI}/facebook/callback` and `${API_URI}/instagram/facebook/callback`. Default scopes: `public_profile`, `business_management`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `read_insights`, `pages_read_user_content`, `pages_manage_engagement`; `pages_show_list`, `pages_read_engagement` and `pages_manage_posts` are always requested. Without `read_insights` extended insights are off; without `pages_read_user_content` or `pages_manage_engagement`, Reel covers are off (`FACEBOOK_SCOPES`). App review: check the official documentation.
+
+## Threads
+
+A separate app from the **Threads** use case: `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET`, redirect `${API_URI}/threads/callback`. Scopes: `threads_basic` and `threads_content_publish` (always), `threads_manage_insights` and `threads_manage_replies` (default; override with `THREADS_SCOPES`). Without `threads_manage_insights` the channel has no results. App review: check the official documentation.
+
+## TikTok
+
+`TIKTOK_CLIENT_ID`, `TIKTOK_CLIENT_SECRET`, products **Login Kit** and **Content Posting API**, redirect `${API_URI}/tiktok/callback`. Scopes: `user.info.basic` and `video.publish` (always), `user.info.profile`, `user.info.stats` (followers), `video.upload` and `video.list` (results and post history, default). Remove scopes your app has no product for through `TIKTOK_SCOPES`.
+
+Plunk has TikTok pull each video from its own public URL, and maps these TikTok responses to messages: an app that is not approved for public posting (`unaudited_client_can_only_post_to_private_accounts`) and a media domain whose ownership is not verified (`url_ownership_unverified`). So expect to need:
+
+- the **media domain** (the host of `S3_PUBLIC_URL`) **verified** in TikTok's developer portal;
+- the app **audited** for public posting.
+
+How verification and the audit work is TikTok's: check the official documentation.
+
+## YouTube
+
+`YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, a Google OAuth client of type Web application, **YouTube Data API v3** enabled (and **YouTube Analytics API** for extended insights), redirect `${API_URI}/youtube/callback`. Default scopes: `youtube.upload`, `youtube.readonly`, `youtube.force-ssl`, `yt-analytics.readonly`; upload and read scopes are required, and `YOUTUBE_SCOPES` can drop analytics. Quota exhaustion is treated as a rate limit, not a missing permission. Sensitive-scope verification and API audit: check the official documentation.
+
+## Pinterest
+
+`PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET`, redirect `${API_URI}/pinterest/callback`. Scopes: `boards:read`, `boards:write`, `user_accounts:read`, `pins:write` (always), `pins:read` (default, for results). Access level and app approval: check the official documentation.
+
+## Telegram
+
+No app review in Plunk's code: create a bot with BotFather and set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; register the webhook once with `yarn workspace api telegram:set-webhook`. A channel connects when its administrator adds the bot as an administrator and sends the `/connect` command Plunk shows. Telegram has **no results** collectors.
+
+## Other integrations
+
+- **AI**: `WAVESPEED_API_KEY` (optional); see [AI features](/guides/social/ai).
+- **Media sources**: GIPHY, Unsplash, Google Drive and Photos, Canva each need their own keys (see environment variables).
+- **E-mail for notifications**: approval, note and publishing e-mails use the platform e-mail setup.

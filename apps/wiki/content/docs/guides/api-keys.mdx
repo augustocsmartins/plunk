@@ -103,6 +103,28 @@ To rotate:
 
 There's no grace period — plan a brief deployment window if you have multiple consumers.
 
+## User API keys (`ak_`)
+
+The social publishing features (posts, channels, results, webhooks, AI suggestions) are reached with a **user API key**, which is separate from the workspace pair above and does not replace it: `sk_` and `pk_` keep working exactly as before.
+
+| | |
+| --- | --- |
+| Prefix | `ak_` |
+| Created in | **Settings → Developer** (workspace admins only), or `POST /api-keys` |
+| Acts as | its owner, with the owner's role in the workspace. There are no per-key scopes |
+| Valid for | the workspace it was created in (another workspace answers 403) |
+| Expiry | optional; the key ends at 23:59:59.999 UTC of the chosen day. Status is `active`, `expiring_soon` (last 7 days) or `expired` |
+| Storage | only a SHA-256 hash is stored; the key text is shown once, on creation and on regenerate |
+
+Keys can be listed, regenerated (same name and expiry; an expired key comes back with no expiry) and revoked one by one. A key stops working when its owner leaves the workspace.
+
+```bash
+curl https://next-api.useplunk.com/social/workspace \
+  -H "Authorization: Bearer $PLUNK_USER_KEY"
+```
+
+Requests with a user key are limited to `PUBLIC_API_REQUESTS_PER_MINUTE` (60) per workspace. A key cannot reach account, member, invitation or workspace management, or connect channels; those stay with a dashboard session. See the [Social API](/api-reference/social-api) and the [MCP server](/guides/mcp-server).
+
 ## Storage best practices
 
 - **Server keys (`sk_`)** belong in environment variables on the server (`.env.local` for development, your platform's secret store for production). Never bundle them into a frontend build.
@@ -118,4 +140,5 @@ There's no grace period — plan a brief deployment window if you have multiple 
 
 ## API reference
 
+- `GET /api-keys`, `POST /api-keys` (`name`, optional `expires_at` as a date), `POST /api-keys/:keyId/regenerate`, `DELETE /api-keys/:keyId` — user API keys (admins only).
 - `POST /users/@me/workspaces/:id/regenerate-keys` — regenerate both keys for a workspace. The response includes the new keys.

@@ -134,6 +134,24 @@ prompts name the workspace too.
 `plunk_disconnect_workflow_steps`, `plunk_set_workflow_enabled`, `plunk_start_workflow_execution`,
 `plunk_cancel_workflow_executions`
 
+## Social tools
+
+The post, channel, repurpose and webhook tools need a **user API key** (`ak_…`) from **Settings → Developer**, set in `PLUNK_API_KEY`; the results and AI tools also work with a secret key (`sk_…`). See [API Keys](/guides/api-keys#user-api-keys-ak_). The key acts as its owner with the owner's role, in one workspace; the server reads that workspace once from `GET /social/workspace`. **Which key works where:** in single-workspace configuration `PLUNK_API_KEY` accepts a user key (`ak_`), which every social tool works with. Named-workspace configuration (`PLUNK_API_KEY_<NAME>`) requires a secret key (`sk_`); with it only the results and AI tools work, because they call routes that accept `sk_`. In `--read-only` mode only the read tools appear. Pages use a cursor and a limit of at most 100.
+
+**Posts:** `plunk_list_posts`, `plunk_get_post`, `plunk_create_post`, `plunk_create_posts`, `plunk_update_post`, `plunk_publish_post`, `plunk_delete_post`, `plunk_approve_post`, `plunk_reject_post`, `plunk_set_post_recurrence`, `plunk_clear_post_recurrence`, `plunk_list_post_notes`, `plunk_create_post_note`, `plunk_update_post_note`, `plunk_delete_post_note`, `plunk_react_to_post_note`, `plunk_list_post_mentionables`, `plunk_request_media_upload`, `plunk_complete_media_upload`. Media goes in through the upload ticket tools; there is no media by URL.
+
+**Channels and planning:** `plunk_get_workspace`, `plunk_list_content_types`, `plunk_list_social_channels`, `plunk_get_posting_schedule`, `plunk_update_posting_schedule`, `plunk_list_free_slots`, `plunk_move_post_to_slot`, `plunk_reorder_queue`, `plunk_list_pinterest_boards`, `plunk_create_pinterest_board`, the label tools (`plunk_list_labels`, `plunk_create_label`, `plunk_update_label`, `plunk_delete_label`), the signature tools (`plunk_list_signatures`, `plunk_create_signature`, `plunk_update_signature`, `plunk_delete_signature`), and the idea tools `plunk_list_ideas`, `plunk_get_idea`, `plunk_create_idea`, `plunk_update_idea`, `plunk_move_idea`, `plunk_duplicate_idea`, `plunk_delete_ideas`.
+
+**Results:** `plunk_get_social_insights`, `plunk_get_channel_insights`, `plunk_list_channel_publications`, `plunk_get_post_metrics`. `plunk_list_channel_publications` returns a ranked list of at most 50 posts (`sort`, `limit` up to 50) and has no cursor.
+
+**Repurpose:** `plunk_list_repurposes`, `plunk_get_repurpose`, `plunk_create_repurpose`, `plunk_update_repurpose`, `plunk_delete_repurpose`, `plunk_activate_repurpose`, `plunk_pause_repurpose`, `plunk_resume_repurpose`, `plunk_disable_repurpose`, `plunk_list_repurpose_items`, `plunk_list_repurpose_source_formats`.
+
+**Webhooks and keys:** `plunk_list_webhooks`, `plunk_get_webhook`, `plunk_create_webhook`, `plunk_update_webhook`, `plunk_delete_webhook`, `plunk_send_webhook_test`, `plunk_rotate_webhook_secret`, `plunk_list_webhook_logs`, `plunk_replay_webhook_log`, `plunk_list_api_keys`, `plunk_delete_api_key`. Creating a key stays in the dashboard.
+
+**AI (suggestions only):** `plunk_summarize_social_results`, `plunk_fit_caption`, `plunk_suggest_post_text`, `plunk_suggest_alt_text`, `plunk_suggest_content_idea`, `plunk_suggest_email_text`, `plunk_suggest_whatsapp_text`, `plunk_suggest_automation_replies`. They save, publish and send nothing, and need an AI key on the server (`WAVESPEED_API_KEY`); without it caption fitting only cuts at a word and says no AI was used. The inbox reply suggestion has no tool. See [AI features](/guides/social/ai).
+
+Not available over MCP: RSS feeds, prompts, creating API keys, Instagram audio and TikTok creator info as separate tools, and OAuth.
+
 ## Safety
 
 A Plunk secret key grants full access to its workspace, so the server adds its own limits on top:

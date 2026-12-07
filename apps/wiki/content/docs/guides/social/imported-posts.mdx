@@ -1,0 +1,12 @@
+---
+title: Imported posts
+description: Posts published outside Plunk appear in your calendar and results
+icon: Download
+---
+
+When Plunk discovers a publication on a connected channel that it did not create, it imports it as a published post with the origin **network**.
+
+- Up to `EXTERNAL_POSTS_IMPORT_LIMIT` (50) of the newest publications are considered per channel and run, within `POST_HISTORY_RETENTION_DAYS` (730). Stories are handled separately.
+- A publication that is actually a Plunk post is linked by its network id, or on Instagram and TikTok by the same text within `EXTERNAL_POSTS_MATCH_WINDOW_MINUTES` (120). If the match is ambiguous it is neither imported nor linked. Segments of a Plunk thread are not imported.
+- **No media is downloaded.** The post keeps the link to the network post and the cover image address the network returned. If that address expires, the card shows an empty space and an **Open post** link.
+- Deleting a post, from any origin, stops that publication from coming back. Deleting an imported post does not send a `post.deleted` webhook.

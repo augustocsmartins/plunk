@@ -1,4 +1,10 @@
 {
   "title": "Self-Hosting",
-  "pages": ["introduction", "docker", "environment-variables", "email-setup"]
+  "pages": [
+    "introduction",
+    "docker",
+    "environment-variables",
+    "email-setup",
+    "social-networks"
+  ]
 }

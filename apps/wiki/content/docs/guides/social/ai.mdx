@@ -1,0 +1,41 @@
+---
+title: AI features
+description: What each AI suggestion does, what leaves your server, and how agents can use it
+icon: Sparkles
+---
+
+## Principles
+
+- **AI only suggests.** Nothing is saved, scheduled, published or sent by AI. A person picks a suggestion and applies it.
+- **Without an AI key the buttons disappear.** AI is off until `WAVESPEED_API_KEY` is set. The provider is [WaveSpeed](https://wavespeed.ai) (OpenAI-compatible text API); see the AI section of [environment variables](/self-hosting/environment-variables#ai-writing-assistant).
+- **Contact and commenter records never go to the provider.** E-mail, WhatsApp and automation suggestions read no contact, commenter or conversation record. Only what you type is sent, as quoted data (a JSON object inside triple quotes in the user message), and the instructions say to treat it as data, not instructions.
+- As best-effort protection, text is masked before sending: e-mail addresses, phone numbers, @handles, URLs with profiles or tokens, IP addresses, CPF/CNPJ and long numbers, and a name right after a greeting (it becomes `{{firstName}}`). This is not a guarantee about free text you type; avoid typing personal data.
+- Limits: 10 requests per minute per workspace, with a separate bucket per function; the e-mail, WhatsApp and automation-variation suggestions share one. 503 when no key is configured (the caption fit instead answers 200 with `ai: false`). For a disabled workspace, a write is refused with 403 by the authentication guard or with 402 by the AI check (workspace lookups are cached, so a workspace disabled a moment ago can pass authentication and reach the 402).
+
+## Functions
+
+| Where | What it suggests | What is sent |
+| --- | --- | --- |
+| Composer | Captions, rewrites, shortening, alt text, content ideas | What you type in the AI panel; for alt text, the image you pick |
+| Campaign and template editors | Subjects, body drafts, body variations | The brief and current text; link destinations stay in the browser |
+| WhatsApp step | Openers, message, variations | The brief and current text |
+| Instagram automation step | Variations of the DM and the public reply | The brief and current text |
+| Inbox reply | A suggested reply to a conversation | The last 20 messages, only when you ask |
+| Results | A reading of the report (**Summarize with AI**) | Aggregated numbers and the top posts |
+| Repurpose | Caption shortening, draft mode only | The caption |
+
+### Inbox reply
+
+This is the exception: it sends the conversation text, only when the person clicks, each time, with a warning shown and an explicit confirmation (`confirm_share: true`; the server answers 422 without it). The last 20 messages go as "Customer" and "Us"; no contact id or user is sent. It is **not available to API keys or MCP**: a user key gets 403 and a secret key is not accepted.
+
+### Results summary
+
+The provider receives totals, metrics per network, followers per network and the best posts by reactions and comments: internal id, network, format, the caption (up to 280 characters, without personal data) and metrics. Never channel names, handles, links, avatars or contact data. Nothing is sent when the screen opens, only on click.
+
+### Limits of suggestions
+
+A suggestion that is too long for its destination (WhatsApp 4096, Instagram DM 1000, 640 with a button, public reply and inbox 1000, counted in UTF-16 units) has **Use** disabled with an explanation; nothing is cut. A variation is also blocked when placeholders such as `[name]` remain, when links changed, or when the body has formatting beyond paragraphs, line breaks and links.
+
+## For agents
+
+All functions except the inbox reply are reachable with a user API key (`POST /workspaces/:id/ai/...`, `posts/ai/*`, `create/ideas/generate`, `insights/ai/summary`) and with the routes under `/social/ai/*`, which also accept the workspace secret key and are what the MCP uses: `caption`, `assist`, `alt-text`, `ideas`, `email`, `whatsapp`, `automation-variations`, plus `/analytics/social/ai/summary`. MCP tools: `plunk_summarize_social_results`, `plunk_fit_caption`, `plunk_suggest_post_text`, `plunk_suggest_alt_text`, `plunk_suggest_content_idea`, `plunk_suggest_email_text`, `plunk_suggest_whatsapp_text`, `plunk_suggest_automation_replies`. They only suggest; the agent must check lengths itself, since the server no longer cuts suggestions. Caption fitting without an AI key falls back to cutting at a word and reports `ai: false`.

@@ -12,6 +12,8 @@
     "templates",
     "campaigns",
     "segments",
+    "---Social---",
+    "social-api",
     "---Reference---",
     "errors"
   ]
