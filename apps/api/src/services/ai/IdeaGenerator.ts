@@ -3,6 +3,7 @@ import {AI_IDEA_ANSWER_MAX_LENGTH, AI_IDEA_TITLE_MAX_LENGTH, AI_PROMPT_MAX_LENGT
 import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError, maxMessage} from './AiErrors.js';
 import {AiError, chat, parseJsonObject, promptLanguage} from './AiService.js';
+import {dataMessage} from './messagingPrompts.js';
 import {ideaInstructions} from './prompts.js';
 
 export interface IdeaRequest {
@@ -46,7 +47,7 @@ export function parseIdeaRequest(body: Record<string, unknown>): IdeaRequest {
 export async function generateIdea(request: IdeaRequest, locale: string): Promise<GeneratedIdea> {
   let answer: Record<string, unknown> | null;
   try {
-    answer = parseJsonObject(await chat({instructions: ideaInstructions({...request, language: promptLanguage(locale)}), prompt: 'Suggest one content idea.', temperature: 0.8}));
+    answer = parseJsonObject(await chat({instructions: ideaInstructions({language: promptLanguage(locale)}), prompt: dataMessage({business: request.business, audience: request.audience, ...(request.notes ? {notes: request.notes} : {})}), temperature: 0.8}));
   } catch (error) {
     if (error instanceof AiError) throw badGateway(AI_MESSAGES.ideasError);
     throw error;

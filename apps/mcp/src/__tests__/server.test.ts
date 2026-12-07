@@ -76,7 +76,7 @@ describe('tool registration', () => {
     expect(names).toContain('plunk_delete_contact');
     expect(names).toContain('plunk_cancel_email');
     // 45 email tools, the 4 read-only results tools (block D), the 11 webhook and API key tools (block F) and the 44 social tools (block E) and the 11 repurpose tools (block G) and the 2 AI tools of results and captions (block H)
-    expect(tools).toHaveLength(117);
+    expect(tools).toHaveLength(123);
 
     await close();
   });

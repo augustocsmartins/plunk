@@ -9,9 +9,17 @@ import {generateIdea, parseIdeaRequest} from '../services/ai/IdeaGenerator.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 import {requestLocale} from './PostAi.js';
 
+/** One idea (`POST create/ideas/generate`); shared with the key-only route. */
+export async function respondIdea(workspaceId: string, req: Request, res: Response) {
+  requireAiConfigured();
+  const request = parseIdeaRequest(req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {});
+  await requireAiAllowed(workspaceId);
+  return res.json({success: true, data: await generateIdea(request, requestLocale(req))});
+}
+
 /**
  * One content idea from the user's own description of the business. It is returned, never stored: the user decides whether
- * it becomes an idea. Session only; every member may use it. Ported from TryPost `IdeaGenerateController`.
+ * it becomes an idea. Every member may use it; an API key reaches it too. Ported from TryPost `IdeaGenerateController`.
  */
 @Controller('workspaces')
 export class IdeasAi {
@@ -19,10 +27,6 @@ export class IdeasAi {
   @Middleware([isAuthenticated, requireWorkspaceMember, aiIdeasRateLimit])
   @CatchAsync
   public async generate(req: Request, res: Response, _next: NextFunction) {
-    requireAiConfigured();
-    const workspaceId = req.params.workspaceId as string;
-    const request = parseIdeaRequest(req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {});
-    await requireAiAllowed(workspaceId);
-    return res.json({success: true, data: await generateIdea(request, requestLocale(req))});
+    return respondIdea(req.params.workspaceId as string, req, res);
   }
 }

@@ -131,7 +131,8 @@ describe('REST: the same functions through an API key', () => {
     const {vi} = await import('vitest');
     vi.stubEnv('WAVESPEED_API_KEY', '');
     expect((await byKey('/analytics/social/ai/summary', workspace.secret)).status).toBe(503);
-    expect((await byKey('/social/ai/caption', workspace.secret, {caption: 'x', platform: 'THREADS'})).status).toBe(503);
+    // The caption keeps working without AI: it is cut at a word (see AiForAgents.test.ts).
+    expect((await byKey('/social/ai/caption', workspace.secret, {caption: 'x', platform: 'THREADS'})).status).toBe(200);
   });
 });
 

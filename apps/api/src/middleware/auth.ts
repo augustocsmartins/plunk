@@ -40,7 +40,7 @@ export const apiKeyRateLimit = (req: Request, res: Response, next: NextFunction)
  * channels, labels, signatures, ideas, templates, media and results, with the role of the key's owner. A key is for one workspace, and
  * the account, the members, the invitations, the workspace itself and the connection of new channels stay with the session.
  */
-const KEY_ROUTES = /^\/workspaces\/[^/]+\/(posts|create|media|insights|post-templates|signatures|labels|publish|composer|instagram\/audio|social-channels)(\/|$)/;
+const KEY_ROUTES = /^\/workspaces\/[^/]+\/(posts|create|media|insights|ai|post-templates|signatures|labels|publish|composer|instagram\/audio|social-channels)(\/|$)/;
 const CONNECTING = /\/(connect|connections)(\/|$)/;
 
 async function authenticateWorkspaceRoute(req: Request, res: Response, next: NextFunction, key: string): Promise<void> {

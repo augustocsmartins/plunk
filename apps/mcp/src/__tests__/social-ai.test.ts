@@ -7,7 +7,7 @@ import type {PlunkMcpConfig} from '../config.js';
 import {buildServer} from '../server.js';
 
 const config: PlunkMcpConfig = {apiKey: 'ak_test', apiUrl: 'https://api.example.com', readOnly: false};
-const TOOLS = ['plunk_summarize_social_results', 'plunk_fit_caption'];
+const TOOLS = ['plunk_summarize_social_results', 'plunk_fit_caption', 'plunk_suggest_post_text', 'plunk_suggest_alt_text', 'plunk_suggest_content_idea', 'plunk_suggest_email_text', 'plunk_suggest_whatsapp_text', 'plunk_suggest_automation_replies'];
 
 async function connect(cfg: PlunkMcpConfig = config) {
   const handler = createMcpHandler(() => buildServer(cfg));
@@ -35,7 +35,7 @@ function mockApi(status = 200, body: unknown = {success: true, data: {ok: true}}
 afterEach(() => vi.restoreAllMocks());
 
 describe('AI tools for results and captions', () => {
-  it('lists two tools that change nothing, also in read-only mode', async () => {
+  it('lists the AI tools, none of which changes anything, also in read-only mode', async () => {
     for (const readOnly of [false, true]) {
       const {client, close} = await connect({...config, readOnly});
       const mine = (await client.listTools()).tools.filter(tool => TOOLS.includes(tool.name));
@@ -79,6 +79,89 @@ describe('AI tools for results and captions', () => {
     const bad = await client.callTool({name: 'plunk_fit_caption', arguments: {caption: '', platform: 'THREADS'}});
     expect(bad.isError).toBe(true);
     expect(calls).toHaveLength(0);
+    await close();
+  });
+
+  const NEW_TOOLS: Array<{name: string; path: string; args: Record<string, unknown>; body: Record<string, unknown>}> = [
+    {name: 'plunk_suggest_post_text', path: '/social/ai/assist', args: {mode: 'generate', prompt: 'announce our summer launch today', platform: 'INSTAGRAM', locale: 'pt-BR'}, body: {mode: 'generate', prompt: 'announce our summer launch today', platform: 'INSTAGRAM', locale: 'pt-BR'}},
+    {name: 'plunk_suggest_alt_text', path: '/social/ai/alt-text', args: {media_id: 'm1'}, body: {media_id: 'm1'}},
+    {name: 'plunk_suggest_content_idea', path: '/social/ai/ideas', args: {business: 'Ceramics', audience: 'Decor fans', notes: 'n'}, body: {business: 'Ceramics', audience: 'Decor fans', notes: 'n'}},
+    {name: 'plunk_suggest_email_text', path: '/social/ai/email', args: {task: 'subject', brief: 'sale'}, body: {task: 'subject', brief: 'sale'}},
+    {name: 'plunk_suggest_whatsapp_text', path: '/social/ai/whatsapp', args: {task: 'variations', current_content: 'Hi'}, body: {task: 'variations', current_content: 'Hi'}},
+    {name: 'plunk_suggest_automation_replies', path: '/social/ai/automation-variations', args: {kind: 'dm', brief: 'guide', count: 2}, body: {kind: 'dm', brief: 'guide', count: 2}},
+  ];
+
+  for (const tool of NEW_TOOLS) {
+    it(`${tool.name} calls ${tool.path} and says it is only a suggestion`, async () => {
+      const calls = mockApi(200, {success: true, data: {suggestions: ['Hello suggestion']}});
+      const {client, close} = await connect();
+      const listed = (await client.listTools()).tools.find(t => t.name === tool.name)!;
+      expect(listed.description).toMatch(/suggest/i);
+      const result = await client.callTool({name: tool.name, arguments: tool.args});
+      expect(result.isError).toBeFalsy();
+      expect(calls[0]!.method).toBe('POST');
+      expect(calls[0]!.url.pathname).toBe(tool.path);
+      expect(calls[0]!.body).toEqual(tool.body);
+      expect(JSON.stringify(result.content)).toContain('Hello suggestion');
+      await close();
+    });
+
+    it(`${tool.name} validates before calling and passes the API error through`, async () => {
+      mockApi(503, {success: false, error: {code: 'SERVICE_UNAVAILABLE', message: 'AI is not configured on this server.', statusCode: 503}});
+      const {client, close} = await connect();
+      const down = await client.callTool({name: tool.name, arguments: tool.args});
+      expect(down.isError).toBe(true);
+      expect(JSON.stringify(down.content)).toContain('AI is not configured on this server.');
+      const calls = mockApi();
+      const bad = await client.callTool({name: tool.name, arguments: {bogus: 1, task: 'nope', kind: 'nope', mode: 'nope'}});
+      expect(bad.isError).toBe(true);
+      expect(calls).toHaveLength(0);
+      await close();
+    });
+  }
+
+  it('accepts what the API accepts: a platform in any case with spaces, and null for the optional fields', async () => {
+    const calls = mockApi(200, {success: true, data: {content: 'ok'}});
+    const {client, close} = await connect();
+    const inputs: Array<[string, Record<string, unknown>]> = [
+      ['plunk_suggest_post_text', {mode: 'generate', prompt: 'announce our summer launch today', platform: ' threads ', content_type: null, social_account_id: null, current_content: null, previous_content: null, locale: null}],
+      ['plunk_fit_caption', {caption: 'x y', platform: ' threads ', limit: null}],
+      ['plunk_suggest_automation_replies', {kind: 'dm', brief: 'guide', count: null, current_content: null, locale: null}],
+      ['plunk_suggest_content_idea', {business: 'Ceramics', audience: 'Fans', notes: null, locale: null}],
+      ['plunk_suggest_email_text', {task: 'subject', brief: 'sale', current_content: null, locale: null}],
+      ['plunk_suggest_whatsapp_text', {task: 'body', brief: 'hi', current_content: null, locale: null}],
+      ['plunk_suggest_alt_text', {media_id: 'm1', locale: null}],
+    ];
+    for (const [name, args] of inputs) {
+      const result = await client.callTool({name, arguments: args});
+      expect(result.isError, name).toBeFalsy();
+    }
+    expect(calls).toHaveLength(inputs.length);
+    expect((calls[0]!.body as {platform: string}).platform).toBe(' threads ');
+    expect((calls[2]!.body as {count: unknown}).count).toBeNull();
+    await close();
+  });
+
+  it('still refuses what the API cannot take', async () => {
+    const calls = mockApi();
+    const {client, close} = await connect();
+    expect((await client.callTool({name: 'plunk_suggest_automation_replies', arguments: {kind: 'dm', brief: 'x', count: 9}})).isError).toBe(true);
+    expect((await client.callTool({name: 'plunk_suggest_post_text', arguments: {mode: 'generate', prompt: 'a b c d', platform: 42}})).isError).toBe(true);
+    expect(calls).toHaveLength(0);
+    await close();
+  });
+
+  it('does not expose the inbox reply suggestion', async () => {
+    const {client, close} = await connect();
+    expect((await client.listTools()).tools.filter(t => /inbox/i.test(t.name))).toEqual([]);
+    await close();
+  });
+
+  it('fit_caption tells the agent when no AI was used', async () => {
+    mockApi(200, {success: true, data: {content: 'Cut.', ai: false}});
+    const {client, close} = await connect();
+    const result = await client.callTool({name: 'plunk_fit_caption', arguments: {caption: 'x y', platform: 'THREADS'}});
+    expect(JSON.stringify(result.content)).toMatch(/without AI|no AI/i);
     await close();
   });
 });
