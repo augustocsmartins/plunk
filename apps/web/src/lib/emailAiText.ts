@@ -6,7 +6,7 @@ const LINK_TAIL = /\]\(\[\[L(\d+)\]\]\)/g;
 /**
  * Turns each "[label]([[Ln]])" of already escaped text into a link to the n-th destination. The label may hold balanced brackets
  * of its own ("[Read [the FAQ]]([[L1]])"): the opening bracket is the one that balances the closing bracket before "([[Ln]])".
- * A label cannot span a line break; a tail with no opening bracket, or with no destination n, is left to the bare-placeholder rule.
+ * A bare "[[Ln]]" inside a label becomes its destination as plain text, never a nested link. A label cannot span a line break; a tail with no opening bracket, or with no destination n, is left to the bare-placeholder rule.
  */
 function labelledLinks(text: string, links: string[]): string {
   let out = '';
@@ -28,7 +28,8 @@ function labelledLinks(text: string, links: string[]): string {
     }
     if (open < 0) continue;
     const href = links[Number(tail[1]) - 1];
-    const label = text.slice(open + 1, close);
+    // A bare placeholder inside a label is written as its destination in plain text: an anchor can never sit inside another anchor.
+    const label = text.slice(open + 1, close).replace(/\[\[L(\d+)\]\]/g, (_match, index: string) => escapeHtml(links[Number(index) - 1] ?? ''));
     out += text.slice(cursor, open) + (href !== undefined ? `<a href="${escapeAttribute(href)}">${label}</a>` : label);
     cursor = close + tail[0].length;
   }

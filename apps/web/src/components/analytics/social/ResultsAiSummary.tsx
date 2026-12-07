@@ -1,7 +1,9 @@
+import {IDEA_TITLE_MAX} from '@plunk/shared';
 import {Button} from '@plunk/ui';
 import type {InsightsAiSummary} from '@plunk/types';
-import {Loader2, Sparkles} from 'lucide-react';
+import {Check, Lightbulb, Loader2, Sparkles} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
+import {toast} from 'sonner';
 
 import {useActiveWorkspace} from '../../../lib/contexts/ActiveWorkspaceProvider';
 import {useConfig} from '../../../lib/hooks/useConfig';
@@ -11,7 +13,7 @@ import {Panel} from '../primitives';
 
 /**
  * The AI reading of the period on screen (stage 6, H2): a short summary of the numbers and ideas that follow from them. A person asks for it
- * (nothing is sent on load) and nothing is saved or published from here. It renders nothing when the server has no AI key. A reading is
+ * (nothing is sent on load) and nothing is published from here; an idea is saved only when the person clicks "Save as idea" on it. It renders nothing when the server has no AI key. A reading is
  * dropped when the period or the filters change, so it never describes other numbers than the ones shown.
  */
 export function ResultsAiSummary({query}: {query: string}) {
@@ -75,6 +77,7 @@ export function ResultsAiSummary({query}: {query: string}) {
                     <li key={index} className="rounded-md border bg-white p-2 text-sm">
                       <span className="block font-medium">{idea.title}</span>
                       {idea.body && <span className="block whitespace-pre-wrap break-words text-neutral-600">{idea.body}</span>}
+                      <SaveIdeaButton workspaceId={workspaceId} idea={idea} />
                     </li>
                   ))}
                 </ul>
@@ -85,5 +88,30 @@ export function ResultsAiSummary({query}: {query: string}) {
         )}
       </div>
     </Panel>
+  );
+}
+
+/** Saves one AI idea as a new idea (no stage, like any idea created without one); once saved it stays marked so it is not saved twice. */
+function SaveIdeaButton({workspaceId, idea}: {workspaceId: string; idea: InsightsAiSummary['ideas'][number]}) {
+  const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const save = async () => {
+    if (state !== 'idle') return;
+    setState('saving');
+    try {
+      const title = [...idea.title.trim()].slice(0, IDEA_TITLE_MAX).join('');
+      const body = idea.body.trim() || null;
+      await network.fetch('POST', `/workspaces/${encodeURIComponent(workspaceId)}/create/ideas`, {title, body, idea_stage_id: null, media_ids: []} as never);
+      setState('saved');
+      toast.success(t('Saved as an idea'));
+    } catch (failure) {
+      setState('idle');
+      toast.error(failure instanceof Error && failure.message ? failure.message : t('Something went wrong.'));
+    }
+  };
+  return (
+    <Button type="button" variant="ghost" size="sm" className="mt-1" disabled={state !== 'idle'} onClick={() => void save()}>
+      {state === 'saving' ? <Loader2 className="size-4 animate-spin" /> : state === 'saved' ? <Check className="size-4" /> : <Lightbulb className="size-4" />}
+      {state === 'saved' ? t('Saved') : t('Save as idea')}
+    </Button>
   );
 }

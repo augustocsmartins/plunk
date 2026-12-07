@@ -107,7 +107,7 @@ export interface WorkspaceInsightsReport {
   sync: InsightsSyncStatus;
 }
 
-/** The AI summary of a period (stage 6, H2): a short reading of the numbers and ideas that follow from them; nothing is saved. */
+/** The AI summary of a period (stage 6, H2): a short reading of the numbers and ideas that follow from them. The summary call saves nothing; the person may save an idea afterwards. */
 export interface InsightsAiSummary {
   summary: string;
   ideas: Array<{title: string; body: string}>;

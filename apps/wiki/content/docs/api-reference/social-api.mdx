@@ -28,7 +28,7 @@ A user key acts as its owner with the owner's role and is valid for the workspac
 
 ## Responses
 
-Most social routes answer `{ "success": true, "data": … }`; lists add `nextCursor`. Some answer only `{ "success": true }` (for example reordering the queue). Most deletes answer **204 with no body** (webhooks, API keys, RSS feeds and collections, repurposes, templates), but removing a recurrence and bulk-deleting ideas return JSON. Paginated lists add `nextCursor`; not every list is paged (for example Pinterest boards have none). Creates answer 201. Errors follow [Errors](/api-reference/errors).
+Most social routes answer `{ "success": true, "data": … }`. Some answer only `{ "success": true }` (for example reordering the queue). Most deletes answer **204 with no body** (webhooks, API keys, RSS feeds and collections, repurposes, templates), but removing a recurrence and bulk-deleting ideas return JSON. Paginated lists add `nextCursor`; not every list is paged (for example Pinterest boards have none). Creates answer 201. Errors follow [Errors](/api-reference/errors).
 
 ## Workspace
 
@@ -155,7 +155,7 @@ They only suggest; nothing is saved or sent. See [AI features](/guides/social/ai
 - `caption` requires `caption` and `platform` (optional `limit`, only tighter than the network's own). Alt text requires `media_id` (an image attached to a post or idea, or a temporary upload). Idea generation requires `business` and `audience` (optional `notes`).
 - **Rate limit:** 10 requests per minute per workspace, with a separate bucket for each of assist, alt text, ideas, caption and results. `email`, `whatsapp` and `automation-variations` **share one** bucket.
 - **No AI key on the server:** 503 for the suggestion routes, but both caption routes answer **200** with the caption cut at a word and `ai: false`.
-- **Disabled workspace:** writes on `/social/ai/*` and `/analytics/social/ai/summary` are refused with **403** by the authentication guard for a session, and for `sk_` when its lookup sees the disabled state; `ak_` writes also get 403. The **402** comes only from the downstream AI check, which a request reaches on the workspace routes through a session.
+- **Disabled workspace:** an AI write is refused with **403** by the authentication guard or with **402** by the AI check. An `ak_` key gets 403 from the guard. A session on the workspace routes, and an `sk_` key on `/social/ai/*` and `/analytics/social/ai/summary`, get 402 from the AI check, or 403 when the authentication lookup already sees the disabled state. Workspace lookups are cached, so which of the two a request gets right after the workspace is disabled depends on timing; treat both as "disabled".
 - **Inbox reply** (`POST /workspaces/:workspaceId/social-channels/:accountId/inbox/:conversationId/ai/suggest-reply`) is a session action: `ak_` gets 403 and `sk_` is not accepted as authentication. It requires `confirm_share: true`.
 
 ## Notifications and public report

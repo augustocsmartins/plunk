@@ -8,7 +8,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import ptBR from '../../../../lib/i18n/locales/pt-BR.json';
 import {ResultsAiSummary} from '../ResultsAiSummary';
 
-const mocks = vi.hoisted(() => ({fetch: vi.fn(), ai: true, workspace: 'studio'}));
+const mocks = vi.hoisted(() => ({fetch: vi.fn(), ai: true, workspace: 'studio', toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('sonner', () => ({toast: mocks.toast}));
 vi.mock('../../../../lib/network', () => ({network: {fetch: mocks.fetch}}));
 vi.mock('../../../../lib/hooks/useConfig', () => ({useConfig: () => ({data: {features: {ai: {enabled: mocks.ai}}}})}));
 vi.mock('../../../../lib/contexts/ActiveWorkspaceProvider', () => ({useActiveWorkspace: () => ({activeWorkspace: {id: mocks.workspace}})}));
@@ -19,6 +20,8 @@ beforeEach(() => {
   mocks.ai = true;
   mocks.workspace = 'studio';
   mocks.fetch.mockReset();
+  mocks.toast.success.mockReset();
+  mocks.toast.error.mockReset();
 });
 afterEach(cleanup);
 
@@ -94,6 +97,41 @@ describe('ResultsAiSummary', () => {
     await new Promise(done => setTimeout(done, 20));
     expect(screen.queryByText('Late answer for the other workspace.')).toBeNull();
     expect(screen.getByRole('button', {name: 'Summarize with AI'}).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('saves an idea only when the person clicks, as a new idea with its title and body', async () => {
+    mocks.fetch.mockResolvedValueOnce(ANSWER).mockResolvedValueOnce({success: true, data: {id: 'idea-1'}});
+    const user = userEvent.setup();
+    render(<ResultsAiSummary query="range=7d" />);
+    await user.click(screen.getByRole('button', {name: 'Summarize with AI'}));
+    const saves = await screen.findAllByRole('button', {name: 'Save as idea'});
+    expect(saves).toHaveLength(2);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    await user.click(saves[1]!);
+    await waitFor(() => expect(mocks.fetch).toHaveBeenLastCalledWith('POST', '/workspaces/studio/create/ideas', {title: 'A Q&A story', body: 'Answer the top comments.', idea_stage_id: null, media_ids: []}));
+    expect(await screen.findByRole('button', {name: 'Saved'})).toBeTruthy();
+    expect((screen.getByRole('button', {name: 'Saved'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.toast.success).toHaveBeenCalledWith('Saved as an idea');
+  });
+
+  it('cuts a long AI title to the idea title limit and sends no empty body', async () => {
+    const title = 'x'.repeat(300);
+    mocks.fetch.mockResolvedValueOnce({success: true, data: {summary: 'S.', ideas: [{title, body: ''}]}}).mockResolvedValueOnce({success: true, data: {id: 'idea-1'}});
+    const user = userEvent.setup();
+    render(<ResultsAiSummary query="range=7d" />);
+    await user.click(screen.getByRole('button', {name: 'Summarize with AI'}));
+    await user.click(await screen.findByRole('button', {name: 'Save as idea'}));
+    await waitFor(() => expect(mocks.fetch).toHaveBeenLastCalledWith('POST', '/workspaces/studio/create/ideas', {title: 'x'.repeat(255), body: null, idea_stage_id: null, media_ids: []}));
+  });
+
+  it('shows a failed save and lets the person try again', async () => {
+    mocks.fetch.mockResolvedValueOnce(ANSWER).mockRejectedValueOnce(new Error('Idea limit reached.'));
+    const user = userEvent.setup();
+    render(<ResultsAiSummary query="range=7d" />);
+    await user.click(screen.getByRole('button', {name: 'Summarize with AI'}));
+    await user.click((await screen.findAllByRole('button', {name: 'Save as idea'}))[0]!);
+    await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith('Idea limit reached.'));
+    expect((screen.getAllByRole('button', {name: 'Save as idea'})[0] as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('has a pt-BR text for every string', () => {
