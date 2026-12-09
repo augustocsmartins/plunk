@@ -13,7 +13,7 @@ export interface PageRef {
   query: Query;
 }
 
-export const LIST_TABS = ['queue', 'drafts', 'sent'] as const;
+export const LIST_TABS = ['queue', 'drafts', 'sent', 'approvals'] as const;
 export type ListTab = (typeof LIST_TABS)[number];
 
 /** Parameters that only open something (the composer, a post's details) and are taken off the address afterwards. */
@@ -37,8 +37,8 @@ const withQuery = (pathname: string, search: string): string => (search ? `${pat
 /** The address of a page with its own filters but without the parameters that only opened something. */
 export const cleanPublishHref = (page: PageRef): string => withQuery(page.pathname, queryString(page.query));
 
-/** The tab a saved post lands on: scheduled and publishing posts in the queue, drafts in drafts, the rest in sent. */
-export const tabForStatus = (status: PostStatusValue): ListTab => (status === 'draft' ? 'drafts' : status === 'scheduled' || status === 'publishing' || status === 'pending_approval' ? 'queue' : 'sent');
+/** The tab a saved post lands on: scheduled and publishing posts in the queue, a post waiting for approval in approvals, drafts in drafts, the rest in sent. */
+export const tabForStatus = (status: PostStatusValue): ListTab => (status === 'draft' ? 'drafts' : status === 'pending_approval' ? 'approvals' : status === 'scheduled' || status === 'publishing' ? 'queue' : 'sent');
 
 /**
  * Where the Publish list goes after a save: the tab of the saved post, with the page's channel and filters. A calendar, a board or any other

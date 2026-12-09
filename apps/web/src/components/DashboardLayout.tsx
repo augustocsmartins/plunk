@@ -5,6 +5,7 @@ import {useLogout} from '../lib/hooks/useLogout';
 import {useUser} from '../lib/hooks/useUser';
 import {WIKI_URI} from '../lib/constants';
 import {OnboardingBanner} from './onboarding/OnboardingBanner';
+import {NotificationsMenu} from './NotificationsMenu';
 import {SidebarChannels} from './SidebarChannels';
 import {
   Activity,
@@ -259,6 +260,8 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
 
       {/* Settings & User Menu */}
       <div className="border-t border-neutral-200 p-3 space-y-1">
+        <NotificationsMenu />
+
         <a
           href={WIKI_URI}
           target="_blank"

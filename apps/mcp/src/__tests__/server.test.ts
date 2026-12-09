@@ -75,7 +75,8 @@ describe('tool registration', () => {
     expect(names).toContain('plunk_send_campaign');
     expect(names).toContain('plunk_delete_contact');
     expect(names).toContain('plunk_cancel_email');
-    expect(tools).toHaveLength(45);
+    // 45 email tools, the 4 read-only results tools (block D), the 11 webhook and API key tools (block F) and the 44 social tools (block E) and the 11 repurpose tools (block G) and the 2 AI tools of results and captions (block H)
+    expect(tools).toHaveLength(123);
 
     await close();
   });
@@ -86,7 +87,8 @@ describe('tool registration', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
 
     expect(names.length).toBeGreaterThan(0);
-    expect(names.filter((name) => /toggle|pause|social|channel/i.test(name))).toEqual([]);
+    // The results tools (read-only) are the only social ones; there is still no tool that toggles or pauses a channel.
+    expect(names.filter((name) => /toggle|pause|social|channel/i.test(name) && !/^plunk_(get_social_insights|get_channel_insights|list_channel_publications|list_social_channels|pause_repurpose|summarize_social_results)$/.test(name))).toEqual([]);
 
     await close();
   });
@@ -115,10 +117,20 @@ describe('tool registration', () => {
       'plunk_cancel_campaign',
       'plunk_cancel_email',
       'plunk_cancel_workflow_executions',
+      'plunk_clear_post_recurrence',
+      'plunk_delete_api_key',
       'plunk_delete_contact',
+      'plunk_delete_ideas',
+      'plunk_delete_label',
+      'plunk_delete_post',
+      'plunk_delete_post_note',
+      'plunk_delete_repurpose',
+      'plunk_delete_signature',
+      'plunk_delete_webhook',
       'plunk_delete_workflow',
       'plunk_delete_workflow_step',
       'plunk_disconnect_workflow_steps',
+      'plunk_rotate_webhook_secret',
       'plunk_send_campaign',
     ]);
 

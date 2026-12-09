@@ -1,0 +1,163 @@
+---
+title: Social API
+description: Posts, channels, results, webhooks and AI suggestions for user API keys
+---
+
+These endpoints cover social publishing. They are written by hand because the generated resource pages cover e-mail only.
+
+<Callout type="info">
+The accepted body fields and response fields are defined in the code (`apps/api/src/controllers`). This page lists routes, authentication, required inputs and behaviour, not every field.
+</Callout>
+
+## Authentication and rate limits
+
+Send `Authorization: Bearer <key>`. The route families differ:
+
+| Routes | Accepted credentials | Rate limit |
+| --- | --- | --- |
+| `/workspaces/:workspaceId/...` (posts, create, media, insights, ai, post-templates, signatures, labels, publish, composer, instagram/audio, social-channels; never the `connect` or `connections` routes) | A **user API key** (`ak_`) of that workspace, or a dashboard session | Keys: `PUBLIC_API_REQUESTS_PER_MINUTE` per workspace (60 by default). Sessions are not counted |
+| `/social/workspace`, `/social/content-types`, `/social/webhooks`, `/social/rss`, `/social/repurposes`, `/api-keys` | `ak_`, or a session with the `X-Workspace-Id` header | Same as above |
+| `/social/ai/*` | `ak_`, the workspace **secret key** (`sk_`), or a session with `X-Workspace-Id` | The `ak_` limit above, plus the per-minute AI limit (see AI suggestions) |
+| `/analytics/social/*` | `ak_`, `sk_`, or a session with `X-Workspace-Id` | No general user-key limiter; the AI summary route has the AI limit |
+| `GET /users/@me/notifications...` | Dashboard session | None specific |
+| `GET /public/reports/:slug` | None (anonymous) | None specific |
+
+Media routes have their own limits that apply to sessions as well: upload tickets are limited per workspace (`RATE_LIMIT_MEDIA_UPLOADS_PER_MINUTE`, 60 by default) and imports per user (`MEDIA_IMPORTS_PER_MINUTE`, 30).
+
+A user key acts as its owner with the owner's role and is valid for the workspace it was created in (another workspace answers 403). Account, members, invitations, the workspace itself and connecting channels need a session. See [API Keys](/guides/api-keys#user-api-keys-ak_).
+
+## Responses
+
+Most social routes answer `{ "success": true, "data": … }`. Some answer only `{ "success": true }` (for example reordering the queue). Most deletes answer **204 with no body** (webhooks, API keys, RSS feeds and collections, repurposes, templates), but removing a recurrence and bulk-deleting ideas return JSON. Paginated lists add `nextCursor`; not every list is paged (for example Pinterest boards have none). Creates answer 201. Errors follow [Errors](/api-reference/errors).
+
+## Workspace
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/social/workspace` | The workspace of the key (use its `id` in the paths below) |
+| GET | `/social/content-types` | Content types per network |
+
+## Posts
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/workspaces/:workspaceId/posts` | Create posts for one or several channels. `created_via` is stored as `api` (or `mcp` for the MCP client) |
+| GET, PUT, DELETE | `/workspaces/:workspaceId/posts/:postId` | Read, edit, delete |
+| POST | `.../posts/:postId/duplicate` | Duplicate |
+| PUT | `.../posts/:postId/labels` | Set labels |
+| PUT | `.../posts/:postId/schedule` | Required `action`: `draft`, `publish_now`, `queue_next`, `queue_top` or `reschedule`. `reschedule` also needs `scheduled_at` (`null`, or a future date before 2038-01-19 00:00 UTC, exclusive), optional `queue_slot` (boolean) |
+| POST | `.../posts/:postId/retry` | Retry a failed post. A published Instagram post whose first comment was never confirmed needs `confirm_comment_checked: true` |
+| POST | `.../posts/:postId/approve`, `.../reject` | [Approvals](/guides/social/approvals) |
+| PUT, DELETE | `.../posts/:postId/recurrence` | [Recurrence](/guides/social/recurrence): `frequency`, `interval`, `times` |
+| GET, POST | `.../posts/:postId/notes` | [Notes](/guides/social/notes) |
+| GET, PUT, DELETE | `.../posts/:postId/notes/:noteId` | One note |
+| PUT, DELETE | `.../posts/:postId/notes/:noteId/reaction` | Add or remove an emoji; a member can add several distinct emojis |
+| GET | `.../posts/:postId/mentionables` | Who can be mentioned |
+| GET | `.../posts/:postId/metrics` | Metrics of a published post |
+
+## Media
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/workspaces/:workspaceId/media/uploads` | Ask for a signed upload ticket. Required: `filename`, `contentType`, `size`; optional `width`, `height`, `duration` |
+| POST | `.../media/uploads/:token/complete` | Finish the upload; the result goes in the post body |
+| POST | `.../media/imports` | Import from a provider (`source`: `giphy` with `url` and `gif_id`; `unsplash` with `url`, `filename`, `photo_id`, `author_name` and `download_location` (optional `author_url`); `google_drive` and `google_photos` when enabled, with their own fields; URLs must be on the provider's allowed hosts); answers 202 with `import_id` |
+| GET | `.../media/imports/:importId` | Status of an import |
+
+There is no route that takes an arbitrary media URL: upload through a ticket, or import from a provider (GIPHY, Unsplash, Google Drive or Google Photos when enabled).
+
+## Channels and planning
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/workspaces/:workspaceId/social-channels` | Channels |
+| GET | `.../social-channels/:accountId/queue/slots` | Free queue slots |
+| PUT | `.../social-channels/:accountId/queue/order` | Required `post_ids` (1 to 500 distinct ids) |
+| PUT | `.../social-channels/:accountId/queue/slot` | Required `post_id` and `slot_at` |
+| GET, POST | `.../social-channels/:accountId/pinterest/boards` | List; create (required `name`, up to 50 characters) |
+| GET, POST | `.../labels`, PUT, DELETE `.../labels/:labelId` | Labels (`name`, `color`) |
+| GET, POST | `.../signatures`, PUT, DELETE `.../signatures/:signatureId` | Signatures (`name`, `content`) |
+| GET, POST, DELETE | `.../create/ideas` | List, create, bulk delete (`idea_ids`, up to 500 distinct ids; JSON response) |
+| GET, PUT, DELETE | `.../create/ideas/:ideaId` | Read, edit, delete |
+| POST | `.../create/ideas/:ideaId/duplicate` | Duplicate an idea |
+| PUT | `.../create/ideas/:ideaId/move` | Move an idea: `idea_stage_id` (or null) plus either `after_idea_id` (null means first in the column) or `idea_ids` (the whole target column in its new order) |
+| GET | `.../create/templates`, `.../post-templates/picker` | Template page and picker |
+| POST | `.../post-templates` | Create a template (required `title`, `body`, `visibility`) |
+| PUT, DELETE | `.../post-templates/:templateId` | Edit; delete (204) |
+| POST | `.../post-templates/:templateId/duplicate`, `.../post-templates/library/:key/duplicate` | Duplicate a template or a library template (required `visibility`) |
+| GET | `.../publish/list`, `.../composer` | Lists used by the Publish page and composer |
+
+## Results
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/analytics/social` | Workspace report |
+| GET | `/analytics/social/channels/:accountId` | Channel insights |
+| GET | `/analytics/social/channels/:accountId/publications` | Best posts of a channel |
+| GET | `/analytics/social/publications/:publicationId` | One publication |
+| GET | `/workspaces/:workspaceId/insights/export/:format` | `format` is `csv` or `md` |
+| GET | `.../insights/exports/:exportId` | Progress of a queued export |
+| GET | `.../insights/exports/:exportId/download` | The finished file |
+
+Query: `range` (`7d`, `30d`, `mtd`, `custom`), `start` and `end` for `custom`, `channels`, `labels`, `untagged`, `types`. Days follow the installation's time zone; a `tz` from the client is ignored.
+
+An export that fits `ANALYTICS_EXPORT_INLINE_MAX_ROWS` is returned in the response as a file (`Content-Disposition: attachment`). A larger one answers **202** with `data` holding the export `id`, `status: "queued"`, `filename` and `url: null`; poll `.../insights/exports/:exportId` until it has a URL or its status is `failed` (then stop). With S3 the URL points to the stored file; without S3 the file is kept in Redis for an hour and is read from `.../insights/exports/:exportId/download`. See [Results](/guides/social/results).
+
+## Repurpose and RSS
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/social/repurposes/source-formats` | Source formats |
+| GET, POST | `/social/repurposes` | List; create (`source_social_account_id`, optional `source_format` (default `reel`), `publish_mode` `publish` or `draft`, `destinations` with `social_account_id` and `content_type`) |
+| GET, PUT, DELETE | `/social/repurposes/:repurposeId` | Read, edit, delete (204) |
+| POST | `.../:repurposeId/activate`, `pause`, `resume`, `disable` | State changes |
+| GET | `.../:repurposeId/items` | Items, by cursor |
+| GET | `/social/rss`, `/social/rss/directory` | Feeds and collections; built-in directory |
+| POST | `/social/rss/feeds` | Required `url` (up to 2048 characters) |
+| PUT, DELETE | `/social/rss/feeds/:feedId` | Edit; delete (204) |
+| POST | `/social/rss/refresh` | Optional `feed_id` or `collection_id` |
+| POST, PUT, DELETE | `/social/rss/collections`, `/social/rss/collections/:collectionId` | Collections (`name`); delete is 204 |
+| POST | `/social/rss/items/:itemId/idea`, `.../image` | Save as an idea; item image |
+
+Repurposes need a member who publishes directly. See [Repurpose](/guides/social/repurpose) and [RSS feeds](/guides/social/rss-feeds).
+
+## Webhooks and keys
+
+Admins only.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET, POST | `/social/webhooks` | List; create (required `endpoint`, `events`) |
+| GET, PUT, DELETE | `/social/webhooks/:webhookId` | Read, edit (`status` `enabled` or `disabled`), delete (204) |
+| POST | `.../:webhookId/send-test` | Sends one signed `webhook.test` request |
+| POST | `.../:webhookId/rotate-secret` | New signing secret |
+| GET | `.../:webhookId/logs` | Delivery log |
+| POST | `.../:webhookId/logs/:logId/replay` | Send a logged delivery again |
+| GET, POST | `/api-keys` | List; create (required `name`, optional `expires_at` date). The key text is returned once as `token` |
+| POST | `/api-keys/:keyId/regenerate` | New key text |
+| DELETE | `/api-keys/:keyId` | Revoke (204) |
+
+Events and the signature are in [Webhooks](/guides/webhooks#outgoing-webhooks-for-social-posts).
+
+## AI suggestions
+
+They only suggest; nothing is saved or sent. See [AI features](/guides/social/ai).
+
+| Method | Path |
+| --- | --- |
+| POST | `/workspaces/:workspaceId/ai/email`, `ai/whatsapp`, `ai/automations/variations` |
+| POST | `/workspaces/:workspaceId/posts/ai/assist`, `posts/ai/alt-text`, `posts/ai/caption` |
+| POST | `/workspaces/:workspaceId/create/ideas/generate` |
+| POST | `/workspaces/:workspaceId/insights/ai/summary` |
+| POST | `/social/ai/caption`, `assist`, `alt-text`, `ideas`, `email`, `whatsapp`, `automation-variations` |
+| POST | `/analytics/social/ai/summary` |
+
+- `caption` requires `caption` and `platform` (optional `limit`, only tighter than the network's own). Alt text requires `media_id` (an image attached to a post or idea, or a temporary upload). Idea generation requires `business` and `audience` (optional `notes`).
+- **Rate limit:** 10 requests per minute per workspace, with a separate bucket for each of assist, alt text, ideas, caption and results. `email`, `whatsapp` and `automation-variations` **share one** bucket.
+- **No AI key on the server:** 503 for the suggestion routes, but both caption routes answer **200** with the caption cut at a word and `ai: false`.
+- **Disabled workspace:** an AI write is refused with **403** by the authentication guard or with **402** by the AI check. An `ak_` key gets 403 from the guard. A session on the workspace routes, and an `sk_` key on `/social/ai/*` and `/analytics/social/ai/summary`, get 402 from the AI check, or 403 when the authentication lookup already sees the disabled state. Workspace lookups are cached, so which of the two a request gets right after the workspace is disabled depends on timing; treat both as "disabled".
+- **Inbox reply** (`POST /workspaces/:workspaceId/social-channels/:accountId/inbox/:conversationId/ai/suggest-reply`) is a session action: `ak_` gets 403 and `sk_` is not accepted as authentication. It requires `confirm_share: true`.
+
+## Notifications and public report
+
+`GET /users/@me/notifications` (cursor), `GET .../unread-count`, `POST .../:id/read` and `POST .../read-all` need a dashboard session. `GET /public/reports/:slug` is anonymous and returns a shared automation report (see [Results](/guides/social/results#public-report) for what it exposes).

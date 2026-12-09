@@ -149,7 +149,7 @@ export class UserService {
       },
     });
 
-    return memberships ? memberships.map(({workspace, role}) => ({...workspace, role})) : [];
+    return memberships ? memberships.map(({workspace, role, requiresApproval}) => ({...workspace, role, requiresApproval})) : [];
   }
 
   /**

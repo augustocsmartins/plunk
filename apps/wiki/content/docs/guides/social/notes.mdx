@@ -1,0 +1,19 @@
+---
+title: Post notes
+description: Discuss a post with your team, with mentions and reactions
+icon: MessageSquare
+---
+
+Every post has a notes thread in its details.
+
+- Mention a teammate with `@[user:<id>]` (the editor offers a list) or everyone with `@[everyone]`. Only people who can see the post can be mentioned.
+- React to a note with an emoji; each member can add several distinct emojis. In the dashboard, picking the same emoji again removes your reaction; repeating the API `PUT` leaves it in place (use `DELETE` to remove it).
+- Notes load 20 at a time. A link with `?note=<id>` opens the post at that note.
+- Members are shown by their e-mail address; Plunk users have no name or photo.
+- Notes and mentions send an e-mail (and an in-app notification). They follow the **note added** and **collaboration** preferences in your notification settings.
+
+The note editor is a text area with a mention list. There is no real-time update: the thread refreshes when opened.
+
+## API and MCP
+
+`/workspaces/:workspaceId/posts/:postId/notes` (list, create), `.../notes/:noteId` (read, update, delete), `.../notes/:noteId/reaction` and `.../mentionables`. MCP: `plunk_list_post_notes`, `plunk_create_post_note`, `plunk_update_post_note`, `plunk_delete_post_note`, `plunk_react_to_post_note`, `plunk_list_post_mentionables`.

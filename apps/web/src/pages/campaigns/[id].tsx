@@ -67,6 +67,7 @@ import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 import useSWR from 'swr';
 import {NextSeo} from 'next-seo';
+import {EmailAiTools} from '../../components/EmailAiTools';
 import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {t} from '../../lib/i18n';
 
@@ -197,6 +198,7 @@ export default function CampaignDetailsPage() {
   // clearing a million rows outruns any sensible poll, and the page is correct either
   // way once it is reloaded.
   const [revertPending, setRevertPending] = useState(false);
+  const [htmlMode, setHtmlMode] = useState(false);
 
   const {
     data: campaign,
@@ -909,6 +911,12 @@ export default function CampaignDetailsPage() {
                   onChange={e => setEditedCampaign({...editedCampaign, subject: e.target.value})}
                   required
                 />
+                <EmailAiTools name={editedCampaign.name || ''} subject={editedCampaign.subject || ''} body={editedCampaign.body || ''} htmlMode={htmlMode}
+                  onSubject={subject => setEditedCampaign({...editedCampaign, subject})}
+                  onBody={body => {
+                    setEditedCampaign({...editedCampaign, body});
+                    setHasChanges(true);
+                  }} />
               </div>
 
               <TrackingOverrideSelect
@@ -932,6 +940,7 @@ export default function CampaignDetailsPage() {
                   setEditedCampaign({...editedCampaign, body});
                   setHasChanges(true);
                 }}
+                onModeChange={mode => setHtmlMode(mode === 'html')}
                 segmentId={
                   (editedCampaign.audienceType ?? c.audienceType) === CampaignAudienceType.SEGMENT
                     ? (editedCampaign.segmentId ?? c.segmentId ?? undefined)

@@ -39,3 +39,7 @@ export * from './posting-schedule-slots.js';
 export * from './ai-prompt-rules.js';
 export * from './idea-rules.js';
 export * from './post-template-rules.js';
+export * from './post-note-mentions.js';
+export * from './post-recurrence.js';
+export * from './rss-feed-url.js';
+export * from './rss-directory.js';

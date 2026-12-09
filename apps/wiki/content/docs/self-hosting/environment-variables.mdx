@@ -361,6 +361,36 @@ The composer can suggest captions, rewrite or shorten text, write image alt text
 | `WAVESPEED_LLM_MODEL`        | No       | Model used for captions, rewrites, shortening and ideas.                                            | `anthropic/claude-haiku-5.5`    |
 | `WAVESPEED_LLM_VISION_MODEL` | No       | Model used to read images for alt text. It must accept images. Defaults to `WAVESPEED_LLM_MODEL`.   | `WAVESPEED_LLM_MODEL`           |
 
+## Results, RSS, Repurpose, Public API, Webhooks
+
+All optional. They apply to the social publishing features.
+
+| Variable | Required | Description | Default |
+| --- | --- | --- | --- |
+| `PUBLICATION_DISCOVERY_INTERVAL_HOURS` | No | Hours between scans for new publications on each connected account (1 to 24). | `3` |
+| `PUBLICATION_DISCOVERY_OVERLAP_HOURS` | No | Hours each scan overlaps the previous one, so nothing published during a delay is missed. | `6` |
+| `ANALYTICS_REPORT_CACHE_SECONDS` | No | Seconds a computed report (Instagram automation stats and social network insights) stays cached per workspace and filters. `0` turns the cache off. | `60` |
+| `ANALYTICS_EXPORT_INLINE_MAX_ROWS` | No | Posts above which an insights export (CSV or Markdown) is built by a background job and returned as a link instead of in the request (100 to 100000). | `2000` |
+| `REPURPOSE_POLL_INTERVAL_MINUTES` | No | Minutes between polls of a repurpose source account. | `15` |
+| `REPURPOSE_BACKOFF_MINUTES` | No | Minutes a repurpose waits after a failed poll. | `60` |
+| `RSS_FEEDS_POLL_INTERVAL_MINUTES` | No | Minutes between refreshes of each RSS feed. | `480` |
+| `RSS_FEEDS_MAX_BACKOFF_MINUTES` | No | Longest wait, in minutes, after repeated feed failures. | `1440` |
+| `RSS_FEEDS_REFRESH_COOLDOWN_MINUTES` | No | Minutes before a feed can be refreshed by hand again. | `5` |
+| `RSS_FEEDS_MAX_ITEMS_PER_FEED` | No | Items kept per feed. | `100` |
+| `RSS_FEEDS_MAX_PER_WORKSPACE` | No | Feeds per workspace. | `50` |
+| `RSS_FEEDS_MAX_RESPONSE_BYTES` | No | Largest feed response read, in bytes. | `5242880` |
+| `RSS_FEEDS_OG_IMAGE_MAX_ITEMS` | No | Items per refresh looked up for a cover image. | `20` |
+| `RSS_FEEDS_OG_IMAGE_MAX_AGE_DAYS` | No | Oldest item, in days, looked up for a cover image. | `14` |
+| `RSS_FEEDS_OG_IMAGE_MAX_PAGE_BYTES` | No | Largest article page read for a cover image, in bytes. | `262144` |
+| `RSS_FEEDS_FETCH_BUDGET_SECONDS` | No | Seconds one feed fetch may take, redirects and feed discovery included. | `10` |
+| `EXTERNAL_POSTS_IMPORT_LIMIT` | No | Newest publications made outside Plunk looked at per channel and run when importing them as posts. | `50` |
+| `EXTERNAL_POSTS_MATCH_WINDOW_MINUTES` | No | Minutes either side of a publication in which a Plunk post with the same text is taken as the same post. | `120` |
+| `POST_HISTORY_RETENTION_DAYS` | No | Days of network history imported as posts. | `730` |
+| `PUBLIC_API_REQUESTS_PER_MINUTE` | No | Requests per minute, per workspace, on the public API (API keys). | `60` |
+| `MCP_REQUESTS_PER_MINUTE` | No | MCP requests per minute per key. | `240` |
+| `MCP_REQUESTS_PER_HOUR` | No | MCP requests per hour per key. | `2400` |
+| `WEBHOOK_LOG_RETENTION_DAYS` | No | Days the outbound webhook delivery log is kept. | `7` |
+
 ## Phishing Detection
 
 Plunk can use AI to detect and block phishing emails before they're sent. Requires an [OpenRouter](https://openrouter.ai) API key.

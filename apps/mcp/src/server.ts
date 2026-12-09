@@ -16,6 +16,12 @@ import {registerDomainTools} from './tools/domains.js';
 import {registerEmailTools} from './tools/email.js';
 import {registerEventTools} from './tools/events.js';
 import {registerSegmentTools} from './tools/segments.js';
+import {registerSocialAiTools} from './tools/social-ai.js';
+import {registerSocialChannelsTools} from './tools/social-channels.js';
+import {registerSocialPostsTools} from './tools/social-posts.js';
+import {registerSocialRepurposeTools} from './tools/social-repurpose.js';
+import {registerSocialResultsTools} from './tools/social-results.js';
+import {registerSocialWebhooksTools} from './tools/social-webhooks.js';
 import {registerTemplateTools} from './tools/templates.js';
 import {registerWorkflowTools} from './tools/workflows.js';
 import type {ToolContext} from './tools/shared.js';
@@ -86,6 +92,13 @@ export function buildServer(config: PlunkMcpConfig): McpServer {
   registerSegmentTools(ctx, client);
   registerDomainTools(ctx, client);
   registerWorkflowTools(ctx, client);
+  // Social domains (stage 6): registered here once; each block fills its own module
+  registerSocialPostsTools(ctx, client);
+  registerSocialChannelsTools(ctx, client);
+  registerSocialResultsTools(ctx, client);
+  registerSocialAiTools(ctx, client);
+  registerSocialRepurposeTools(ctx, client);
+  registerSocialWebhooksTools(ctx, client);
 
   return server;
 }

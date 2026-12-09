@@ -83,6 +83,8 @@ export function useComposerSchedule(init: ComposerScheduleInit) {
   const [defaultAction, setDefaultAction] = useState<DefaultPostAction>(() => readDefaultPostAction(userId));
   const [chosen, setChosen] = useState<boolean>(Boolean(initialPost) || Boolean(scheduledAt));
   const [mode, setMode] = useState<ComposerScheduleMode>(() => {
+    // A pending queue request starts on the position it asked for (a scheduled queued post starts on the queue).
+    if (initialPost?.schedule_mode === 'queue' && initialPost.status === 'pending_approval') return initialPost.queue_position === 'top' ? 'top' : 'next';
     if (initialPost?.schedule_mode === 'queue' && initialPost.status === 'scheduled') return 'next';
     return scheduledAt ? 'custom' : 'now';
   });

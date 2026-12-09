@@ -1,0 +1,61 @@
+---
+title: Results
+description: Social network metrics, reports, exports, Instagram automation statistics and the public report
+icon: ChartNoAxesCombined
+---
+
+The **Social networks** tab of **Analytics** shows how your published posts and connected channels perform. The existing tabs (Overview, Deliverability, Engagement, Audience) are about e-mail and are unchanged.
+
+## What is collected
+
+Plunk reads metrics from the networks in the background; nothing is entered by hand.
+
+- **Followers** are read once a day per channel.
+- **Publications** are discovered on a schedule (`PUBLICATION_DISCOVERY_INTERVAL_HOURS`, 3 hours by default), including posts made outside Plunk (see [Imported posts](/guides/social/imported-posts)).
+- **Post metrics** are read about an hour after a post is published and then on a fixed set of daily windows for 30 days.
+- Collectors exist for Instagram, Facebook, Threads, TikTok, YouTube and Pinterest. **Telegram has no results**: it is shown as not supported.
+
+Which metrics you see depends on the permissions granted when the channel was connected (for example insights scopes). A channel connected without them shows what it can and asks you to reconnect for the rest. See [Social network requirements](/self-hosting/social-networks).
+
+<Callout type="info">
+Metric field names and availability come from each network's API. Plunk's collectors were checked against recorded and simulated responses, not against live accounts. If a number looks wrong, compare it with the network's own dashboard and check the network's official documentation.
+</Callout>
+
+## Reading a report
+
+The report covers the whole workspace or a single channel. You can filter by:
+
+- **Period**: last 7 days, last 30 days, month to date, or a custom range (the API accepts a custom range; the screen does not offer a picker yet).
+- **Channels**, **labels** (or untagged posts) and **post types**.
+
+Days are counted in the installation's time zone (the server's), not the browser's. A period adds up the latest reading of every post published inside it, never the daily deltas. Posts deleted on the network are left out.
+
+A published post also shows its own metrics in its details.
+
+Reports are cached for `ANALYTICS_REPORT_CACHE_SECONDS` (60 by default), per workspace and filters.
+
+## Exporting
+
+Use the export menu on the report to download **CSV** or **Markdown** (`csv` or `md` in the API). CSV files carry a byte order mark and spreadsheet formulas are neutralized. Up to `ANALYTICS_EXPORT_INLINE_MAX_ROWS` posts (2000) are built in the request. Above that, a background job builds the file and returns a link; the file is stored in S3 or, without S3, kept for one hour.
+
+## Instagram automation statistics
+
+Each Instagram automation (workflow) has a **Results** tab with its link clicks and direct messages, and the **DM logs** page lists deliveries, 20 per page with a cursor and no exact total. Clicks are counted per automation as unique recipients; someone who clicks two different links of the same automation counts twice.
+
+### Public report
+
+An automation's report can be shared with a link. Turn sharing on from the Results tab; Plunk creates the link on demand, and you can turn it off or generate a new one (the old link then stops working). The public page needs no login and is not indexed by search engines. It never shows individual log records, but a link exposes more than totals, so check before sharing:
+
+- the **workspace name**;
+- the automation's **name and goal** (its description), its configured **trigger keywords**, comment scope, whether it is active, and its created and updated dates;
+- the **Instagram username** of the channel it runs on;
+- the totals, **top keywords** and **daily aggregates**;
+- the **destination host** of each tracked link with its click count (not the full URL).
+
+## AI summary
+
+When an AI key is configured, **Summarize with AI** on the Results tab writes a short reading of the report and a few ideas. Each idea has **Save as idea**, which adds it to your ideas board as a new idea (title and text only); nothing is saved unless you click it. See [AI features](/guides/social/ai) for exactly what is sent.
+
+## From the API and MCP
+
+Results are available with a user API key or the workspace secret key: `GET /analytics/social`, `GET /analytics/social/channels/:id`, `GET /analytics/social/channels/:id/publications` and `GET /analytics/social/publications/:id`. The MCP tools are `plunk_get_social_insights`, `plunk_get_channel_insights`, `plunk_list_channel_publications` and `plunk_get_post_metrics`. See the [Social API](/api-reference/social-api).

@@ -25,6 +25,8 @@ export interface CardFilter {
   channelIds: string[] | null;
   labelIds: string[];
   untagged: boolean;
+  /** A requester: another member's pending request is hidden from them (`scopeVisiblePendingApprovalsFor`). Null or absent reads every one. */
+  viewerId?: string | null;
 }
 
 const labelled = (labelIds: string[] | null) =>
@@ -38,6 +40,7 @@ export function cardConditions(filter: CardFilter): Prisma.Sql[] {
   if (filter.labelIds.length > 0) any.push(labelled(filter.labelIds));
   if (filter.untagged) any.push(Prisma.sql`NOT ${labelled(null)}`);
   if (any.length > 0) conditions.push(Prisma.sql`(${Prisma.join(any, ' OR ')})`);
+  if (filter.viewerId) conditions.push(Prisma.sql`(p."status" <> 'pending_approval' OR p."approvalRequestedBy" = ${filter.viewerId} OR (p."approvalRequestedBy" IS NULL AND p."userId" = ${filter.viewerId}))`);
   return conditions;
 }
 
@@ -86,6 +89,7 @@ export async function loadCards(workspaceId: string, postIds: string[], options:
       labels: {where: {label: {deletedAt: null}}, select: {labelId: true, label: {select: {id: true, name: true, color: true}}}},
       socialAccount: {select: channelSelect},
       user: {select: {id: true, email: true}},
+      approvalRequester: {select: {id: true, email: true}},
     },
   });
   const groupIds = [...new Set(rows.map(row => row.postGroupId).filter((id): id is string => id !== null))];
@@ -96,7 +100,7 @@ export async function loadCards(workspaceId: string, postIds: string[], options:
   return postIds.flatMap(id => {
     const row = byId.get(id);
     if (!row) return [];
-    const {socialAccount, user, labels, ...post} = row;
+    const {socialAccount, user, labels, approvalRequester, ...post} = row;
     const dto = toPostDto({...post, labels: labels.map(label => ({labelId: label.labelId}))});
     const cardLabels: PostCardLabel[] = labels.map(label => label.label).sort((a, b) => a.name.localeCompare(b.name));
     const at = options.calendarAt ? options.calendarAt(post as Post) : null;
@@ -108,6 +112,7 @@ export async function loadCards(workspaceId: string, postIds: string[], options:
         labels: cardLabels,
         socialAccount: socialAccount ? channelSummary(socialAccount) : null,
         author: user ? {id: user.id, email: user.email} : null,
+        approvalRequester: post.status === 'pending_approval' && (approvalRequester ?? user) ? {id: (approvalRequester ?? user)!.id, email: (approvalRequester ?? user)!.email} : null,
         groupPostsCount: post.postGroupId ? (sizes.get(post.postGroupId) ?? 1) : 1,
         canDelete: !blocksDeletion({status: post.status, publishStatus: post.publishStatus}),
         retryAt: post.retryAt?.toISOString() ?? null,

@@ -3,7 +3,7 @@ import type {SocialChannelStatus, SocialPlatform} from './social.js';
 
 /** Data of the Publish page, calendar, board and composer (TryPost `BuildPublishPageProps`, `BuildCalendarPageProps`, `BuildBoardPageProps`). */
 
-export type PublishTab = 'queue' | 'drafts' | 'sent';
+export type PublishTab = 'queue' | 'drafts' | 'sent' | 'approvals';
 export type CalendarView = 'days' | 'week' | 'month';
 export type CalendarStatusFilter = 'all' | 'drafts' | 'scheduled' | 'sent';
 /** Which kinds of card the calendar and the board list: posts, e-mail campaigns (read-only, decision D8) or both. */
@@ -49,6 +49,8 @@ export interface PostCardDto extends PostDto {
   labels: PostCardLabel[];
   socialAccount: PublishChannelSummary | null;
   author: {id: string; email: string} | null;
+  /** The member who asked for approval of a pending post (the author when nobody else did). */
+  approvalRequester?: {id: string; email: string} | null;
   groupPostsCount: number;
   canDelete: boolean;
   retryAt: string | null;
@@ -126,7 +128,7 @@ export interface PublishPageDto {
   scope: 'all' | 'channel';
   channel: PublishChannelHeader | null;
   tab: PublishTab;
-  counts?: {queue: number; drafts: number; sent: number};
+  counts?: {queue: number; drafts: number; sent: number; approvals?: number};
   displayTimezone: string;
   labels?: PostCardLabel[];
   filters: PublishFiltersDto;

@@ -12,7 +12,10 @@ import {FacebookCoverWarningCard} from '../FacebookCoverWarningCard';
 import {YouTubeCoverWarningCard} from '../YouTubeCoverWarningCard';
 import {InstagramCommentWarningCard} from '../InstagramCommentWarningCard';
 import {MediaLightbox} from '../composer/media/MediaLightbox';
+import {ImportedCover} from './ImportedCover';
 import {NetworkIcon, networkLabel} from '../NetworkIcon';
+import {ApprovalActions} from '../approvals/ApprovalActions';
+import {RecurrenceDialog, RecurrenceMarker} from '../recurrence/RecurrenceDialog';
 import {AddToQueueButton} from './AddToQueueButton';
 import {ChannelAvatar} from './ChannelAvatar';
 import {Hint} from './Hint';
@@ -60,7 +63,7 @@ function CardThread({post, testKey}: {post: PostCardDto; testKey: string}) {
  */
 export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canMoveUp = false, canMoveDown = false, draggable = false, gutterHandle = false, movable = true, onMove, onDetails, detailsOpen: initialOpen = false}: {
   post: PostCardDto;
-  tab: 'queue' | 'drafts' | 'sent';
+  tab: 'queue' | 'drafts' | 'sent' | 'approvals';
   displayTimezone: string;
   canMoveToTop?: boolean;
   canMoveUp?: boolean;
@@ -75,6 +78,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
   const {t, locale} = useTranslation();
   const actions = usePostActions();
   const [detailsOpen, setDetailsOpen] = useState(initialOpen);
+  const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
   useEffect(() => onDetails?.(detailsOpen), [detailsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -105,6 +109,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
       case 'move_up': onMove?.('up'); break;
       case 'move_down': onMove?.('down'); break;
       case 'retry': void actions.retry(post); break;
+      case 'recurrence': setRecurrenceOpen(true); break;
       case 'publish_now': void actions.schedule(post, 'publish_now'); break;
       case 'move_drafts': void actions.schedule(post, 'draft'); break;
       case 'duplicate': void actions.duplicate(post); break;
@@ -128,6 +133,7 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
             {mode === 'queue' ? t('Queue') : t('Custom')}
           </span>
         )}
+        {post.recurrence && <RecurrenceMarker post={post} />}
         {deleted && <PostDeletedOnNetworkPopover post={post} testKey={post.id} />}
         {post.instagramCommentSkipped && <InstagramCommentWarningCard postId={post.id} skipped />}
         {post.facebookCoverWarning && <FacebookCoverWarningCard postId={post.id} />}
@@ -170,9 +176,11 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
               {hiddenVisuals > 0 && <button type="button" aria-label={t('Open media')} className="absolute bottom-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-full bg-neutral-900/60 text-xs font-medium text-white" data-testid={`post-thumbnail-more-${post.id}`} onClick={() => setLightbox(MAX_THUMBNAILS)}>+{hiddenVisuals}</button>}
             </div>
           )}
+          {post.origin === 'network' && thumbnails.length === 0 && thread.length === 0 && <ImportedCover postId={post.id} meta={post.meta} platformUrl={post.platformUrl} />}
           <MediaLightbox items={visuals} startIndex={lightbox ?? 0} open={lightbox !== null} onOpenChange={value => !value && setLightbox(null)} />
         </div>
         {!publishing && <PostCardLabels className="-mt-1 px-4 pb-4" postId={post.id} labels={post.labels} testKey={post.id} />}
+        {post.status === 'pending_approval' && <div className="mx-2 rounded-xl border border-neutral-200 p-3"><ApprovalActions post={post} timezone={displayTimezone} /></div>}
         <div className="m-2 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-neutral-50 p-3" data-testid={`post-footer-${post.id}`}>
           <p className={`min-w-0 truncate text-sm ${post.origin === 'network' ? 'max-sm:hidden' : ''}`}>
             {post.origin === 'network' && platform ? (
@@ -199,7 +207,8 @@ export function PostCard({post, tab, displayTimezone, canMoveToTop = false, canM
             {actions.canCreatePost && editable && (
               <Hint label={t('Edit')}><Button type="button" variant="outline" size="icon" aria-label={t('Edit')} data-testid={`post-edit-${post.id}`} onClick={() => actions.edit(post)}><Pencil className="size-4" /></Button></Hint>
             )}
-            {actions.canCreatePost && !publishing && <PostCardMenu post={post} testKey={post.id} canMoveToTop={canMoveToTop} canMoveUp={canMoveUp} canMoveDown={canMoveDown} movable={movable} onSelect={select} />}
+            {actions.canCreatePost && !publishing && <PostCardMenu post={post} testKey={post.id} recurrence canMoveToTop={canMoveToTop} canMoveUp={canMoveUp} canMoveDown={canMoveDown} movable={movable} onSelect={select} />}
+            {recurrenceOpen && <RecurrenceDialog post={post} open onOpenChange={setRecurrenceOpen} />}
             {actions.canCreatePost && <PostDetailsDialog post={post} testKey={post.id} timezone={displayTimezone} open={detailsOpen} onOpenChange={setDetailsOpen} />}
           </div>
         </div>

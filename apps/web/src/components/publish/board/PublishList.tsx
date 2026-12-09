@@ -47,6 +47,7 @@ const EMPTY_TITLES: Record<PublishTab, [string, string]> = {
   queue: ['No scheduled posts', 'Your queue is empty. Schedule a post and it will appear here.'],
   drafts: ['No drafts', "You haven't saved any drafts yet. Once you do, they will appear here."],
   sent: ['No sent posts', 'Posts you publish will appear here.'],
+  approvals: ['No posts awaiting approval', 'Posts that need approval will appear here.'],
 };
 
 /** The body of the Publish list (TryPost `pages/publish/Index.vue`): the queue timeline or the day groups of drafts and sent, with its empty states. */

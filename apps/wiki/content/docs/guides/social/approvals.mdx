@@ -1,0 +1,36 @@
+---
+title: Post approvals
+description: Require a review before a team member's post goes out
+icon: BadgeCheck
+---
+
+Approvals let an owner or admin review posts written by other members before they are scheduled or published.
+
+## Who needs approval
+
+Each member has a **Require approval** switch in the team settings. Owners and admins always publish directly and cannot be set to require approval; the switch is a workspace-admin action.
+
+A member who requires approval:
+
+- sees **Request approval** in the composer instead of the publish-now option;
+- creates the post in the `pending_approval` state;
+- sees only their own requests, and can only delete a request they made while it is pending.
+
+If a queued post is requested, it keeps its queue position but does not take a time slot until it is approved.
+
+## Reviewing
+
+Pending posts appear in the **Approvals** tab of Publish (the tab and the board column appear only when the workspace uses approvals or the tab is open). Approvers can:
+
+- **Approve** the request as it is, schedule it for a new time (in the channel's time zone) or publish it now;
+- **Reject** it, which returns the post to a draft and keeps its time.
+
+Editing an approved post sends it back to a request and keeps the time; an approver who saves their own edit approves it.
+
+## Notifications
+
+Each approver gets an e-mail for each request, and the requester gets the decision. They follow the **collaboration** notification preference and also land in the in-app **Notifications** box. Nothing is sent if the post was already decided or deleted.
+
+## Through the API and MCP
+
+`POST /workspaces/:workspaceId/posts/:postId/approve` and `.../reject`, with `plunk_approve_post` and `plunk_reject_post` in MCP. The key's owner's role decides what is allowed. See [Social API](/api-reference/social-api).

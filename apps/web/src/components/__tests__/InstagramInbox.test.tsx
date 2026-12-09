@@ -7,12 +7,12 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import Inbox from '../../pages/inbox';
 import {SocialChannelsSettings} from '../SocialChannelsSettings';
 
-const mocks = vi.hoisted(() => ({workspace: 'studio', fetch: vi.fn()}));
+const mocks = vi.hoisted(() => ({workspace: 'studio', fetch: vi.fn(), ai: false}));
 vi.mock('../DashboardLayout', () => ({DashboardLayout: ({children}: {children: ReactNode}) => children}));
 vi.mock('next-seo', () => ({NextSeo: () => null}));
 vi.mock('next/router', () => ({useRouter: () => ({isReady: false, query: {}})}));
 vi.mock('../../lib/network', () => ({network: {fetch: mocks.fetch}}));
-vi.mock('../../lib/hooks/useConfig', () => ({useConfig: () => ({data: {features: {socialChannels: {enabled: true}}}})}));
+vi.mock('../../lib/hooks/useConfig', () => ({useConfig: () => ({data: {features: {socialChannels: {enabled: true}, ai: {enabled: mocks.ai}}}})}));
 vi.mock('../../lib/contexts/ActiveWorkspaceProvider', () => ({
   useActiveWorkspace: () => ({activeWorkspace: {id: mocks.workspace}}),
 }));
@@ -28,6 +28,7 @@ const conversations = [
 
 beforeEach(() => {
   mocks.workspace = 'studio';
+  mocks.ai = false;
   mocks.fetch.mockReset();
   mocks.fetch.mockImplementation(async (method, path) => {
     if (path === channels) return {data: [{id: 'instagram', username: 'studio', platform: 'INSTAGRAM', status: 'CONNECTED', automation: {mode: 'ACTIVE'}}]};
@@ -82,6 +83,65 @@ describe('Instagram inbox', () => {
     await user.type(await screen.findByLabelText('Reply on Instagram'), 'Keep this{Enter}');
     await waitFor(() => expect((screen.getByLabelText('Reply on Instagram') as HTMLTextAreaElement).value).toBe('Keep this'));
     expect(await screen.findByText('Instagram refused the reply.')).toBeTruthy();
+  });
+});
+
+// Written from scratch (stage 6, H1): the reply suggestion fills the draft; the person sends it.
+describe('Instagram inbox reply suggestion', () => {
+  const suggestPath = `${inbox}/thread/ai/suggest-reply`;
+  const openThread = async () => {
+    const {user} = open();
+    await user.selectOptions(await screen.findByLabelText('Instagram account'), 'instagram');
+    await user.click(await screen.findByRole('button', {name: '@visitor'}));
+    await screen.findByLabelText('Reply on Instagram');
+    return user;
+  };
+
+  it('has no suggestion button without an AI key', async () => {
+    await openThread();
+    expect(screen.queryByRole('button', {name: 'Suggest a reply'})).toBeNull();
+  });
+
+  it('warns that the conversation is sent, shares it only on click, and never sends the reply by itself', async () => {
+    mocks.ai = true;
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      if (path === suggestPath) return {success: true, data: {suggestions: ['We open at 10.', 'Yes, from 10am.']}};
+      if (path === `${inbox}/thread`) return {data: {...thread, messages: [{id: 'm1', text: 'Open on Sunday?', fromMe: false, fromUsername: 'visitor', createdTime: null}]}};
+      return original(method, path, body);
+    });
+    const user = await openThread();
+    expect(screen.getByText('The conversation text is sent to the AI provider.')).toBeTruthy();
+    expect(mocks.fetch.mock.calls.some(([, path]) => path === suggestPath)).toBe(false);
+    await user.click(screen.getByRole('button', {name: 'Suggest a reply'}));
+    await user.click((await screen.findAllByRole('button', {name: 'Use'}))[1]!);
+    await waitFor(() => expect((screen.getByLabelText('Reply on Instagram') as HTMLTextAreaElement).value).toBe('Yes, from 10am.'));
+    expect(mocks.fetch).toHaveBeenCalledWith('POST', suggestPath, {confirm_share: true, locale: 'en'});
+    expect(mocks.fetch.mock.calls.filter(([method, path]) => method === 'POST' && path !== suggestPath)).toEqual([]);
+  });
+  it.each([
+    ['one over the limit is blocked, not cut', 'x'.repeat(1001), true],
+    ['600 emoji are 1200 units, like the send validator counts them: blocked', '\u{1F600}'.repeat(600), true],
+    ['500 emoji are 1000 units: allowed, and the send goes through', '\u{1F600}'.repeat(500), false],
+  ])('%s', async (_label, suggestion, blocked) => {
+    mocks.ai = true;
+    const original = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (method, path, body) => {
+      if (path === suggestPath) return {success: true, data: {suggestions: [suggestion]}};
+      if (path === `${inbox}/thread`) return {data: {...thread, messages: [{id: 'm1', text: 'Open on Sunday?', fromMe: false, fromUsername: 'visitor', createdTime: null}]}};
+      return original(method, path, body);
+    });
+    const user = await openThread();
+    await user.click(screen.getByRole('button', {name: 'Suggest a reply'}));
+    const use = (await screen.findByRole('button', {name: 'Use'})) as HTMLButtonElement;
+    expect(use.disabled).toBe(blocked);
+    expect(screen.queryByText('This suggestion is longer than the 1000-character limit of the message.') !== null).toBe(blocked);
+    await user.click(use);
+    expect((screen.getByLabelText('Reply on Instagram') as HTMLTextAreaElement).value).toBe(blocked ? '' : suggestion);
+    if (!blocked) {
+      await user.click(screen.getByRole('button', {name: 'Send'}));
+      await waitFor(() => expect(mocks.fetch).toHaveBeenCalledWith('POST', `${inbox}/thread/messages`, {text: suggestion}, {'Idempotency-Key': expect.any(String)}));
+    }
   });
 });
 

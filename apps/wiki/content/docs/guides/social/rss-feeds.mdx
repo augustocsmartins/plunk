@@ -1,0 +1,27 @@
+---
+title: RSS feeds
+description: Follow blogs and news sources and turn items into post ideas
+icon: Rss
+---
+
+The **Feeds** tab under **Create** (next to Ideas and Templates) follows RSS and similar feeds.
+
+## Adding feeds
+
+- Paste a feed address, or a web page: Plunk looks for the feed linked from the page. RSS 2.0, RSS 1.0, Atom and JSON Feed are read.
+- Browse the built-in directory (7 categories, 97 feeds).
+- Group feeds into collections.
+
+Limits: 50 feeds per workspace, 100 items kept per feed, 5 MiB per response. All can be changed by the server administrator (see the `RSS_FEEDS_*` variables in [environment variables](/self-hosting/environment-variables)).
+
+## How feeds refresh
+
+A scan runs every five minutes and refreshes feeds that are due (`RSS_FEEDS_POLL_INTERVAL_MINUTES`, 480 by default). A failing feed backs off (8, 16, then 24 hours at most) and a feed can be refreshed by hand every 5 minutes. Each fetch has a time budget (`RSS_FEEDS_FETCH_BUDGET_SECONDS`, 10) and follows at most 3 redirects. Private network addresses are refused, and a feed that declares external XML entities is rejected.
+
+Items are identified by a hash of the item id; missing or invalid dates become the time Plunk read the item. A cover image is looked up only for new and recent items.
+
+## Using an item
+
+An item can become an **idea**; the image (if any) is copied into your media bucket without being processed.
+
+REST: `/social/rss` (feeds, collections, directory, refresh, `items/:id/idea`, `items/:id/image`). Any member can use feeds. There are no MCP tools for RSS.

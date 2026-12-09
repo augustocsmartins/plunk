@@ -4,12 +4,14 @@ import jsonwebtoken from 'jsonwebtoken';
 
 import type {AuthResponse} from '@plunk/types';
 
-import {JWT_SECRET, PLUNK_ENABLED} from '../app/constants.js';
+import {JWT_SECRET, PLUNK_ENABLED, PUBLIC_API_REQUESTS_PER_MINUTE} from '../app/constants.js';
 import {isAllowedOrigin} from '../app/origins.js';
 import {ErrorCode, HttpException, NotAllowed, NotAuthenticated} from '../exceptions/index.js';
+import {API_KEY_PREFIX, authenticateUserApiKey} from '../services/ApiKeyService.js';
 import {MembershipService} from '../services/MembershipService.js';
 import {WorkspaceService} from '../services/WorkspaceService.js';
 import {UserService} from '../services/UserService.js';
+import {rateLimit} from './rateLimit.js';
 
 /**
  * Middleware to check if this unsubscribe is authenticated on the dashboard
@@ -18,10 +20,42 @@ import {UserService} from '../services/UserService.js';
  * @param next
  */
 export const isAuthenticated = (req: Request, res: Response, next: NextFunction) => {
+  const bearer = req.headers.authorization;
+  if (bearer?.startsWith(`Bearer ${API_KEY_PREFIX}`)) {
+    void authenticateWorkspaceRoute(req, res, next, bearer.slice('Bearer '.length));
+    return;
+  }
+
   res.locals.auth = {type: 'jwt', userId: parseJwt(req)};
 
   next();
 };
+
+/** The requests per minute of a user API key (TryPost `throttle:api`): charged to the workspace, never to the dashboard session. */
+const keyBucket = rateLimit({name: 'public-api', refillPerSecond: PUBLIC_API_REQUESTS_PER_MINUTE / 60, burst: PUBLIC_API_REQUESTS_PER_MINUTE});
+export const apiKeyRateLimit = (req: Request, res: Response, next: NextFunction) => (res.locals.auth?.apiKeyId ? keyBucket(req, res, next) : next());
+
+/**
+ * The workspace routes of the dashboard (`/workspaces/:workspaceId/...`) are also the REST API of a user API key: posts, publish lists,
+ * channels, labels, signatures, ideas, templates, media and results, with the role of the key's owner. A key is for one workspace, and
+ * the account, the members, the invitations, the workspace itself and the connection of new channels stay with the session.
+ */
+const KEY_ROUTES = /^\/workspaces\/[^/]+\/(posts|create|media|insights|ai|post-templates|signatures|labels|publish|composer|instagram\/audio|social-channels)(\/|$)/;
+const CONNECTING = /\/(connect|connections)(\/|$)/;
+
+async function authenticateWorkspaceRoute(req: Request, res: Response, next: NextFunction, key: string): Promise<void> {
+  try {
+    const path = req.originalUrl.split('?')[0] ?? '';
+    const workspaceId = req.params.workspaceId;
+    if (!workspaceId || !KEY_ROUTES.test(path) || CONNECTING.test(path)) throw new NotAllowed('API keys cannot use this route.');
+    const auth = await authenticateUserApiKey(key, req.method);
+    if (auth.workspaceId !== workspaceId) throw new NotAllowed('This API key belongs to another workspace.');
+    res.locals.auth = auth;
+    apiKeyRateLimit(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+}
 
 export const jwt = {
   /**
@@ -272,6 +306,12 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       if (!apiKey) {
         throw new HttpException(401, 'API key is required in Authorization header', ErrorCode.MISSING_AUTH);
       }
+      // A user API key (`ak_`, stage 6): it acts as its owner, with the owner's role in the workspace the key was made for.
+      if (apiKey.startsWith(API_KEY_PREFIX)) {
+        res.locals.auth = await authenticateUserApiKey(apiKey, req.method);
+        return next();
+      }
+
       // Look up workspace by secret key only (public keys not allowed)
       const workspace = await WorkspaceService.secret(apiKey);
 

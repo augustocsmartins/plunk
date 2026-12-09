@@ -8,6 +8,7 @@ import {REDIS_URL} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {parseRedisUrl} from '../../utils/redis.js';
 import {setPublishDispatcher} from '../posts/PublishDispatch.js';
+import {registerWebhookEvents} from '../webhooks/WebhookEvents.js';
 import {registerPostNotifications} from './PostNotifications.js';
 import {finalizePublication} from './PublicationState.js';
 import {networkOf} from './PublishNetworks.js';
@@ -85,6 +86,7 @@ export async function enqueuePostPublish(postId: string, uniqueAttempt = 0, dela
 export function registerPostPublishing(): void {
   setPublishDispatcher(post => startPublish(post.id));
   registerPostNotifications();
+  registerWebhookEvents();
 }
 
 /** The network of a stored platform, defaulting to Instagram for a value no network claims (the job refuses such a post itself). */

@@ -9,8 +9,9 @@ import {filtersProp, publishFilters, type PublishFilters, scalarParam} from './P
 import {channelHeader, pageChannel, type PageChannel, workspaceChannels, workspaceLabels} from './PublishShared.js';
 
 export const BOARD_GROUPS: readonly BoardGroup[] = ['status', 'tag', 'channel'];
-/** TryPost also has an `approvals` column; approval is stage 6, so the board starts with the other four. */
 const STATUS_COLUMNS = ['draft', 'scheduled', 'published', 'failed'] as const;
+/** TryPost's `approvals` column sits after drafts; here it shows once the workspace uses approval, so a workspace that never does keeps its board as it was. */
+const columnsOf = (approvals: boolean): string[] => (approvals ? ['draft', 'approvals', 'scheduled', 'published', 'failed'] : [...STATUS_COLUMNS]);
 const UNTAGGED: BoardColumnDefinition = {key: 'untagged', type: 'untagged'};
 
 type Query = Record<string, unknown>;
@@ -20,9 +21,9 @@ const latestAttempt: KeyColumn = {sql: Prisma.sql`COALESCE(p."publishedAt", p."s
 const groupsFor = (channel: PageChannel | null): BoardGroup[] => (channel ? BOARD_GROUPS.filter(group => group !== 'channel') : [...BOARD_GROUPS]);
 const groupOf = (requested: unknown, groups: BoardGroup[]): BoardGroup => (typeof requested === 'string' && (groups as string[]).includes(requested) ? (requested as BoardGroup) : 'status');
 
-function columnsFor(group: BoardGroup, hasChannels: boolean, labels: PostCardLabel[], accounts: PageChannel[], filters: PublishFilters): BoardColumnDefinition[] {
+function columnsFor(group: BoardGroup, hasChannels: boolean, labels: PostCardLabel[], accounts: PageChannel[], filters: PublishFilters, approvals: boolean): BoardColumnDefinition[] {
   if (!hasChannels) return [];
-  if (group === 'status') return STATUS_COLUMNS.map(key => ({key, type: 'status' as const}));
+  if (group === 'status') return columnsOf(approvals).map(key => ({key, type: 'status' as const}));
   if (group === 'tag') {
     const filtering = filters.labelIds.length > 0 || filters.untagged;
     const columns: BoardColumnDefinition[] = labels
@@ -42,6 +43,16 @@ interface ColumnQuery {
 
 function columnQuery(column: BoardColumnDefinition, base: Prisma.Sql[]): ColumnQuery {
   if (column.type === 'status') {
+    if (column.key === 'approvals') {
+      return {
+        where: [...base, statusIn(['pending_approval'])],
+        keys: [
+          {sql: Prisma.sql`CASE WHEN p."scheduledAt" IS NULL THEN 1 ELSE 0 END`, dir: 'asc', type: 'int'},
+          {sql: Prisma.sql`COALESCE(p."scheduledAt", 'epoch'::timestamp)`, dir: 'asc', type: 'ts'},
+          {sql: Prisma.sql`COALESCE(p."approvalRequestedAt", p."createdAt")`, dir: 'asc', type: 'ts'},
+        ],
+      };
+    }
     if (column.key === 'draft') return {where: [...base, statusIn(['draft'])], keys: [{sql: Prisma.sql`p."createdAt"`, dir: 'desc', type: 'ts'}]};
     if (column.key === 'scheduled') return {where: [...base, statusIn(QUEUE_STATUSES)], keys: [{sql: Prisma.sql`COALESCE(p."scheduledAt", p."createdAt")`, dir: 'asc', type: 'ts'}]};
     return {where: [...base, statusIn(column.key === 'published' ? ['published'] : ['failed'])], keys: [latestAttempt]};
@@ -103,6 +114,8 @@ async function loadColumn(ctx: BoardContext, column: BoardColumnDefinition, curs
 export interface BoardInput {
   workspaceId: string;
   channelId: string | null;
+  /** A requester sees only their own pending requests; null reads all. */
+  viewerId?: string | null;
   query: Query;
   now?: Date;
 }
@@ -117,10 +130,11 @@ async function context(input: BoardInput) {
   const hasChannels = channel !== null || accounts.length > 0;
   const type: CardTypeFilter = input.query.type === 'post' || input.query.type === 'campaign' ? input.query.type : 'all';
   // The label filter limits the tag columns; on the other groupings it narrows every column. Channels and labels filters leave campaigns out.
-  const base = cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: group === 'tag' ? [] : filters.labelIds, untagged: group === 'tag' ? false : filters.untagged});
+  const base = cardConditions({workspaceId: input.workspaceId, channelIds: filters.scopedChannelIds, labelIds: group === 'tag' ? [] : filters.labelIds, untagged: group === 'tag' ? false : filters.untagged, viewerId: input.viewerId ?? null});
+  const approvals = (await prisma.membership.count({where: {workspaceId: input.workspaceId, requiresApproval: true}, take: 1})) > 0 || (await prisma.post.count({where: {workspaceId: input.workspaceId, status: 'pending_approval'}, take: 1})) > 0;
   const withCampaigns = group === 'status' && type !== 'post' && !channel && filters.requestedChannelIds.length === 0 && filters.labelIds.length === 0 && !filters.untagged;
   const ctx: BoardContext = {workspaceId: input.workspaceId, base, withCampaigns, limit: pageLimit(input.query.limit)};
-  return {channel, filters, group, groups, accounts, labels, hasChannels, type, ctx, columns: columnsFor(group, hasChannels, labels, accounts, filters)};
+  return {channel, filters, group, groups, accounts, labels, hasChannels, type, ctx, columns: columnsFor(group, hasChannels, labels, accounts, filters, approvals)};
 }
 
 /** Data of the board (TryPost `BuildBoardPageProps`): the columns of the grouping and the first cursor page of each, with its total. */

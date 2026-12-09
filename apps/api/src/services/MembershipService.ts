@@ -146,6 +146,7 @@ export class MembershipService {
       email: m.user.email,
       role: m.role,
       createdAt: m.createdAt,
+      requiresApproval: m.requiresApproval,
     }));
   }
 

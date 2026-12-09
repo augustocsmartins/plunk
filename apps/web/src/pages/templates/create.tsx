@@ -9,6 +9,7 @@ import {
   Label,
 } from '@plunk/ui';
 import {NextSeo} from 'next-seo';
+import {EmailAiTools} from '../../components/EmailAiTools';
 import {DashboardLayout} from '../../components/DashboardLayout';
 import {EmailSettings} from '../../components/EmailSettings';
 import {EmailEditor} from '../../components/EmailEditor';
@@ -30,6 +31,7 @@ export default function CreateTemplatePage() {
   const [description, setDescription] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [htmlMode, setHtmlMode] = useState(false);
   const [from, setFrom] = useState('');
   const [fromName, setFromName] = useState('');
   const [replyTo, setReplyTo] = useState('');
@@ -186,6 +188,7 @@ export default function CreateTemplatePage() {
                     required
                     placeholder={t('e.g., Welcome to Acme')}
                   />
+                  <EmailAiTools name={name} subject={subject} body={body} htmlMode={htmlMode} onSubject={setSubject} onBody={setBody} />
                   <p className="text-xs text-neutral-500">{t('Use')}{' '}{'{{variableName}}'} {t('for dynamic content')}</p>
                 </div>
 
@@ -207,7 +210,7 @@ export default function CreateTemplatePage() {
                 <CardTitle>{t('Email body')}</CardTitle>
               </CardHeader>
               <CardContent>
-                <EmailEditor value={body} onChange={setBody} />
+                <EmailEditor value={body} onChange={setBody} onModeChange={mode => setHtmlMode(mode === 'html')} />
               </CardContent>
             </Card>
 

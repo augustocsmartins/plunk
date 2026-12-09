@@ -1,0 +1,27 @@
+---
+title: Repurpose
+description: Automatically reuse videos from one channel on others
+icon: Recycle
+---
+
+The **Repurpose** tab under **Create** watches a source channel and creates posts on other channels from its new videos.
+
+## Setting one up
+
+Choose a source channel and format (Instagram, including through Facebook, and Facebook are supported sources; Stories only when Plunk has observed them), the destination channels with a content type that takes video, and a mode:
+
+- **Publish**: the copy is scheduled now, or requested for approval if the member requires it.
+- **Draft**: a person reviews each copy.
+
+A channel cannot be both source and destination. Activate, pause, resume or disable a repurpose; the required settings are checked on activation. A repurpose of a channel that disconnects pauses on the next 5 minute reconciliation.
+
+## How it works
+
+- Each source account is read every `REPURPOSE_POLL_INTERVAL_MINUTES` (15), and after a failure waits `REPURPOSE_BACKOFF_MINUTES` (60).
+- Each video is handled once. Posts created by a repurpose are never picked up again as sources.
+- The video goes from the network to your media bucket as a stream; Plunk does not process it. Each destination gets its own copy.
+- Captions are cut at a word to fit the destination's limit. In draft mode only, AI can shorten them when configured (see [AI features](/guides/social/ai)).
+
+## API and MCP
+
+`/social/repurposes` (for members who publish directly). MCP: `plunk_list_repurposes`, `plunk_get_repurpose`, `plunk_create_repurpose`, `plunk_update_repurpose`, `plunk_delete_repurpose`, `plunk_list_repurpose_items`, `plunk_list_repurpose_source_formats`.

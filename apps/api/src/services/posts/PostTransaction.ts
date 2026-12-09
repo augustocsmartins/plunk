@@ -39,6 +39,8 @@ export interface PostTx {
   tx: Db;
   batch: MediaCopyBatch;
   deleter: MediaDeleter;
+  /** How long this transaction waits for a lock (the post approval lock follows it). */
+  waitMs: number;
   /** Runs once the transaction has committed (publish jobs, notifications). */
   afterCommit(callback: () => Promise<void> | void): void;
 }
@@ -57,7 +59,7 @@ export async function postTransaction<T>(channelIds: string[], work: (ctx: PostT
     result = await prisma.$transaction(
       async tx => {
         await lockChannels(tx, channelIds, waitMs);
-        return work({tx, batch, deleter: mediaDeleter(tx, sink), afterCommit: callback => void callbacks.push(callback)});
+        return work({tx, batch, waitMs, deleter: mediaDeleter(tx, sink), afterCommit: callback => void callbacks.push(callback)});
       },
       {timeout: QUEUE_TX_TIMEOUT_MS, maxWait: 10_000},
     );

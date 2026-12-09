@@ -15,6 +15,7 @@ import {DASHBOARD_URI} from '../app/constants.js';
 import {loadInstagramConfig} from '../app/instagramConfig.js';
 import {prisma} from '../database/prisma.js';
 import {wantsEmailFor} from '../services/NotificationPreferences.js';
+import {notify} from '../services/notifications/Notifications.js';
 import {accountDisplayName, networkLabelOf} from '../services/posts/PostPublication.js';
 import {mailPlatformUser} from '../services/publishing/PostNotifications.js';
 import {PlatformUnavailableError, TokenExpiredError} from '../services/publishing/PublishErrors.js';
@@ -125,7 +126,9 @@ export async function buildAtRiskEmail(workspaceId: string, ownerId: string, pos
 
 async function notifyOwnerAtRisk(workspaceId: string, ownerId: string, postIds: string[]): Promise<void> {
   const email = await buildAtRiskEmail(workspaceId, ownerId, postIds);
-  if (email) await mailPlatformUser(email.to, email.subject, email.element);
+  if (!email) return;
+  await notify({type: 'post_at_risk', userId: ownerId, subjectId: workspaceId, data: {count: postIds.length}});
+  await mailPlatformUser(email.to, email.subject, email.element);
 }
 
 const recentlyDisconnected = (account: Pick<SocialAccount, 'disconnectedAt'>, now: Date): boolean =>

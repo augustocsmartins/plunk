@@ -3,6 +3,7 @@ import type {NextFunction, Request, Response} from 'express';
 
 import {isAuthenticated} from '../middleware/auth.js';
 import {MembershipService} from '../services/MembershipService.js';
+import {pendingViewerOf} from '../services/posts/PostApproval.js';
 import {buildPublishPage} from '../services/posts/PublishPage.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
@@ -15,7 +16,8 @@ export class PostsPublishPage {
   private async render(req: Request, res: Response, channelId: string | null) {
     const workspaceId = req.params.workspaceId as string;
     await MembershipService.requireAccess(res.locals.auth.userId, workspaceId);
-    return res.set('Cache-Control', 'no-store').json({success: true, data: await buildPublishPage({workspaceId, channelId, query: req.query})});
+    const viewerId = await pendingViewerOf(workspaceId, res.locals.auth.userId);
+    return res.set('Cache-Control', 'no-store').json({success: true, data: await buildPublishPage({workspaceId, channelId, viewerId, query: req.query})});
   }
 
   @Get(':workspaceId/publish/list')

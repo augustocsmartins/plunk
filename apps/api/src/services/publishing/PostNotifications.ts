@@ -12,6 +12,7 @@ import React from 'react';
 import {DASHBOARD_URI} from '../../app/constants.js';
 import {prisma} from '../../database/prisma.js';
 import {type NotificationType, wantsEmailFor} from '../NotificationPreferences.js';
+import {notify} from '../notifications/Notifications.js';
 import {networkLabelOf, postDisplayName} from '../posts/PostPublication.js';
 import {type SettledPost, setSettledNotifier} from './PublicationState.js';
 
@@ -100,6 +101,7 @@ export async function notifyPostSettled(settled: SettledPost): Promise<void> {
 
   for (const user of await recipientsOf(settled.workspaceId)) {
     if (!wantsEmailFor(user.notificationPreference, type)) continue;
+    await notify({type, userId: user.id, subjectId: post.id});
     await mailPlatformUser(user.email, subject, element);
   }
 }

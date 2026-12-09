@@ -16,10 +16,11 @@ import {prisma} from '../../database/prisma.js';
 import type {FieldError} from '../../exceptions/index.js';
 import {AI_MESSAGES, badGateway, failWith, fieldError, maxMessage} from './AiErrors.js';
 import {AiError, chat, promptLanguage} from './AiService.js';
-import {adaptCaption} from './PostShortener.js';
+import {adaptCaption} from './CaptionAdapter.js';
+import {dataMessage} from './payload.js';
 import {ASSISTANT_MODES, type AssistantMode, assistantInstructions, modeRequiresPrompt} from './prompts.js';
 
-const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
+export const NETWORKS: readonly SocialNetwork[] = ['INSTAGRAM', 'FACEBOOK', 'THREADS', 'TIKTOK', 'YOUTUBE', 'PINTEREST', 'TELEGRAM'];
 
 export interface AssistInput {
   mode: AssistantMode;
@@ -97,8 +98,12 @@ export async function assistPostContent(workspaceId: string, input: AssistInput,
   try {
     text = (
       await chat({
-        instructions: assistantInstructions({mode: input.mode, currentContent: input.currentContent, language: promptLanguage(locale), network, previousContent: input.previousContent, hardMaxChars: limit}),
-        prompt: modeRequiresPrompt(input.mode) ? (input.prompt ?? '') : 'Revise the existing caption as instructed.',
+        instructions: assistantInstructions({mode: input.mode, language: promptLanguage(locale), network, hardMaxChars: limit}),
+        prompt: dataMessage({
+          ...(modeRequiresPrompt(input.mode) ? {request: input.prompt ?? ''} : {}),
+          ...(input.currentContent.trim() !== '' ? {existing_caption: input.currentContent} : {}),
+          ...((input.previousContent ?? '').trim() !== '' ? {previous_suggestion: input.previousContent} : {}),
+        }),
         temperature: 0.7,
       })
     ).trim();

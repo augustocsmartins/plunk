@@ -30,6 +30,7 @@ import {REDIS_URL} from '../app/constants.js';
 import {prisma} from '../database/prisma.js';
 import {parseRedisUrl} from '../utils/redis.js';
 
+import {closeStage6Queues} from './Stage6Queues.js';
 import {ThrottleService} from './ThrottleService.js';
 
 /**
@@ -953,6 +954,7 @@ export class QueueService {
       bulkContactQueue.close(),
       meterQueue.close(),
       whatsappQueue.close(),
+      closeStage6Queues(),
     ]);
   }
 }

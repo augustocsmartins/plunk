@@ -39,6 +39,8 @@ import {Events} from './controllers/Events.js';
 import {InstagramAudio} from './controllers/InstagramAudio.js';
 import {Ideas} from './controllers/Ideas.js';
 import {IdeasAi} from './controllers/IdeasAi.js';
+import {MessagingAi} from './controllers/MessagingAi.js';
+import {ResultsAi} from './controllers/ResultsAi.js';
 import {PostAi} from './controllers/PostAi.js';
 import {Invitations} from './controllers/Invitations.js';
 import {Oauth} from './controllers/Oauth/index.js';
@@ -53,6 +55,8 @@ import {MediaGoogle} from './controllers/MediaGoogle.js';
 import {MediaImport} from './controllers/MediaImport.js';
 import {MediaSources} from './controllers/MediaSources.js';
 import {MediaUnsplash} from './controllers/MediaUnsplash.js';
+import {PostApprovals} from './controllers/PostApprovals.js';
+import {PostNotes} from './controllers/PostNotes.js';
 import {Posts} from './controllers/Posts.js';
 import {NotificationPreferences} from './controllers/NotificationPreferences.js';
 import {PostsBoard} from './controllers/PostsBoard.js';
@@ -81,6 +85,7 @@ import {
   segmentCountQueue,
   snoozeSweepQueue,
 } from './services/QueueService.js';
+import {registerStage6Schedules} from './services/Stage6Queues.js';
 import * as S3Service from './services/S3Service.js';
 import {verifyConfigurationSets} from './services/SESService.js';
 import {registerPostPublishing} from './services/publishing/PostPublishQueue.js';
@@ -215,6 +220,8 @@ const server = new (class extends Server {
       new MediaGoogle(),
       new MediaCanva(),
       new Posts(),
+      new PostApprovals(),
+      new PostNotes(),
       new PostsSchedule(),
       new NotificationPreferences(),
       new PostsCalendar(),
@@ -228,6 +235,8 @@ const server = new (class extends Server {
       new PostAi(),
       new Ideas(),
       new IdeasAi(),
+      new MessagingAi(),
+      new ResultsAi(),
       new Webhooks(),
       new WhatsApp(),
       new WhatsAppActions(),
@@ -541,6 +550,9 @@ void prisma.$connect().then(async () => {
 
   // Not awaited: a slow SES response must not hold up scheduling the background jobs below
   void verifyConfigurationSets();
+
+  // Stage 6 repeatables: analytics, RSS, repurpose and webhook retention (fixed job ids)
+  await registerStage6Schedules();
 
   // Set up repeatable job for domain verification (BullMQ)
   // Run every 5 minutes to check domain verification status with AWS SES

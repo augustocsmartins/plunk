@@ -7,7 +7,7 @@ const LIST_DAYS: Row[][] = [['media', 'card'], ['card', 'media', 'card']];
 const TIMELINE_DAYS: Row[][] = [['media', 'slot', 'slot'], ['slot', 'card', 'slot']];
 
 /** What the list shows until its cards arrive: days of placeholder cards, with free-time rows on the timeline (TryPost `PostListSkeleton`). */
-export function PostListSkeleton({tab, variant = 'list'}: {tab: 'queue' | 'drafts' | 'sent'; variant?: 'list' | 'timeline'}) {
+export function PostListSkeleton({tab, variant = 'list'}: {tab: 'queue' | 'drafts' | 'sent' | 'approvals'; variant?: 'list' | 'timeline'}) {
   const {t} = useTranslation();
   const days = variant === 'timeline' ? TIMELINE_DAYS : LIST_DAYS;
   return (

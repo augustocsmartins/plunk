@@ -228,3 +228,49 @@ export const WHATSAPP_ENABLED = EVOLUTION_BASE_URL !== '' && EVOLUTION_ADMIN_TOK
 export const WHATSAPP_WEBHOOK_BASE_URL = validateEnv('WHATSAPP_WEBHOOK_BASE_URL', API_URI).replace(/\/+$/, '');
 // Messages sent per minute across all workspaces; keeps numbers below WhatsApp's spam heuristics
 export const WHATSAPP_RATE_LIMIT_PER_MINUTE = Number(validateEnv('WHATSAPP_RATE_LIMIT_PER_MINUTE', '20'));
+
+// Stage 6: results, RSS, repurpose, API/MCP limits, webhook retention (defaults from TryPost `config/trypost.php`)
+function intEnv(key: keyof NodeJS.ProcessEnv, defaultValue: number, min: number, max = Number.MAX_SAFE_INTEGER): number {
+  const value = Number(validateEnv(key, String(defaultValue)));
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${key} must be an integer between ${min} and ${max}`);
+  }
+  return value;
+}
+
+// Publication discovery: how often each account is scanned (1-24 h) and how far back each scan overlaps the last one
+export const PUBLICATION_DISCOVERY_INTERVAL_HOURS = intEnv('PUBLICATION_DISCOVERY_INTERVAL_HOURS', 3, 1, 24);
+export const PUBLICATION_DISCOVERY_OVERLAP_HOURS = intEnv('PUBLICATION_DISCOVERY_OVERLAP_HOURS', 6, 0, 168);
+// Seconds a computed report (Instagram automation stats, later network insights) stays cached per workspace and filters
+export const ANALYTICS_REPORT_CACHE_SECONDS = intEnv('ANALYTICS_REPORT_CACHE_SECONDS', 60, 0, 3600);
+// Posts above which an insights export is built by a background job instead of the request
+export const ANALYTICS_EXPORT_INLINE_MAX_ROWS = intEnv('ANALYTICS_EXPORT_INLINE_MAX_ROWS', 2000, 100, 100000);
+
+// Repurpose: minutes between polls of a source account, and the wait after a failed poll
+export const REPURPOSE_POLL_INTERVAL_MINUTES = intEnv('REPURPOSE_POLL_INTERVAL_MINUTES', 15, 1);
+export const REPURPOSE_BACKOFF_MINUTES = intEnv('REPURPOSE_BACKOFF_MINUTES', 60, 1);
+
+// RSS reader
+export const RSS_FEEDS_POLL_INTERVAL_MINUTES = intEnv('RSS_FEEDS_POLL_INTERVAL_MINUTES', 480, 5);
+export const RSS_FEEDS_MAX_BACKOFF_MINUTES = intEnv('RSS_FEEDS_MAX_BACKOFF_MINUTES', 1440, 5);
+export const RSS_FEEDS_REFRESH_COOLDOWN_MINUTES = intEnv('RSS_FEEDS_REFRESH_COOLDOWN_MINUTES', 5, 0);
+export const RSS_FEEDS_MAX_ITEMS_PER_FEED = intEnv('RSS_FEEDS_MAX_ITEMS_PER_FEED', 100, 1, 1000);
+export const RSS_FEEDS_MAX_PER_WORKSPACE = intEnv('RSS_FEEDS_MAX_PER_WORKSPACE', 50, 1);
+export const RSS_FEEDS_MAX_RESPONSE_BYTES = intEnv('RSS_FEEDS_MAX_RESPONSE_BYTES', 5 * 1024 * 1024, 1024);
+export const RSS_FEEDS_OG_IMAGE_MAX_ITEMS = intEnv('RSS_FEEDS_OG_IMAGE_MAX_ITEMS', 20, 0, 200);
+export const RSS_FEEDS_OG_IMAGE_MAX_AGE_DAYS = intEnv('RSS_FEEDS_OG_IMAGE_MAX_AGE_DAYS', 14, 1);
+export const RSS_FEEDS_OG_IMAGE_MAX_PAGE_BYTES = intEnv('RSS_FEEDS_OG_IMAGE_MAX_PAGE_BYTES', 256 * 1024, 1024);
+export const RSS_FEEDS_FETCH_BUDGET_SECONDS = intEnv('RSS_FEEDS_FETCH_BUDGET_SECONDS', 10, 1, 120);
+
+// Posts made outside Plunk (import of already-published posts)
+export const EXTERNAL_POSTS_IMPORT_LIMIT = intEnv('EXTERNAL_POSTS_IMPORT_LIMIT', 50, 0, 500);
+export const EXTERNAL_POSTS_MATCH_WINDOW_MINUTES = intEnv('EXTERNAL_POSTS_MATCH_WINDOW_MINUTES', 120, 0, 1440);
+export const POST_HISTORY_RETENTION_DAYS = intEnv('POST_HISTORY_RETENTION_DAYS', 730, 1);
+
+// Public API (API keys) and MCP: requests per workspace / per key
+export const PUBLIC_API_REQUESTS_PER_MINUTE = intEnv('PUBLIC_API_REQUESTS_PER_MINUTE', 60, 1);
+export const MCP_REQUESTS_PER_MINUTE = intEnv('MCP_REQUESTS_PER_MINUTE', 240, 1);
+export const MCP_REQUESTS_PER_HOUR = intEnv('MCP_REQUESTS_PER_HOUR', 2400, 1);
+
+// Outbound webhooks: days the delivery log is kept
+export const WEBHOOK_LOG_RETENTION_DAYS = intEnv('WEBHOOK_LOG_RETENTION_DAYS', 7, 1);

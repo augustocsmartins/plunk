@@ -15,6 +15,9 @@ export interface AuthResponse {
 
 	/** Workspace ID associated with this request */
 	workspaceId: string;
+
+	/** The user API key (`ak_`) that signed the request; the request then acts as its owner, with the owner's role. */
+	apiKeyId?: string;
 }
 
 /**

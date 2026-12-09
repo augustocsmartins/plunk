@@ -35,6 +35,14 @@ model User {
   mediaSourceConnections     MediaSourceConnection[]
   notificationPreference     NotificationPreference?
 
+  // Stage 6
+  postNotes              PostNote[]
+  postNoteMentions       PostNoteMention[]
+  postNoteReactions      PostNoteReaction[]
+  repurposes             Repurpose[]
+  apiKeys                ApiKey[]
+  inAppNotifications     InAppNotification[]
+
   // Timestamps
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -102,6 +110,8 @@ model Workspace {
 
   // Localization
   language String @default("en") // Language code for customer-facing content (ISO 639-1)
+  // IANA zone the dashboards draw "today", "last 7 days" and "this month" in (OpenReply used the server's zone).
+  timezone String @default("UTC")
 
   // Relations
   members                 Membership[]
@@ -131,6 +141,17 @@ model Workspace {
   labels         WorkspaceLabel[]
   signatures     WorkspaceSignature[]
 
+  // Stage 6
+  analyticsPublications     AnalyticsPublication[]
+  analyticsAccountSnapshots AnalyticsAccountDailySnapshot[]
+  analyticsSyncStates       AnalyticsSyncState[]
+  rssFeedCollections        RssFeedCollection[]
+  rssFeeds                  RssFeed[]
+  repurposes                Repurpose[]
+  outboundWebhooks          OutboundWebhook[]
+  apiKeys                   ApiKey[]
+  inAppNotifications        InAppNotification[]
+
   idempotencyKeys IdempotencyKey[]
   throttleClaims  ThrottleClaim[]
 
@@ -153,6 +174,8 @@ model Membership {
 
   // Details
   role Role @default(MEMBER)
+  /// Stage 6: a member who requires approval can write posts, but scheduling or publishing waits for someone who approves (TryPost `requires_approval`).
+  requiresApproval Boolean @default(false)
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -270,6 +293,12 @@ model SocialAccount {
   commentSweep           InstagramCommentSweep?
   observedCommentReplies InstagramObservedCommentReply[]
   posts                  Post[]
+
+  // Stage 6
+  analyticsPublications     AnalyticsPublication[]
+  analyticsAccountSnapshots AnalyticsAccountDailySnapshot[]
+  analyticsSyncStates       AnalyticsSyncState[]
+  repurposesAsSource        Repurpose[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -632,6 +661,10 @@ model Workflow {
   trackedLinks     TrackedLink[]
   linkClicks       LinkClick[]
   nextReelBindings InstagramNextReelBinding[]
+
+  // Public read-only report of an Instagram automation (OpenReply `Automation.reportShareSlug`): 9 random bytes, base64url.
+  reportShareSlug    String? @unique
+  reportShareEnabled Boolean @default(true)
 
   // Timestamps
   createdAt DateTime @default(now())
@@ -1406,6 +1439,10 @@ model DmLog {
   @@index([socialAccountId, commentId])
   @@index([workflowId])
   @@index([status])
+  // Stage 6 stats and logs (cursor lists and day/week/month counts without a COUNT over the whole table)
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([workflowId, createdAt])
   @@map("dm_logs")
 }
 
@@ -1751,11 +1788,15 @@ model Post {
   approvedBy            String?
   approvedAt            DateTime?
   approvalQueuePosition String?
+  repurposeItem         RepurposeItem?           @relation(fields: [repurposeItemId], references: [id], onDelete: SetNull)
   repurposeItemId       String?
 
   medias Media[]
   labels PostLabel[]
   ideas  Idea[]
+
+  notes                PostNote[]
+  analyticsPublication AnalyticsPublication?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1775,6 +1816,7 @@ model Post {
   @@index([status, publishedAt])
   @@index([workspaceId, status, publishedAt]) // calendar: sent posts by when they went out
   @@index([workspaceId, status, createdAt]) // board and drafts: newest created first
+  @@index([repurposeItemId])
   @@map("posts")
 }
 
@@ -1794,7 +1836,9 @@ model Media {
   idea   Idea?   @relation(fields: [ideaId], references: [id], onDelete: Restrict)
   ideaId String?
 
-  rssFeedItemId String? // stage 6
+  /// Stage 6: image taken from an RSS item (the URL only; the server never downloads it). SetNull keeps the library file.
+  rssFeedItem   RssFeedItem? @relation(fields: [rssFeedItemId], references: [id], onDelete: SetNull)
+  rssFeedItemId String?
 
   collection       String    @default("default")
   type             MediaType
@@ -1814,6 +1858,7 @@ model Media {
   @@index([workspaceId])
   @@index([postId])
   @@index([ideaId])
+  @@index([rssFeedItemId])
   @@index([collection, createdAt])
   @@index([path])
   @@map("medias")
@@ -1976,4 +2021,438 @@ model MediaSourceConnection {
 
   @@unique([userId, source])
   @@map("media_source_connections")
+}
+
+// ============================================
+// STAGE 6: RESULTS, NOTES, RSS, REPURPOSE, WEBHOOKS, API KEYS
+// ============================================
+
+/// A publication seen on a network (TryPost `analytics_publications`): ours or imported. One row per remote post.
+/// `postId` is TryPost's `post_platform_id` (Plunk merged `post_platforms` into `posts`).
+model AnalyticsPublication {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId String?
+  /// Survives the channel: the account id when it existed, so history keeps its identity after a disconnect.
+  socialAccountKey String
+
+  post            Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  postId          String?   @unique
+  postDismissedAt DateTime?
+
+  network        String @db.VarChar(32)
+  platformUserId String @db.VarChar(191)
+  platform       String @db.VarChar(32)
+  remoteId       String @db.VarChar(191)
+
+  providerPublishedAt  DateTime
+  origin               String    @db.VarChar(32)
+  contentType          String    @db.VarChar(32)
+  availability         String    @db.VarChar(32)
+  metricFailures       Int       @default(0) @db.SmallInt
+  providerContentType  String?   @db.VarChar(64)
+  permalink            String?   @db.Text
+  excerpt              String?   @db.Text
+  previewMetadata      Json?
+  accountDisplayName   String?
+  accountUsername      String?
+  accountAvatarUrl     String?   @db.Text
+  firstSeenAt          DateTime
+  lastSeenAt           DateTime
+  providerSyncedAt     DateTime?
+  providerMetadata     Json?
+
+  snapshots AnalyticsPublicationDailySnapshot[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([socialAccountKey, remoteId])
+  @@index([workspaceId, providerPublishedAt]) // period reports
+  @@index([workspaceId, platformUserId])
+  @@index([socialAccountId, providerPublishedAt]) // channel insights
+  @@map("analytics_publications")
+}
+
+/// Metrics are accumulated since publication and written once per publication per day (`INV-M 0.4`).
+/// The unique index below also serves "latest snapshot of a post" (backward scan), so no extra `[publicationId, date desc]` index.
+model AnalyticsPublicationDailySnapshot {
+  id String @id @default(uuid())
+
+  publication   AnalyticsPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  publicationId String
+
+  date                         DateTime  @db.Date
+  collectedAt                  DateTime
+  providerObservedAt           DateTime?
+  metrics                      Json?
+  reactionsCount               BigInt?
+  commentsCount                BigInt?
+  sharesCount                  BigInt?
+  savesCount                   BigInt?
+  viewsCount                   BigInt?
+  impressionsCount             BigInt?
+  reachCount                   BigInt?
+  engagementCount              BigInt?
+  exposureCount                BigInt?
+  exposureKind                 String?   @db.VarChar(32)
+  watchTimeMilliseconds        BigInt?
+  averageWatchTimeMilliseconds BigInt?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([publicationId, date])
+  @@map("analytics_publication_daily_snapshots")
+}
+
+model AnalyticsAccountDailySnapshot {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  socialAccount    SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId  String?
+  socialAccountKey String
+
+  network            String    @db.VarChar(32)
+  platformUserId     String    @db.VarChar(191)
+  platform           String    @db.VarChar(32)
+  accountDisplayName String?
+  accountUsername    String?
+  accountAvatarUrl   String?   @db.Text
+  date               DateTime  @db.Date
+  followersCount     BigInt?
+  metrics            Json?
+  provenance         String    @db.VarChar(32)
+  precision          String    @db.VarChar(32)
+  providerObservedAt DateTime?
+  collectedAt        DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([socialAccountKey, date])
+  @@index([workspaceId, date])
+  @@index([workspaceId, network, platformUserId, date], map: "analytics_account_snapshots_identity_index")
+  @@map("analytics_account_daily_snapshots")
+}
+
+/// Progress of one collector (follower, discovery, backfill) on one account: cursor, target window and last outcome.
+model AnalyticsSyncState {
+  id String @id @default(uuid())
+
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  socialAccountId String?
+  workspace       Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId     String?
+
+  network        String?   @db.VarChar(32)
+  platformUserId String?   @db.VarChar(191)
+  identityKey    String    @db.VarChar(64)
+  collector      String    @db.VarChar(32)
+  status         String    @db.VarChar(32)
+  checkpoint     Json?
+  targetSince    DateTime?
+  oldestReachedAt DateTime?
+  highWatermarkAt DateTime?
+  lastSuccessAt  DateTime?
+  lastErrorCategory String? @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([socialAccountId, collector])
+  @@unique([identityKey, collector])
+  @@index([collector, status])
+  @@map("analytics_sync_states")
+}
+
+/// Internal note on a post (TryPost `post_notes`; replies were flattened, reactions live in their own table).
+model PostNote {
+  id String @id @default(uuid())
+
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId String
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  body String @db.Text
+
+  mentions  PostNoteMention[]
+  reactions PostNoteReaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postId, createdAt])
+  @@map("post_notes")
+}
+
+model PostNoteMention {
+  postNote   PostNote @relation(fields: [postNoteId], references: [id], onDelete: Cascade)
+  postNoteId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+
+  @@id([postNoteId, userId])
+  @@index([userId])
+  @@map("post_note_mentions")
+}
+
+model PostNoteReaction {
+  id String @id @default(uuid())
+
+  postNote   PostNote @relation(fields: [postNoteId], references: [id], onDelete: Cascade)
+  postNoteId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+
+  /// Compared byte for byte (Postgres' default collation is deterministic).
+  emoji String @db.VarChar(64)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([postNoteId, userId, emoji])
+  @@index([userId])
+  @@map("post_note_reactions")
+}
+
+model RssFeedCollection {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  name     String @db.VarChar(60)
+  position Int    @default(0)
+
+  feeds RssFeed[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, position])
+  @@map("rss_feed_collections")
+}
+
+model RssFeed {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  collection   RssFeedCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  collectionId String?
+
+  url      String @db.VarChar(2048)
+  urlHash  String @db.Char(64)
+  format   String @db.VarChar(16)
+  title    String
+  customTitle String?
+  siteUrl  String? @db.VarChar(2048)
+  iconUrl  String? @db.VarChar(2048)
+
+  lastFetchedAt       DateTime?
+  lastSucceededAt     DateTime?
+  /// Also the 30-minute lease a worker takes before fetching, so two workers never read the same feed.
+  nextFetchAt         DateTime?
+  refreshRequestedAt  DateTime?
+  consecutiveFailures Int       @default(0) @db.SmallInt
+  lastError           String?
+
+  items RssFeedItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, urlHash])
+  @@index([nextFetchAt])
+  @@index([workspaceId, collectionId])
+  @@index([collectionId])
+  @@map("rss_feeds")
+}
+
+model RssFeedItem {
+  id String @id @default(uuid())
+
+  feed   RssFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  feedId String
+
+  guidHash       String    @db.Char(64)
+  title          String
+  url            String?   @db.VarChar(2048)
+  excerpt        String?   @db.Text
+  imageUrl       String?   @db.VarChar(2048)
+  imageCheckedAt DateTime?
+  author         String?
+  publishedAt    DateTime
+
+  medias Media[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([feedId, guidHash])
+  @@index([feedId, publishedAt])
+  @@map("rss_feed_items")
+}
+
+/// Mirrors the videos a network account publishes onto other channels (TryPost `repurposes`).
+model Repurpose {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  /// SetNull: deleting the watched account pauses the repurpose instead of erasing its history.
+  sourceSocialAccount   SocialAccount? @relation(fields: [sourceSocialAccountId], references: [id], onDelete: SetNull)
+  sourceSocialAccountId String?
+
+  sourceFormat String @default("reel")
+  publishMode  String @default("publish")
+  destinations Json
+  status       String
+  pausedReason String?
+  activatedAt  DateTime?
+  lastPolledAt DateTime?
+  nextPollAt   DateTime?
+  lastError    String?   @db.Text
+
+  items RepurposeItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, sourceSocialAccountId, sourceFormat], map: "repurposes_source_format_unique")
+  @@index([status, nextPollAt])
+  @@map("repurposes")
+}
+
+model RepurposeItem {
+  id String @id @default(uuid())
+
+  repurpose   Repurpose @relation(fields: [repurposeId], references: [id], onDelete: Cascade)
+  repurposeId String
+
+  sourceMediaId   String
+  sourcePermalink String?   @db.Text
+  sourceCreatedAt DateTime?
+  status          String
+  reason          String?
+  error           String?   @db.Text
+
+  posts Post[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([repurposeId, sourceMediaId])
+  @@index([repurposeId, status])
+  @@map("repurpose_items")
+}
+
+/// Outbound webhook of a workspace (TryPost `webhooks`). The Plunk model is `OutboundWebhook`: `WebhookEvent` already means inbound network events.
+model OutboundWebhook {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  endpoint            String
+  events              Json
+  status              String
+  signingSecret       String    @db.Text
+  consecutiveFailures Int       @default(0)
+  pausedAt            DateTime?
+  lastSentAt          DateTime?
+
+  logs OutboundWebhookLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, status])
+  @@map("webhooks")
+}
+
+/// Kept 7 days; the index serves the log list (newest first) and the retention sweep.
+model OutboundWebhookLog {
+  id String @id @default(uuid())
+
+  webhook   OutboundWebhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  webhookId String
+
+  eventType      String
+  payload        Json?
+  responseStatus Int?       @db.SmallInt
+  responseBody   String?    @db.Text
+  deliveredAt    DateTime?
+  failedAt       DateTime?
+  attempts       Int        @default(0) @db.SmallInt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([webhookId, createdAt])
+  @@index([createdAt])
+  @@map("webhook_logs")
+}
+
+/// Public API key (TryPost used Passport tokens). Only the SHA-256 `hash` is stored; the plain text is shown once.
+model ApiKey {
+  id String @id @default(uuid())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  name       String
+  /// First characters of the key, to recognize it in the list.
+  prefix     String    @db.VarChar(16)
+  hash       String    @unique @db.Char(64)
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  /// End of the chosen day (TryPost `expires_at`); empty means the key never expires.
+  expiresAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workspaceId, createdAt])
+  @@index([userId])
+  @@map("api_keys")
+}
+
+/// In-app notification (decision D6: e-mail plus in-app). Read state is per row; old rows are swept.
+model InAppNotification {
+  id String @id @default(uuid())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String?
+
+  type   String @db.VarChar(64)
+  data   Json
+  readAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("in_app_notifications")
 }

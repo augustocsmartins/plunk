@@ -29,7 +29,7 @@ import {LabelFilterPopover} from './LabelFilterPopover';
 
 export type PublishKind = PublishTab | 'calendar' | 'board';
 
-const VIEW_OF: Record<PublishKind, PublishView> = {queue: 'list', drafts: 'list', sent: 'list', calendar: 'calendar', board: 'board'};
+const VIEW_OF: Record<PublishKind, PublishView> = {queue: 'list', drafts: 'list', sent: 'list', approvals: 'list', calendar: 'calendar', board: 'board'};
 
 type PageData = PublishPageDto | CalendarPageDto | BoardPageDto;
 
@@ -88,6 +88,8 @@ export function PublishPage({kind}: {kind: PublishKind}) {
     {view: 'board', label: t('Board'), icon: Columns3},
   ];
   const tabs: Array<{kind: PublishTab; label: string}> = [{kind: 'queue', label: t('Queue')}, {kind: 'drafts', label: t('Drafts')}, {kind: 'sent', label: t('Sent')}];
+  // The Approvals tab appears once the workspace has requests (or while it is open), so a workspace that never uses approval keeps its three tabs.
+  if (kind === 'approvals' || (counts?.approvals ?? 0) > 0) tabs.splice(1, 0, {kind: 'approvals', label: t('Approvals')});
   const timezones = useMemo(() => timeZones().all, []);
   const newPost = () => openPostComposer({socialAccountIds: query.channel ? [query.channel] : []});
   const manage = abilities.canManageAccounts && query.channel ? `/settings?tab=social&channel=${encodeURIComponent(query.channel)}` : null;
@@ -117,7 +119,7 @@ export function PublishPage({kind}: {kind: PublishKind}) {
                 <Link key={tab.kind} role="tab" aria-selected={tab.kind === kind} aria-current={tab.kind === kind ? 'page' : undefined} href={tabHref(tab.kind, routerQuery)} data-testid={`publish-tab-${tab.kind}`}
                   className={`-mb-px inline-flex h-11 items-center gap-2 border-b-2 px-2 text-sm font-medium ${tab.kind === kind ? 'border-neutral-900 text-neutral-900' : 'border-transparent text-neutral-500 hover:text-neutral-900'}`}>
                   {tab.label}
-                  {counts && <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-100 px-1 text-xs font-medium" title={counts[tab.kind] >= 1000 ? String(counts[tab.kind]) : undefined} data-testid={`publish-tab-count-${tab.kind}`}>{formatCompactCount(counts[tab.kind])}</span>}
+                  {counts && <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-neutral-100 px-1 text-xs font-medium" title={(counts[tab.kind] ?? 0) >= 1000 ? String(counts[tab.kind]) : undefined} data-testid={`publish-tab-count-${tab.kind}`}>{formatCompactCount(counts[tab.kind] ?? 0)}</span>}
                 </Link>
               ))}
             </nav>

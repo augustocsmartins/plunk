@@ -606,3 +606,32 @@ Since webhooks are part of the workflow system, you can combine them with other 
 - Use a **Condition** step to only fire the webhook when certain criteria are met (e.g. only notify for contacts on a specific plan)
 - Use a **Wait for Event** step to wait for a follow-up event before sending the webhook (e.g. wait to see if a bounced contact re-subscribes)
 - Use a **Delay** step to add a time buffer before the webhook fires
+
+## Outgoing webhooks for social posts
+
+Separately from workflow webhooks, workspace admins can register endpoints that receive **post events** from social publishing. Open **Settings → Developer** or use `/social/webhooks`.
+
+Events: `post.created`, `post.scheduled`, `post.unscheduled`, `post.published`, `post.failed`, `post.deleted`, `post.deleted_on_network` and `post.restored`. Choose at least one per endpoint; there is no wildcard.
+
+Each delivery is a `POST` with this envelope:
+
+```json
+{
+  "id": "…",
+  "type": "post.published",
+  "data": { "id": "…", "status": "…", "content": "…", "platform": "…", "workspace": { "id": "…", "name": "…" } },
+  "created_at": "2026-12-03T10:00:00.000Z"
+}
+```
+
+`data` carries the post (content, schedule and publish times, author, labels, media, channel and platform fields). For `post.deleted` it holds only the ids. The author name is the user's e-mail address.
+
+- **Signature:** the `X-Webhook-Signature` header is the hex-encoded HMAC-SHA256 of the exact request body with the endpoint's signing secret (`whsec_…`). Verify it before trusting the body. The secret is shown when you create the endpoint, in its detail, and when you rotate it, never in the list.
+- **Timeout and retries:** 10 seconds per request (5 for a test), 3 attempts 60 seconds apart. Redirects are not followed, private addresses are refused, and only the first 2000 bytes of your response are kept.
+- **Pausing:** 5 deliveries in a row that exhaust their attempts pause the endpoint and e-mail the workspace owners. A success resets the count; re-enabling resets it too.
+- **Log:** each delivery is kept for `WEBHOOK_LOG_RETENTION_DAYS` (7). You can **replay** a delivery (it forces the delivery and gets a new id) and send a **test**, which sends one signed `webhook.test` request (any 2xx counts as success).
+- **API:** `GET/POST /social/webhooks`, `GET/PUT/DELETE /social/webhooks/:id`, `POST .../send-test`, `POST .../rotate-secret`, `GET .../logs`, `POST .../logs/:logId/replay`. In MCP: `plunk_list_webhooks`, `plunk_get_webhook`, `plunk_create_webhook`, `plunk_update_webhook`, `plunk_delete_webhook`, `plunk_send_webhook_test`, `plunk_rotate_webhook_secret`, `plunk_list_webhook_logs`, `plunk_replay_webhook_log`.
+
+## Notifications
+
+Publishing events also create **in-app notifications** (the **Notifications** item in the sidebar footer, kept 90 days) next to the existing e-mails: post published, post failed, post at risk, channel disconnected, notes and approvals. The same preference switches control both e-mail and the in-app box. List with `GET /users/@me/notifications`; mark one or all as read with `POST .../:id/read` and `POST .../read-all`. There is no real-time push; the box refreshes when opened.

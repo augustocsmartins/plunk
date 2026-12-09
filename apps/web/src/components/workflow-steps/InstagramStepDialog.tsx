@@ -4,7 +4,9 @@ import {Button, Input, Label, Textarea} from '@plunk/ui';
 import {useState} from 'react';
 import type {infer as ZodInfer} from 'zod';
 
+import {useActiveWorkspace} from '../../lib/contexts/ActiveWorkspaceProvider';
 import {useTranslation} from '../../lib/i18n';
+import {AiSuggest} from '../AiSuggest';
 import {getStepConfig, StepDialogShell, type EditStepDialogProps, useStepUpdate} from './shared';
 
 export const INSTAGRAM_VISUAL_STEP_TYPES = [
@@ -20,6 +22,9 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
   onCreate?: (input: InstagramStepInput) => Promise<boolean>;
 }) {
   const {t} = useTranslation();
+  /** A suggestion is never cut to fit: past the limit it cannot be used. Counted in UTF-16 units (`.length`), the unit the workflow schema uses on Save. */
+  const overLimit = (picked: string, limit: number): string | null => (picked.length > limit ? t('This suggestion is longer than the {limit}-character limit of the message.', {limit}) : null);
+  const {activeWorkspace} = useActiveWorkspace();
   const config = getStepConfig(step);
   const dm = InstagramWorkflowSchemas.dm.safeParse(config);
   const reply = InstagramWorkflowSchemas.publicReply.safeParse(config);
@@ -38,6 +43,7 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
   const [creating, setCreating] = useState(false);
   const {update, isSubmitting} = useStepUpdate(workflowId, step.id);
   const type = step.type;
+  const variationsFull = variations.filter(item => item.trim()).length >= 10;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -78,6 +84,12 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
             <Label htmlFor="instagram-step-text">{t(follow ? 'Follow prompt' : 'Message text')}</Label>
             <Textarea id="instagram-step-text" rows={3} required value={text} onChange={e => setText(e.target.value)}
               maxLength={follow || button || links.length ? 640 : 1000} />
+            {!follow && activeWorkspace && (
+              <AiSuggest path={`/workspaces/${activeWorkspace.id}/ai/automations/variations`} body={{kind: 'dm', brief: name, current_content: text}}
+                label={t('Suggest variations')} disabled={!text.trim() && !name.trim()}
+                canUse={picked => overLimit(picked, button || links.length ? 640 : 1000)}
+                onPick={setText} />
+            )}
           </div>
           {(follow || !links.length) && (
             <div>
@@ -113,6 +125,13 @@ export function InstagramStepDialog({step, workflowId, open, onOpenChange, onSuc
               {variations.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setVariations(variations.filter((_, i) => i !== index))}>{t('Remove')}</Button>}
             </div>
           ))}
+          {activeWorkspace && (
+            <AiSuggest path={`/workspaces/${activeWorkspace.id}/ai/automations/variations`} body={{kind: 'public_reply', brief: name, current_content: variations.find(item => item.trim()) ?? ''}}
+              label={t('Suggest variations')} disabled={variationsFull || (!variations.some(item => item.trim()) && !name.trim())}
+              notice={variationsFull ? t('You have 10 variations, the maximum. Remove one to add a suggestion.') : undefined}
+              canUse={picked => overLimit(picked, 1000)}
+              onPick={picked => setVariations([...variations.filter(item => item.trim()), picked])} />
+          )}
           {variations.length < 10 && <Button type="button" variant="outline" size="sm" onClick={() => setVariations([...variations, ''])}>{t('Add variation')}</Button>}
         </div>
       )}

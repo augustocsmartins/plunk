@@ -15,9 +15,25 @@ const bodyOf = (req: Request): Record<string, unknown> => (req.body !== null && 
 /** The language the suggestion is written in: the one the composer sends (`locale`), else the browser's. Plunk keeps no locale per user. */
 export const requestLocale = (req: Request): string => resolveLocale(bodyOf(req).locale ?? req.headers['accept-language']);
 
+/** The post assistant (`POST posts/ai/assist`); shared with the key-only route. */
+export async function respondAssist(workspaceId: string, req: Request, res: Response) {
+  requireAiConfigured();
+  const input = await parseAssistRequest(bodyOf(req), workspaceId);
+  await requireAiAllowed(workspaceId);
+  return res.json({success: true, data: {content: await assistPostContent(workspaceId, input, requestLocale(req))}});
+}
+
+/** The alt text of an image (`POST posts/ai/alt-text`); shared with the key-only route. */
+export async function respondAltText(workspaceId: string, req: Request, res: Response) {
+  requireAiConfigured();
+  const media = await resolveAltTextImage(workspaceId, bodyOf(req).media_id);
+  await requireAiAllowed(workspaceId);
+  return res.json({success: true, data: {alt_text: await generateMediaAltText(media, requestLocale(req))}});
+}
+
 /**
- * AI suggestions of the composer. They only suggest: nothing is saved or published here, the user applies them. Session
- * only; every member may use them. Ported from TryPost `PostAiAssistantController` and `MediaAltTextController`.
+ * AI suggestions of the composer. They only suggest: nothing is saved or published here, the user applies them. Every member
+ * may use them, and an API key of the workspace reaches them. Ported from TryPost `PostAiAssistantController` and `MediaAltTextController`.
  */
 @Controller('workspaces')
 export class PostAi {
@@ -25,21 +41,13 @@ export class PostAi {
   @Middleware([isAuthenticated, requireWorkspaceMember, aiAssistRateLimit])
   @CatchAsync
   public async assist(req: Request, res: Response, _next: NextFunction) {
-    requireAiConfigured();
-    const workspaceId = req.params.workspaceId as string;
-    const input = await parseAssistRequest(bodyOf(req), workspaceId);
-    await requireAiAllowed(workspaceId);
-    return res.json({success: true, data: {content: await assistPostContent(workspaceId, input, requestLocale(req))}});
+    return respondAssist(req.params.workspaceId as string, req, res);
   }
 
   @Post(':workspaceId/posts/ai/alt-text')
   @Middleware([isAuthenticated, requireWorkspaceMember, aiAltTextRateLimit])
   @CatchAsync
   public async altText(req: Request, res: Response, _next: NextFunction) {
-    requireAiConfigured();
-    const workspaceId = req.params.workspaceId as string;
-    const media = await resolveAltTextImage(workspaceId, bodyOf(req).media_id);
-    await requireAiAllowed(workspaceId);
-    return res.json({success: true, data: {alt_text: await generateMediaAltText(media, requestLocale(req))}});
+    return respondAltText(req.params.workspaceId as string, req, res);
   }
 }

@@ -30,4 +30,4 @@ export interface AccountUser {
  * A workspace the current user belongs to, with their role in it.
  * Returned by GET /users/@me/workspaces.
  */
-export type WorkspaceWithRole = Workspace & {role: Role};
+export type WorkspaceWithRole = Workspace & {role: Role; /** Stage 6: the member's posts wait for approval before they are scheduled or published. */ requiresApproval?: boolean};
