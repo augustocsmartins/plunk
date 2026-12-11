@@ -3507,5 +3507,7 @@
   "Only totals and your top posts are sent to the AI, never names or contacts.": "Só os totais e seus posts de maior destaque vão para a IA, nunca nomes nem contatos.",
   "Summarize with AI": "Resumir com IA",
   "Ideas from these results": "Ideias a partir destes resultados",
-  "Could not summarize the results. Please try again.": "Não foi possível resumir os resultados. Tente de novo."
+  "Could not summarize the results. Please try again.": "Não foi possível resumir os resultados. Tente de novo.",
+  "Preview of the image linked to this idea. The file is only copied when you create a post.": "Prévia da imagem ligada a esta ideia. O arquivo só é copiado quando você cria um post.",
+  "Remove image link": "Remover o link da imagem"
 }

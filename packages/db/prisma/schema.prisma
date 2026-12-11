@@ -1922,6 +1922,9 @@ model Idea {
   media    Json?
   position Int     @default(0)
 
+  /// Link of the source image (for an idea saved from an RSS item). Only the link is kept, never a file: the file is copied into storage when the idea becomes a post.
+  imageUrl String? @db.VarChar(2048)
+
   /// Where the idea went (decision D10 of stage 4): the post or the e-mail campaign made from it. Both are optional and cleared when the target goes.
   post            Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
   postId          String?

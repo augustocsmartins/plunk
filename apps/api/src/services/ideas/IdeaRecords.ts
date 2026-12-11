@@ -24,6 +24,7 @@ interface CardRow {
   ideaStageId: string | null;
   cover: Json | null;
   mediaCount: number;
+  imageUrl: string | null;
   postId: string | null;
   emailCampaignId: string | null;
   createdAt: Date;
@@ -38,14 +39,14 @@ export async function loadCards(workspaceId: string, ids: string[]): Promise<Ide
   const rows = await prisma.$queryRaw<CardRow[]>`
     SELECT "id", "title", LEFT("body", ${IDEA_EXCERPT_LENGTH}::int) AS "excerpt", "ideaStageId", "media"->0 AS "cover",
            COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof("media") = 'array' THEN "media" ELSE '[]'::jsonb END), 0)::int AS "mediaCount",
-           "postId", "emailCampaignId", "createdAt"
+           "imageUrl", "postId", "emailCampaignId", "createdAt"
     FROM "ideas" WHERE "workspaceId" = ${workspaceId} AND "id" = ANY(${ids})`;
   const labels = await labelsOf(ids);
   const byId = new Map(rows.map(row => [row.id, row]));
   return ids.flatMap(id => {
     const row = byId.get(id);
     return row
-      ? [{id: row.id, title: row.title, excerpt: row.excerpt ?? '', ideaStageId: row.ideaStageId, cover: row.cover, mediaCount: row.mediaCount, labels: labels.get(id) ?? [], postId: row.postId, emailCampaignId: row.emailCampaignId, createdAt: row.createdAt.toISOString()}]
+      ? [{id: row.id, title: row.title, excerpt: row.excerpt ?? '', ideaStageId: row.ideaStageId, cover: row.cover, mediaCount: row.mediaCount, imageUrl: row.imageUrl, labels: labels.get(id) ?? [], postId: row.postId, emailCampaignId: row.emailCampaignId, createdAt: row.createdAt.toISOString()}]
       : [];
   });
 }
@@ -61,6 +62,7 @@ export async function loadIdea(workspaceId: string, id: string): Promise<IdeaDto
     body: row.body,
     ideaStageId: row.ideaStageId,
     media: Array.isArray(row.media) ? (row.media as Json[]) : [],
+    imageUrl: row.imageUrl,
     labelIds: labels.map(label => label.id),
     labels,
     postId: row.postId,

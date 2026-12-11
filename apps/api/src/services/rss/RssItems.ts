@@ -1,10 +1,9 @@
 /**
  * Items of the feeds: the page the screen reads, the cover lookup, the image an item owns and the idea an item becomes
  * (TryPost `BuildRssFeedsPageProps`, `FetchRssFeedItemImage`, `ImportRssFeedItemImage`, `SaveRssFeedItemAsIdea`).
- * Nothing here processes media: the image goes from its host to the bucket as bytes (the block F importer) and is copied inside the bucket.
+ * Nothing here processes media: the image goes from its host to the bucket as bytes (the block F importer), only when it is used in a post.
+ * Saving an item as an idea keeps just the image link.
  */
-import {randomUUID} from 'node:crypto';
-
 import {Prisma, type Media, type RssFeed, type RssFeedItem} from '@plunk/db';
 import {isUuid, RSS_DIRECTORY} from '@plunk/shared';
 import type {IdeaDto, RssDirectoryDto, RssFeedItemDto, RssFeedsPageDto, RssFeedScopeDto} from '@plunk/types';
@@ -16,8 +15,6 @@ import {createIdea} from '../ideas/Ideas.js';
 import {loadIdea} from '../ideas/IdeaRecords.js';
 import {withMediaDeletion} from '../media/DeleteMedia.js';
 import {importRemoteFile} from '../media/RemoteMediaImporter.js';
-import {itemOf} from '../posts/PostMedia.js';
-import * as S3Service from '../S3Service.js';
 import {extractOgImage} from './OgImageExtractor.js';
 import {feedTitle, findCollection, findFeed, toCollectionDto, toFeedDto} from './RssFeeds.js';
 import {rssFeedUrlHash} from './RssFeedUrl.js';
@@ -149,29 +146,11 @@ export async function importItemImage(workspaceId: string, itemId: string): Prom
   });
 }
 
-/** A copy of a stored image owned by the idea (inside the bucket; the idea keeps it when the feed goes away). */
-async function giveIdeaCopy(workspaceId: string, ideaId: string, source: Media): Promise<void> {
-  const extension = source.path.includes('.') ? source.path.split('.').pop() : '';
-  const path = S3Service.objectKey(workspaceId, `medias/${randomUUID()}${extension ? `.${extension}` : ''}`);
-  if (!(await S3Service.copyObject(source.path, path))) return;
-  try {
-    await prisma.$transaction(async tx => {
-      const row = await tx.media.create({data: {workspaceId, ideaId, groupId: randomUUID(), type: source.type, path, originalFilename: source.originalFilename, mimeType: source.mimeType, size: source.size, order: 0, meta: {...((source.meta as object | null) ?? {}), copied_from: source.id} as Prisma.InputJsonValue}});
-      await tx.idea.update({where: {id: ideaId}, data: {media: [itemOf(row)] as unknown as Prisma.InputJsonValue}});
-    });
-  } catch (error) {
-    await S3Service.deleteObject(path).catch(() => undefined);
-    throw error;
-  }
-}
-
-/** `SaveRssFeedItemAsIdea`: title, then the excerpt and the link, unassigned, with its own copy of the image when there is one. */
+/** `SaveRssFeedItemAsIdea`: title, then the excerpt and the link, unassigned. The idea keeps only the LINK of the image (no download, no file in storage); the file is imported when the idea becomes a post. */
 export async function saveItemAsIdea(workspaceId: string, userId: string, itemId: string): Promise<IdeaDto> {
   const item = await findItem(workspaceId, itemId);
-  const image = await importItemImage(workspaceId, item.id).catch(() => null);
   const body = [item.excerpt, item.url].filter((part): part is string => !!part && part.trim() !== '').join('\n\n');
-  const idea = await createIdea(workspaceId, userId, {title: [...item.title].slice(0, 255).join(''), body, idea_stage_id: null, media_ids: []});
-  if (image) await giveIdeaCopy(workspaceId, idea.id, image).catch(() => undefined);
+  const idea = await createIdea(workspaceId, userId, {title: [...item.title].slice(0, 255).join(''), body, idea_stage_id: null, media_ids: [], image_url: item.imageUrl});
   return (await loadIdea(workspaceId, idea.id)) ?? idea;
 }
 

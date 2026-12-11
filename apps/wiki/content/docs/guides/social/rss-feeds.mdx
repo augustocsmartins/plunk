@@ -22,6 +22,6 @@ Items are identified by a hash of the item id; missing or invalid dates become t
 
 ## Using an item
 
-An item can become an **idea**; the image (if any) is copied into your media bucket without being processed.
+An item can become an **idea**. The idea keeps only the **link** of the item's image (nothing is downloaded or stored), shown as a preview that you can remove. The image file is copied into your media bucket, without being processed, only when you create a post from the idea; if that download fails, the post is created without the image.
 
 REST: `/social/rss` (feeds, collections, directory, refresh, `items/:id/idea`, `items/:id/image`). Any member can use feeds. There are no MCP tools for RSS.

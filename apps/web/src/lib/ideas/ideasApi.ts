@@ -76,3 +76,6 @@ export interface GeneratedIdea {
 }
 export const generateIdea = (workspaceId: string, answers: {business: string; audience: string; notes?: string; locale: string}) =>
   send<GeneratedIdea>('POST', `${ideasBase(workspaceId)}/ideas/generate`, answers);
+
+/** The idea becomes a post: imports the link of its image as a temporary upload (null when there is nothing to import or it cannot be had). */
+export const importIdeaImage = (workspaceId: string, ideaId: string) => send<Record<string, unknown> | null>('POST', `${ideasBase(workspaceId)}/ideas/${encodeURIComponent(ideaId)}/image`, {});

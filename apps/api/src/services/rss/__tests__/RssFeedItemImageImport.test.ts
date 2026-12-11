@@ -1,4 +1,4 @@
-/** TryPost `RssFeedItemImageImportTest`: the image an item owns is stored as bytes (never decoded), the idea owns its own copy. */
+/** TryPost `RssFeedItemImageImportTest`: the image an item owns is stored as bytes (never decoded), an idea saved from an item keeps only the link, and the file is imported when the idea becomes a post. */
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {factories, getPrismaClient} from '../../../../../../test/helpers';
@@ -9,6 +9,7 @@ vi.mock('../../S3Service.js', async () => ({...(await import('../../../controlle
 vi.mock('node:dns/promises', async () => (await import('../../../controllers/__tests__/mediaSourcesHarness')).dnsModule());
 
 const {importItemImage, saveItemAsIdea} = await import('../RssItems.js');
+const {duplicateIdea, importIdeaImage, updateIdea} = await import('../../ideas/Ideas.js');
 const {deleteFeed} = await import('../RssFeeds.js');
 const {makeFeed} = await import('./support');
 const prisma = getPrismaClient();
@@ -38,35 +39,61 @@ async function itemWith(imageUrl: string | null) {
 }
 
 describe('the image of a feed item', () => {
-  it('saving as an idea imports the image onto the item and the idea owns a copy; a second save reuses the image and each idea owns its own copy', async () => {
+  it('saving as an idea stores only the link: no request, no Media row, no bucket write; a second save the same', async () => {
     stubFetch(() => bytesResponse(JPEG));
     const item = await itemWith('https://img.example.com/cover.jpg');
     const first = await saveItemAsIdea(workspaceId, userId, item.id);
-    const owned = await prisma.media.findMany({where: {rssFeedItemId: item.id}});
-    expect(owned).toHaveLength(1);
-    expect(owned[0]).toMatchObject({uploadToken: null, mimeType: 'image/jpeg'});
-    expect(first.media).toHaveLength(1);
-    const ideaRow = await prisma.media.findFirstOrThrow({where: {ideaId: first.id}});
-    expect(ideaRow.id).not.toBe(owned[0]!.id);
-    const fetches = calls.length;
     const second = await saveItemAsIdea(workspaceId, userId, item.id);
-    expect(calls).toHaveLength(fetches);
-    expect((await prisma.media.findFirstOrThrow({where: {ideaId: second.id}})).id).not.toBe(ideaRow.id);
+    expect(first.imageUrl).toBe('https://img.example.com/cover.jpg');
+    expect(second.imageUrl).toBe('https://img.example.com/cover.jpg');
+    expect(first.media).toHaveLength(0);
+    expect(calls).toHaveLength(0);
+    expect(storage.puts.size).toBe(0);
+    expect(await prisma.media.count({where: {workspaceId}})).toBe(0);
   });
 
-  it('a non-image body is skipped and the idea is still created; an oversized or private one too', async () => {
+  it('an item without an image yields an idea without a link', async () => {
+    const item = await itemWith(null);
+    expect((await saveItemAsIdea(workspaceId, userId, item.id)).imageUrl).toBeNull();
+  });
+
+  it('when the idea becomes a post its image link is imported as a temporary upload', async () => {
+    stubFetch(() => bytesResponse(JPEG));
+    const idea = await saveItemAsIdea(workspaceId, userId, (await itemWith('https://img.example.com/cover.jpg')).id);
+    const media = await importIdeaImage(workspaceId, idea.id);
+    expect(media).toMatchObject({mimeType: 'image/jpeg', workspaceId});
+    expect(media?.uploadToken).not.toBeNull();
+    expect(storage.puts.size).toBe(1);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a failed fetch (not an image, private host) gives null and never throws', async () => {
     stubFetch(() => bytesResponse(TEXT));
-    const item = await itemWith('https://img.example.com/not.jpg');
-    const idea = await saveItemAsIdea(workspaceId, userId, item.id);
-    expect(idea.media).toHaveLength(0);
-    expect(await prisma.media.count({where: {rssFeedItemId: item.id}})).toBe(0);
+    const notImage = await saveItemAsIdea(workspaceId, userId, (await itemWith('https://img.example.com/not.jpg')).id);
+    expect(await importIdeaImage(workspaceId, notImage.id)).toBeNull();
     calls.length = 0;
-    const blocked = await itemWith('https://internal.example.com/x.jpg');
-    expect((await saveItemAsIdea(workspaceId, userId, blocked.id)).title).toBe('Story');
+    const blocked = await saveItemAsIdea(workspaceId, userId, (await itemWith('https://internal.example.com/x.jpg')).id);
+    expect(await importIdeaImage(workspaceId, blocked.id)).toBeNull();
+    expect(calls).toHaveLength(0);
+    expect(await prisma.media.count({where: {workspaceId}})).toBe(0);
+  });
+
+  it('an idea with files of its own, or without a link, imports nothing; removing the link clears it and duplicating keeps it', async () => {
+    stubFetch(() => bytesResponse(JPEG));
+    const idea = await saveItemAsIdea(workspaceId, userId, (await itemWith('https://img.example.com/cover.jpg')).id);
+    const copy = await duplicateIdea(workspaceId, userId, idea.id);
+    expect(copy.imageUrl).toBe('https://img.example.com/cover.jpg');
+    expect(copy.media).toHaveLength(0);
+    expect(await prisma.media.count({where: {workspaceId}})).toBe(0);
+    await prisma.idea.update({where: {id: idea.id}, data: {media: [{id: 'x'}]}});
+    expect(await importIdeaImage(workspaceId, idea.id)).toBeNull();
+    const cleared = await updateIdea(workspaceId, copy.id, {image_url: null});
+    expect(cleared.imageUrl).toBeNull();
+    expect(await importIdeaImage(workspaceId, copy.id)).toBeNull();
     expect(calls).toHaveLength(0);
   });
 
-  it('an image behind a redirect to a public host is imported; to a private host it is not followed', async () => {
+  it('the item image used directly (importItemImage): a redirect to a public host is imported; to a private host it is not followed', async () => {
     stubFetch(url => (url.pathname === '/old' ? new Response(null, {status: 302, headers: {location: 'https://img.example.com/new.jpg'}}) : url.pathname === '/evil' ? new Response(null, {status: 302, headers: {location: 'https://internal.example.com/x.jpg'}}) : bytesResponse(JPEG)));
     const ok = await itemWith('https://img.example.com/old');
     expect(await importItemImage(workspaceId, ok.id)).not.toBeNull();
@@ -75,16 +102,14 @@ describe('the image of a feed item', () => {
     expect(calls.some(call => String(call.url).includes('internal.example.com'))).toBe(false);
   });
 
-  it('a deleted image is imported again; deleting a feed deletes the item image but not the copy an idea owns', async () => {
+  it('a deleted item image is imported again; deleting a feed deletes the item image', async () => {
     stubFetch(() => bytesResponse(JPEG));
     const item = await itemWith('https://img.example.com/cover.jpg');
-    const idea = await saveItemAsIdea(workspaceId, userId, item.id);
+    expect(await importItemImage(workspaceId, item.id)).not.toBeNull();
     await prisma.media.deleteMany({where: {rssFeedItemId: item.id}});
     expect(await importItemImage(workspaceId, item.id)).not.toBeNull();
     await deleteFeed(workspaceId, item.feedId);
     expect(await prisma.media.count({where: {rssFeedItemId: item.id}})).toBe(0);
-    expect(await prisma.media.count({where: {ideaId: idea.id}})).toBe(1);
-    expect(storage.deleted.length).toBeGreaterThanOrEqual(0);
   });
 
   it('an item without an image yields null and no request', async () => {

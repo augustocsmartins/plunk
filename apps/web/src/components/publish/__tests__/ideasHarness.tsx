@@ -35,7 +35,7 @@ export const routerState = (() => {
 
 export const stage = (id: string, name = id, position = 0): IdeaStageDto => ({id, name, position, ideasCount: 0});
 export const label = (id: string, name = id, color = '#FDE68A'): IdeaLabelDto => ({id, name, color});
-export const card = (id: string, overrides: Partial<IdeaCardDto> = {}): IdeaCardDto => ({id, title: `Idea ${id}`, excerpt: '', ideaStageId: null, cover: null, mediaCount: 0, labels: [], postId: null, emailCampaignId: null, createdAt: '2030-01-01T00:00:00.000Z', ...overrides});
+export const card = (id: string, overrides: Partial<IdeaCardDto> = {}): IdeaCardDto => ({id, title: `Idea ${id}`, excerpt: '', ideaStageId: null, cover: null, mediaCount: 0, imageUrl: null, labels: [], postId: null, emailCampaignId: null, createdAt: '2030-01-01T00:00:00.000Z', ...overrides});
 
 export interface ServerIdea extends IdeaCardDto {
   body: string | null;
@@ -58,6 +58,7 @@ export function ideasServer(init: {stages?: IdeaStageDto[]; ideas?: ServerIdea[]
     failMoves: false,
     generate: [] as Array<{title: string; body: string} | Error>,
     nextId: 1,
+    ideaImage: null as Record<string, unknown> | null,
     pageLoads: 0,
     mediaError: null as null | {field: string; message: string},
   };
@@ -110,11 +111,11 @@ export function ideasServer(init: {stages?: IdeaStageDto[]; ideas?: ServerIdea[]
       const key = rest.slice('idea-columns/'.length);
       return {success: true, data: column(key, filtersOf(params), Number(params.get('cursor') ?? 0))};
     }
-    const ideaMatch = rest.match(/^ideas\/([^/]+)(?:\/(duplicate|move|link))?$/);
+    const ideaMatch = rest.match(/^ideas\/([^/]+)(?:\/(duplicate|move|link|image))?$/);
     if (method === 'GET' && ideaMatch) {
       const idea = state.ideas.find(entry => entry.id === ideaMatch[1]);
       if (!idea) return fail('Idea not found', 404);
-      const full: IdeaDto = {id: idea.id, title: idea.title, body: idea.body, ideaStageId: idea.ideaStageId, media: idea.media, labelIds: idea.labels.map(entry => entry.id), labels: idea.labels, postId: idea.postId, emailCampaignId: idea.emailCampaignId, createdAt: idea.createdAt, updatedAt: idea.createdAt};
+      const full: IdeaDto = {id: idea.id, title: idea.title, body: idea.body, ideaStageId: idea.ideaStageId, media: idea.media, imageUrl: idea.imageUrl, labelIds: idea.labels.map(entry => entry.id), labels: idea.labels, postId: idea.postId, emailCampaignId: idea.emailCampaignId, createdAt: idea.createdAt, updatedAt: idea.createdAt};
       return {success: true, data: full};
     }
     if (method === 'POST' && rest === 'ideas/generate') {
@@ -144,6 +145,7 @@ export function ideasServer(init: {stages?: IdeaStageDto[]; ideas?: ServerIdea[]
       }
       if ('label_ids' in input) idea.labels = state.labels.filter(entry => (input.label_ids as string[]).includes(entry.id));
       if ('media_ids' in input) idea.media = (input.media_ids as string[]).map(entry => ({id: entry, url: `https://m.test/${entry}`}));
+      if ('image_url' in input) idea.imageUrl = input.image_url as string | null;
       return {success: true, data: {id: idea.id}};
     }
     if (method === 'DELETE' && rest === 'ideas') {
@@ -156,6 +158,7 @@ export function ideasServer(init: {stages?: IdeaStageDto[]; ideas?: ServerIdea[]
       state.ideas = state.ideas.filter(entry => entry.id !== ideaMatch[1]);
       return {};
     }
+    if (method === 'POST' && ideaMatch?.[2] === 'image') return {success: true, data: state.ideaImage};
     if (method === 'POST' && ideaMatch?.[2] === 'duplicate') {
       const idea = state.ideas.find(entry => entry.id === ideaMatch[1])!;
       state.ideas.splice(state.ideas.indexOf(idea) + 1, 0, {...idea, id: `copy-${state.nextId++}`});

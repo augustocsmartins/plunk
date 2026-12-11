@@ -4,11 +4,13 @@ import type {NextFunction, Request, Response} from 'express';
 
 import {NotFound} from '../exceptions/index.js';
 import {isAuthenticated} from '../middleware/auth.js';
+import {mediaImportRateLimit} from '../middleware/rateLimit.js';
 import {requireWorkspaceMember} from '../middleware/workspaceMember.js';
 import {buildIdeasPage, ideaColumn} from '../services/ideas/IdeaBoard.js';
 import {loadIdea} from '../services/ideas/IdeaRecords.js';
-import {createIdea, deleteIdeas, duplicateIdea, linkIdea, moveIdea, updateIdea} from '../services/ideas/Ideas.js';
+import {createIdea, deleteIdeas, duplicateIdea, importIdeaImage, linkIdea, moveIdea, updateIdea} from '../services/ideas/Ideas.js';
 import {createStage, deleteStage, renameStage, reorderStages} from '../services/ideas/IdeaStages.js';
+import {toCompletedUpload} from '../services/media/MediaImports.js';
 import {CatchAsync} from '../utils/asyncHandler.js';
 
 const guard = [isAuthenticated, requireWorkspaceMember];
@@ -82,6 +84,15 @@ export class Ideas {
   @CatchAsync
   public async duplicate(req: Request, res: Response, _next: NextFunction) {
     return res.status(201).json({success: true, data: await duplicateIdea(workspaceOf(req), userOf(res), req.params.ideaId as string)});
+  }
+
+  /** The idea becomes a post: imports the image link as a temporary upload; `data` is null when there is nothing to import or it cannot be had. */
+  @Post(':workspaceId/create/ideas/:ideaId/image')
+  @Middleware([...guard, mediaImportRateLimit])
+  @CatchAsync
+  public async image(req: Request, res: Response, _next: NextFunction) {
+    const media = await importIdeaImage(workspaceOf(req), req.params.ideaId as string);
+    return res.json({success: true, data: media ? toCompletedUpload(media) : null});
   }
 
   @Put(':workspaceId/create/ideas/:ideaId/move')

@@ -11,7 +11,7 @@ import type {EditorRules, EditorTab} from '../../../lib/composer/mediaEditor';
 import type {MediaItem} from '../../../lib/composer/types';
 import {useConfig} from '../../../lib/hooks/useConfig';
 import {useTranslation} from '../../../lib/i18n';
-import {createIdea, ideasBase, updateIdea} from '../../../lib/ideas/ideasApi';
+import {createIdea, ideasBase, importIdeaImage, updateIdea} from '../../../lib/ideas/ideasApi';
 import {mediaUploadLimitsFor} from '../../../lib/media/heic';
 import {directUpload, type UploadedMedia} from '../../../lib/media/uploadClient';
 import {useMediaUpload} from '../../../lib/media/useMediaUpload';
@@ -25,6 +25,7 @@ import {MediaTray, type TrayUploader} from '../../publish/composer/media/MediaTr
 import {useMediaSourceActions} from '../../../lib/mediaSources/useMediaSourceActions';
 import {useMediaSources} from '../../../lib/mediaSources/useMediaSources';
 import {WritingAssistant} from '../../publish/composer/WritingAssistant';
+import {IdeaLinkedImage} from './IdeaLinkedImage';
 import {LabelBadge} from '../../publish/LabelBadge';
 import {LabelFilterPopover} from '../../publish/LabelFilterPopover';
 
@@ -104,9 +105,11 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
   const [stageId, setStageId] = useState<string | null>(initial.stageId);
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [media, setMedia] = useState<MediaItem[]>([]);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [created, setCreated] = useState<IdeaLabelDto[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [editor, setEditor] = useState<{index: number; tab: EditorTab} | null>(null);
   const [lightbox, setLightbox] = useState<number | null>(null);
@@ -120,6 +123,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
     setStageId(stored.ideaStageId);
     setLabelIds(stored.labelIds);
     setMedia(stored.media as unknown as MediaItem[]);
+    setImageUrl(stored.imageUrl ?? null);
   }, [stored]);
 
   const itemsRef = useRef(media);
@@ -146,7 +150,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
   const waiting = uploader.busy || uploader.failed;
   const loading = ideaId !== null && !stored && !loadError;
 
-  const form = () => ({title, body, idea_stage_id: stageId, media_ids: media.map(item => item.id), label_ids: labelIds});
+  const form = () => ({title, body, idea_stage_id: stageId, media_ids: media.map(item => item.id), label_ids: labelIds, ...(ideaId && stored?.imageUrl && !imageUrl ? {image_url: null} : {})});
 
   const save = async (): Promise<IdeaDto | null> => {
     const checked = validateIdeaInput(form(), stored ? {title: stored.title, body: stored.body, mediaCount: stored.media.length} : undefined);
@@ -157,7 +161,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
     setErrors({});
     setSaving(true);
     try {
-      const payload = {title: checked.value.title ?? null, body: checked.value.body ?? null, idea_stage_id: stageId, media_ids: checked.value.media_ids ?? [], label_ids: labelIds};
+      const payload = {title: checked.value.title ?? null, body: checked.value.body ?? null, idea_stage_id: stageId, media_ids: checked.value.media_ids ?? [], label_ids: labelIds, ...(checked.value.image_url === null ? {image_url: null} : {})};
       return ideaId ? await updateIdea(workspaceId, ideaId, payload) : await createIdea(workspaceId, payload);
     } catch (failure) {
       const list = (failure as {errors?: Array<{field: string; message: string}>}).errors;
@@ -171,10 +175,23 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
     }
   };
 
-  const createPost = () => {
+  const createPost = async () => {
     const content = body.trim() || title.trim();
+    // The idea keeps only the link of its image: it becomes a file now that it goes into a post. A failure never blocks the post.
+    let attached = media;
+    if (ideaId && imageUrl && media.length === 0) {
+      setImporting(true);
+      try {
+        const uploaded = await importIdeaImage(workspaceId, ideaId);
+        if (uploaded) attached = [asItem(uploaded as unknown as UploadedMedia)];
+      } catch {
+        // the post is created without the image; the person can add one
+      } finally {
+        setImporting(false);
+      }
+    }
     onClose();
-    openPostComposer({draft: {content, media, scheduled_at: null, label_ids: labelIds}, ideaId});
+    openPostComposer({draft: {content, media: attached, scheduled_at: null, label_ids: labelIds}, ideaId});
   };
 
   const createCampaign = async () => {
@@ -244,6 +261,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
                   <MediaSourceMenu testIdPrefix="idea-editor" workspaceId={workspaceId} sources={sources} heic={limits.heic} disabled={saving || room === 0} disabledReason={t('The idea already has the most media it can hold.')} locale={locale} onUpload={() => document.querySelector<HTMLInputElement>('[data-testid="idea-editor-file-input"]')?.click()} onImportStarted={started => void track(started)} />
                   {aiEnabled && onGenerate && !ideaId && <Button type="button" variant="ghost" size="sm" data-testid="idea-editor-generate" onClick={onGenerate}>{t('Generate ideas')}</Button>}
                 </div>
+                {imageUrl && media.length === 0 && <IdeaLinkedImage ideaId={ideaId} url={imageUrl} disabled={saving} onRemove={() => setImageUrl(null)} />}
                 <MediaTray
                   items={media}
                   onItems={next => {
@@ -268,7 +286,7 @@ export function IdeaEditor({workspaceId, ideaId, initial, stages, labels, aiEnab
             )}
             <DialogFooter className="flex-wrap gap-2 sm:justify-end sm:gap-2" data-testid="idea-editor-footer">
               <Button type="button" variant="outline" data-testid="idea-editor-cancel" onClick={onClose}>{t('Cancel')}</Button>
-              <Button type="button" variant="outline" disabled={loading || saving} data-testid="idea-editor-create-post" onClick={createPost}><Send className="size-4" />{t('Create post')}</Button>
+              <Button type="button" variant="outline" disabled={loading || saving || importing} data-testid="idea-editor-create-post" onClick={() => void createPost()}>{importing ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}{t('Create post')}</Button>
               <Button type="button" variant="outline" disabled={loading || saving || waiting} data-testid="idea-editor-create-campaign" onClick={() => void createCampaign()}><Mail className="size-4" />{t('Create email campaign')}</Button>
               <Button type="button" disabled={loading || saving || waiting || Boolean(loadError)} data-testid="idea-editor-save" onClick={() => void save().then(saved => saved && onSaved(saved))}>{saving && <Loader2 className="size-4 animate-spin" />}{t('Save idea')}</Button>
             </DialogFooter>

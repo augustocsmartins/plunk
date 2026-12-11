@@ -1,4 +1,4 @@
-import {Prisma} from '@plunk/db';
+import {type Media, Prisma} from '@plunk/db';
 import {type IdeaInput, isUuid, type MediaItemInput, type RuleViolation, validateIdeaInput, validateIdeaIds, validateMoveInput} from '@plunk/shared';
 import type {IdeaDto} from '@plunk/types';
 
@@ -9,6 +9,7 @@ import {fieldError, messageFor, violationErrors} from '../posts/PostErrors.js';
 import {syncOwnedMedia} from '../posts/PostMedia.js';
 import {postTransaction} from '../posts/PostTransaction.js';
 import {withMediaDeletion} from '../media/DeleteMedia.js';
+import {importRemoteFile} from '../media/RemoteMediaImporter.js';
 import {loadIdea} from './IdeaRecords.js';
 
 type Json = Record<string, unknown>;
@@ -52,7 +53,7 @@ export async function createIdea(workspaceId: string, userId: string, body: unkn
   const input = result.value;
   const id = await postTransaction([], async ctx => {
     const stageId = input.idea_stage_id ?? null;
-    const idea = await ctx.tx.idea.create({data: {workspaceId, userId, ideaStageId: stageId, title: input.title ?? null, body: input.body ?? null, media: [], position: await nextPosition(ctx.tx, workspaceId, stageId)}});
+    const idea = await ctx.tx.idea.create({data: {workspaceId, userId, ideaStageId: stageId, title: input.title ?? null, body: input.body ?? null, imageUrl: input.image_url ?? null, media: [], position: await nextPosition(ctx.tx, workspaceId, stageId)}});
     await syncOwnedMedia(ctx, {id: idea.id, workspaceId}, mediaItems(input.media_ids ?? []), {errorKey: 'media_ids', owner: 'idea'});
     await ctx.tx.ideaLabel.createMany({data: (input.label_ids ?? []).map(labelId => ({ideaId: idea.id, labelId})), skipDuplicates: true});
     return idea.id;
@@ -73,6 +74,7 @@ export async function applyIdeaUpdate(ideaId: string, workspaceId: string, data:
     const attributes: Prisma.IdeaUncheckedUpdateInput = {};
     if ('title' in data) attributes.title = data.title ?? null;
     if ('body' in data) attributes.body = data.body ?? null;
+    if ('image_url' in data) attributes.imageUrl = data.image_url ?? null;
     if ('idea_stage_id' in data && (data.idea_stage_id ?? null) !== idea.ideaStageId) {
       attributes.ideaStageId = data.idea_stage_id ?? null;
       attributes.position = await nextPosition(ctx.tx, workspaceId, data.idea_stage_id ?? null);
@@ -102,7 +104,7 @@ export async function duplicateIdea(workspaceId: string, userId: string, ideaId:
   const id = await postTransaction([], async ctx => {
     await ctx.tx.idea.updateMany({where: {workspaceId, ideaStageId: original.ideaStageId, position: {gt: original.position}}, data: {position: {increment: 1}}});
     const items = Array.isArray(original.media) ? (original.media as Json[]) : [];
-    const copy = await ctx.tx.idea.create({data: {workspaceId, userId, ideaStageId: original.ideaStageId, title: original.title, body: original.body, media: [], position: original.position + 1}});
+    const copy = await ctx.tx.idea.create({data: {workspaceId, userId, ideaStageId: original.ideaStageId, title: original.title, body: original.body, imageUrl: original.imageUrl, media: [], position: original.position + 1}});
     await syncOwnedMedia(ctx, {id: copy.id, workspaceId}, mediaItems(items.map(item => String(item.id)), items), {errorKey: 'media_ids', owner: 'idea', legacyItems: items});
     const labels = await ctx.tx.ideaLabel.findMany({where: {ideaId: original.id, label: {deletedAt: null}}, select: {labelId: true}});
     await ctx.tx.ideaLabel.createMany({data: labels.map(label => ({ideaId: copy.id, labelId: label.labelId}))});
@@ -202,4 +204,28 @@ export async function linkIdea(workspaceId: string, ideaId: string, body: unknow
   if (errors.length > 0) return refuse(errors);
   if (Object.keys(update).length > 0) await prisma.idea.update({where: {id: idea.id}, data: update});
   return (await loadIdea(workspaceId, idea.id))!;
+}
+
+const filenameOf = (url: string): string => {
+  try {
+    return new URL(url).pathname.split('/').pop() || 'image';
+  } catch {
+    return 'image';
+  }
+};
+
+/**
+ * The idea becomes a post: its image LINK is imported now (the same importer, limits and SSRF guard as every remote file) as a temporary upload
+ * the post adopts. Null when the idea has files of its own, has no link, or the image cannot be had: the post is made without it, never blocked.
+ */
+export async function importIdeaImage(workspaceId: string, ideaId: string): Promise<Media | null> {
+  const idea = await own(workspaceId, ideaId);
+  const stored = Array.isArray(idea.media) ? (idea.media as Json[]) : [];
+  if (stored.length > 0 || idea.imageUrl === null) return null;
+  try {
+    const result = await importRemoteFile(workspaceId, {url: idea.imageUrl, filename: filenameOf(idea.imageUrl)}, ['image'], {followRedirects: true});
+    return result.media ?? null;
+  } catch {
+    return null;
+  }
 }
