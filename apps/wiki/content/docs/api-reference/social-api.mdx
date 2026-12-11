@@ -80,6 +80,7 @@ There is no route that takes an arbitrary media URL: upload through a ticket, or
 | GET, POST, DELETE | `.../create/ideas` | List, create, bulk delete (`idea_ids`, up to 500 distinct ids; JSON response) |
 | GET, PUT, DELETE | `.../create/ideas/:ideaId` | Read, edit, delete |
 | POST | `.../create/ideas/:ideaId/duplicate` | Duplicate an idea |
+| POST | `.../create/ideas/:ideaId/image` | Import the idea's image link (`imageUrl`) as a temporary upload for a post; `data` is null when there is nothing to import |
 | PUT | `.../create/ideas/:ideaId/move` | Move an idea: `idea_stage_id` (or null) plus either `after_idea_id` (null means first in the column) or `idea_ids` (the whole target column in its new order) |
 | GET | `.../create/templates`, `.../post-templates/picker` | Template page and picker |
 | POST | `.../post-templates` | Create a template (required `title`, `body`, `visibility`) |
@@ -117,7 +118,7 @@ An export that fits `ANALYTICS_EXPORT_INLINE_MAX_ROWS` is returned in the respon
 | PUT, DELETE | `/social/rss/feeds/:feedId` | Edit; delete (204) |
 | POST | `/social/rss/refresh` | Optional `feed_id` or `collection_id` |
 | POST, PUT, DELETE | `/social/rss/collections`, `/social/rss/collections/:collectionId` | Collections (`name`); delete is 204 |
-| POST | `/social/rss/items/:itemId/idea`, `.../image` | Save as an idea; item image |
+| POST | `/social/rss/items/:itemId/idea`, `.../image` | Save as an idea (keeps only the image link); import the item image |
 
 Repurposes need a member who publishes directly. See [Repurpose](/guides/social/repurpose) and [RSS feeds](/guides/social/rss-feeds).
 

@@ -4,6 +4,7 @@ import {CheckSquare, Copy, ExternalLink, FolderInput, ImageIcon, Mail, MoreHoriz
 import Link from 'next/link';
 
 import {useTranslation} from '../../../lib/i18n';
+import {IdeaLinkedImage} from './IdeaLinkedImage';
 import {LabelBadge} from '../../publish/LabelBadge';
 
 export interface IdeaCardActions {
@@ -45,6 +46,7 @@ export function IdeaCard({idea, stages, selected, selecting, draggable, actions,
       onClick={() => (selecting ? actions.select(idea) : actions.open(idea))}
     >
       {cover && <img src={cover} alt="" className="aspect-video w-full rounded-lg object-cover" data-testid={`idea-cover-${idea.id}`} />}
+      {!cover && idea.mediaCount === 0 && idea.imageUrl && <IdeaLinkedImage ideaId={idea.id} url={idea.imageUrl} />}
       {!cover && idea.mediaCount > 0 && <span className="flex aspect-video w-full items-center justify-center rounded-lg bg-neutral-100 text-neutral-400"><ImageIcon className="size-6" /></span>}
       <div className="flex items-start justify-between gap-2">
         <h3 className="line-clamp-2 text-sm font-semibold leading-snug">

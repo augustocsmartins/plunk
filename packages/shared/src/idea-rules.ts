@@ -17,6 +17,7 @@ export const IDEA_EXCERPT_LENGTH = 300;
 /** TryPost `ListIdeas::BOARD_PAGE_SIZE`: ideas per board column per page. */
 export const IDEA_BOARD_PAGE_SIZE = 10;
 export const IDEA_TITLE_MAX = 255;
+export const IDEA_IMAGE_URL_MAX = 2048;
 export const IDEA_BODY_MAX = AI_PROMPT_MAX_LENGTH;
 export const IDEA_STAGE_NAME_MAX = 60;
 /** The column key of ideas without a stage. */
@@ -36,6 +37,8 @@ export interface IdeaInput {
   idea_stage_id?: string | null;
   media_ids?: string[];
   label_ids?: string[];
+  /** Link of the source image of an idea (only the link is kept; null clears it). */
+  image_url?: string | null;
 }
 
 /** What a stored idea already says, for the "cannot leave the idea empty" rule of an update. */
@@ -87,6 +90,14 @@ export function validateIdeaInput(input: unknown, stored?: StoredIdea): IdeaRule
     if (stage === null) out.idea_stage_id = null;
     else if (!isUuid(stage)) errors.push({field: 'idea_stage_id', code: 'validation.uuid'});
     else out.idea_stage_id = stage;
+  }
+  if ('image_url' in data) {
+    const link = blankToNull(data.image_url);
+    if (link === null) out.image_url = null;
+    else if (typeof link !== 'string') errors.push({field: 'image_url', code: 'validation.string'});
+    else if (length(link) > IDEA_IMAGE_URL_MAX) errors.push({field: 'image_url', code: 'validation.max.string', params: {max: IDEA_IMAGE_URL_MAX}});
+    else if (!/^https?:\/\/\S+$/i.test(link)) errors.push({field: 'image_url', code: 'validation.url'});
+    else out.image_url = link;
   }
   idList(data, 'media_ids', IDEA_MAX_MEDIA, true, errors, out);
   idList(data, 'label_ids', null, false, errors, out);

@@ -157,7 +157,7 @@ export function registerSocialChannelsTools(ctx: ToolContext, client: PlunkClien
     });
   }
 
-  const ideaFields = {title: z.string().max(255).optional(), body: z.string().optional(), idea_stage_id: z.string().optional().describe('Column of the board.'), label_ids: z.array(z.string()).optional(), media_ids: z.array(z.string()).optional()};
+  const ideaFields = {title: z.string().max(255).optional(), body: z.string().optional(), idea_stage_id: z.string().optional().describe('Column of the board.'), label_ids: z.array(z.string()).optional(), media_ids: z.array(z.string()).optional(), image_url: z.string().max(2048).nullable().optional().describe('Link of a source image (only the link is kept, never a file). null removes it.')};
   def({
     name: 'plunk_list_ideas',
     title: 'List ideas',

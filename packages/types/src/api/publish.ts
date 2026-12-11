@@ -294,6 +294,8 @@ export interface IdeaCardDto {
   ideaStageId: string | null;
   cover: Record<string, unknown> | null;
   mediaCount: number;
+  /** Link of the source image, shown as a preview when the idea has no file. */
+  imageUrl: string | null;
   labels: IdeaLabelDto[];
   postId: string | null;
   emailCampaignId: string | null;
@@ -307,6 +309,8 @@ export interface IdeaDto {
   body: string | null;
   ideaStageId: string | null;
   media: Array<Record<string, unknown>>;
+  /** Link of the source image, when the idea has no file of its own (a preview, never stored). */
+  imageUrl: string | null;
   labelIds: string[];
   labels: IdeaLabelDto[];
   postId: string | null;

@@ -144,7 +144,10 @@ function hideLiquid(text: string, kept: string[]): string {
 
 export function redactPersonalData(text: string): string {
   const kept: string[] = [];
+  // NUL is the placeholder sentinel for kept Liquid tags; the control character is intentional.
+  // eslint-disable-next-line no-control-regex
   const hidden = hideLiquid(text.replace(/\u0000/g, ''), kept);
   const cleaned = maskIdentifiers(hidden).replace(CUE_NAME, (_match, word: string, gap: string) => `${word}${gap}${/^(hi|hello|hey|dear|ol[aá]|oi|prezad[oa]|querid[oa])$/i.test(word) ? '{{firstName}}' : '[name]'}`);
+  // eslint-disable-next-line no-control-regex
   return cleaned.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => kept[Number(index)] ?? '');
 }

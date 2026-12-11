@@ -263,6 +263,47 @@ describe('the idea editor', () => {
     await waitFor(() => expect(screen.queryByTestId('idea-editor')).toBeNull());
   });
 
+  it('an idea with only an image link shows it as a preview; create post imports the link and attaches the file', async () => {
+    const user = userEvent.setup();
+    seed({ideas: [idea('a', {title: 'Idea', body: 'Text', ideaStageId: S1, imageUrl: 'https://img.test/cover.jpg'})]});
+    server.state.ideaImage = uploaded(png('cover.jpg'), 1) as unknown as Record<string, unknown>;
+    routerState.set({idea: 'a'});
+    mount();
+    await screen.findByDisplayValue('Idea');
+    const preview = (await screen.findByTestId('idea-editor-linked-image-preview')) as HTMLImageElement;
+    expect(preview.getAttribute('src')).toBe('https://img.test/cover.jpg');
+    expect(preview.getAttribute('referrerpolicy')).toBe('no-referrer');
+    await user.click(screen.getByTestId('idea-editor-create-post'));
+    await waitFor(() => expect(mocks.openPostComposer).toHaveBeenCalled());
+    expect(server.state.requests.some(request => request.method === 'POST' && request.path.endsWith('/ideas/a/image'))).toBe(true);
+    const draft = (mocks.openPostComposer.mock.calls[0]![0] as {draft: {media: Array<{id: string}>}}).draft;
+    expect(draft.media.map(item => item.id)).toEqual([uid(101)]);
+  });
+
+  it('a failed import of the image link does not block the post', async () => {
+    const user = userEvent.setup();
+    seed({ideas: [idea('a', {title: 'Idea', body: 'Text', ideaStageId: S1, imageUrl: 'https://img.test/cover.jpg'})]});
+    routerState.set({idea: 'a'});
+    mount();
+    await screen.findByDisplayValue('Idea');
+    await user.click(screen.getByTestId('idea-editor-create-post'));
+    await waitFor(() => expect(mocks.openPostComposer).toHaveBeenCalledWith({draft: {content: 'Text', media: [], scheduled_at: null, label_ids: []}, ideaId: 'a'}));
+  });
+
+  it('the image link can be removed from the idea; a broken link is hidden', async () => {
+    const user = userEvent.setup();
+    seed({ideas: [idea('a', {title: 'Idea', body: 'Text', ideaStageId: S1, imageUrl: 'https://img.test/cover.jpg'})]});
+    routerState.set({idea: 'a'});
+    mount();
+    await screen.findByDisplayValue('Idea');
+    fireEvent.error(await screen.findByTestId('idea-editor-linked-image-preview'));
+    expect(await screen.findByTestId('idea-editor-linked-image-placeholder')).toBeTruthy();
+    await user.click(screen.getByTestId('idea-editor-linked-image-remove'));
+    expect(screen.queryByTestId('idea-editor-linked-image')).toBeNull();
+    await user.click(save());
+    await waitFor(() => expect(writes().some(request => request.method === 'PUT' && (request.body as Record<string, unknown>).image_url === null)).toBe(true));
+  });
+
   it('create email campaign saves the idea and opens the campaign form with it', async () => {
     const user = userEvent.setup();
     mount();
